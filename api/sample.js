@@ -45,55 +45,64 @@ async function callAnthropic({ model, system, messages, tools, userId }) {
   return { content: j.content, stop_reason: j.stop_reason, usage: j.usage, model: j.model };
 }
 
-/* ---------- OpenAI (Chat Completions) ---------- */
+/* ---------- OpenAI (Responses API) ----------
+   Model có suy luận (vd gpt-6.x) không cho dùng function tools trên /v1/chat/completions, nên dùng /v1/responses.
+   Chạy không lưu phía OpenAI (store: false); các mục suy luận được mã hoá trả về và gửi lại ở lượt sau
+   (OpenAI yêu cầu gửi lại reasoning items cùng kết quả công cụ). Trình duyệt giữ chúng trong khối { type: 'openai_output' }. */
 const blocks = (c) => (typeof c === 'string' ? [{ type: 'text', text: c }] : c || []);
-function toOpenAI(system, messages) {
-  const out = [];
-  if (system) out.push({ role: 'system', content: typeof system === 'string' ? system : blocks(system).map((b) => b.text || '').join('\n') });
+function toResponsesInput(messages) {
+  const input = [];
   for (const m of messages) {
     const bs = blocks(m.content);
     if (m.role === 'assistant') {
+      const raw = bs.find((b) => b.type === 'openai_output');
+      if (raw && Array.isArray(raw.items)) { raw.items.forEach((it) => input.push(it)); continue; }
       const text = bs.filter((b) => b.type === 'text').map((b) => b.text).join('');
-      const calls = bs.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
-      const msg = { role: 'assistant', content: text || null };
-      if (calls.length) msg.tool_calls = calls;
-      out.push(msg);
+      if (text) input.push({ role: 'assistant', content: text });
+      bs.filter((b) => b.type === 'tool_use').forEach((b) => input.push({ type: 'function_call', call_id: b.id, name: b.name, arguments: JSON.stringify(b.input || {}) }));
       continue;
     }
-    // user: kết quả công cụ thành tin nhắn role "tool", phần còn lại là nội dung người dùng
-    bs.filter((b) => b.type === 'tool_result').forEach((b) => out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: typeof b.content === 'string' ? b.content : JSON.stringify(b.content) }));
+    bs.filter((b) => b.type === 'tool_result').forEach((b) => input.push({ type: 'function_call_output', call_id: b.tool_use_id, output: typeof b.content === 'string' ? b.content : JSON.stringify(b.content) }));
     const parts = [];
     bs.forEach((b) => {
-      if (b.type === 'text') parts.push({ type: 'text', text: b.text });
-      else if (b.type === 'image' && b.source) {
-        const url = b.source.type === 'url' ? b.source.url : 'data:' + b.source.media_type + ';base64,' + b.source.data;
-        parts.push({ type: 'image_url', image_url: { url } });
-      }
+      if (b.type === 'text') parts.push({ type: 'input_text', text: b.text });
+      else if (b.type === 'image' && b.source) parts.push({ type: 'input_image', image_url: b.source.type === 'url' ? b.source.url : 'data:' + b.source.media_type + ';base64,' + b.source.data });
     });
-    if (parts.length) out.push({ role: 'user', content: parts });
+    if (parts.length) input.push({ role: 'user', content: parts });
   }
-  return out;
+  return input;
 }
 async function callOpenAI({ model, system, messages, tools, userId }) {
-  const payload = { model, messages: toOpenAI(system, messages), max_completion_tokens: MAX_TOKENS, user: userId };
-  if (tools && tools.length) payload.tools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.input_schema || { type: 'object', properties: {} } } }));
-  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+  const payload = {
+    model,
+    input: toResponsesInput(messages),
+    max_output_tokens: Number(process.env.OPENAI_MAX_OUTPUT_TOKENS || Math.max(MAX_TOKENS, 32000)),
+    store: false,
+    include: ['reasoning.encrypted_content'],
+    user: userId
+  };
+  if (system) payload.instructions = typeof system === 'string' ? system : blocks(system).map((b) => b.text || '').join('\n');
+  if (tools && tools.length) payload.tools = tools.map((t) => ({ type: 'function', name: t.name, description: t.description || '', parameters: t.input_schema || { type: 'object', properties: {} }, strict: false }));
+  if (process.env.OPENAI_REASONING_EFFORT) payload.reasoning = { effort: process.env.OPENAI_REASONING_EFFORT };
+  const r = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
     body: JSON.stringify(payload)
   });
   const j = await r.json();
   if (!r.ok) throw Object.assign(new Error((j.error && j.error.message) || 'OpenAI API lỗi ' + r.status), { status: r.status, code: j.error && (j.error.code || j.error.type) });
-  const ch = (j.choices || [])[0] || {};
-  const msg = ch.message || {};
-  const content = [];
-  if (msg.content) content.push({ type: 'text', text: msg.content });
-  (msg.tool_calls || []).forEach((c) => {
+  const out = Array.isArray(j.output) ? j.output : [];
+  const content = [{ type: 'openai_output', items: out }];
+  const text = out.filter((it) => it.type === 'message').flatMap((it) => it.content || []).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
+  if (text) content.push({ type: 'text', text });
+  const calls = out.filter((it) => it.type === 'function_call');
+  calls.forEach((c) => {
     let input = {};
-    try { input = JSON.parse((c.function && c.function.arguments) || '{}'); } catch (e) { input = {}; }
-    content.push({ type: 'tool_use', id: c.id, name: c.function && c.function.name, input });
+    try { input = JSON.parse(c.arguments || '{}'); } catch (e) { input = {}; }
+    content.push({ type: 'tool_use', id: c.call_id, name: c.name, input });
   });
-  const stop = ch.finish_reason === 'tool_calls' || (msg.tool_calls || []).length ? 'tool_use' : ch.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
+  const stop = calls.length ? 'tool_use'
+    : (j.status === 'incomplete' && j.incomplete_details && j.incomplete_details.reason === 'max_output_tokens') ? 'max_tokens' : 'end_turn';
   return { content, stop_reason: stop, usage: j.usage, model: j.model };
 }
 
