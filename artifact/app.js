@@ -655,7 +655,7 @@ function stSend(s, X) {
     + (kt && s.status === 'disputed' ? '<button class="btn pri" data-a="adjust" data-id="' + s.id + '">Mở lượt điều chỉnh (bản ' + ((s.version || 1) + 1) + ')</button><span class="small muted">Bản đã gửi giữ nguyên, chỉ đọc. Bản mới chạy lại chuỗi duyệt.</span>' : '') + '</section></div>' + mailInline(s, X);
 }
 /* khung xem trước email luôn hiện trong tab Gửi khách */
-function mailInline(s, X) {
+function mailInlineOld(s, X) {
   const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] };
   const line = (l, v) => '<div class="row small" style="gap:8px;align-items:flex-start"><b style="min-width:72px">' + l + '</b><span style="flex:1">' + v + '</span></div>';
   const need = !cts.to.length;
@@ -1743,6 +1743,53 @@ A['mail-prev'] = (d) => {
     async (a, m, close) => { if (a === 'save') { const list = (id) => String((m.querySelector(id) || {}).value || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean); const to = list('#pv-to'), cc = list('#pv-cc'); if (!to.length) return toast('Nhập email người nhận'); const bad = to.concat(cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!X.ct) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(X.ct, to, cc); close(); setTimeout(() => A['mail-prev'](d), 400); return; } if (a === 'copy') { try { await navigator.clipboard.writeText(mailSubj(s) + '\n\n' + mailPlain(s)); toast('Đã chép'); } catch (e) { toast('Không chép được'); } } });
 };
 A['mail-copy'] = mailCopy; A['mail-save'] = mailSave;
+/* ===== gửi email bảng kê tự động qua Gmail của người bấm (connector Gmail trên claude.ai) ===== */
+const mailList = (v) => String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+function mailInline(s, X) {
+  const id = s.id; const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] };
+  const kt = acts(X.wf, 'ketoan'); const canSend = kt && s.status === 'approved'; const busy = S.busy['send' + id];
+  const to = dv('ms-to-' + id, cts.to.join(', ')), cc = dv('ms-cc-' + id, cts.cc.join(', ')), sj = dv('ms-sj-' + id, mailSubj(s));
+  const saveOn = dv('ms-save-' + id, true) !== false;
+  const newOnes = mailList(to).concat(mailList(cc)).filter((e) => !cts.to.concat(cts.cc).map((x) => String(x).toLowerCase()).includes(e.toLowerCase()));
+  const sent = s.sent || null;
+  const head = '<div class="row"><h2>' + ic('mail', 's') + ' Email gửi khách</h2><span class="small muted">Theo mẫu thư gửi bảng kê của Tuân thủ</span><span class="sp"></span><button class="btn sm ghost" data-a="mail-copy" data-id="' + id + '">Chép tiêu đề và nội dung</button></div>';
+  const status = sent ? '<div class="alert ok small">' + ic('check', 's') + ' Đã gửi ' + tshow(sent.at) + ' bởi ' + esc(pname(sent.by)) + (sent.via === 'gmail' ? ' qua Gmail' : '') + (sent.to ? ' tới ' + esc(sent.to) : '') + (sent.cc ? ' · CC ' + esc(sent.cc) : '') + '</div>' : (s.status !== 'approved' ? '<div class="alert small">' + ic('info', 's') + ' Xem trước và chuẩn bị người nhận được ngay. Nút gửi mở khi bảng kê đã duyệt đủ chuỗi.</div>' : '');
+  const fields = kt ? '<div class="g2"><label class="f">Gửi tới<input type="text" id="ms-to-' + id + '" placeholder="email1@khach.vn, email2@khach.vn" value="' + esc(to) + '"></label><label class="f">CC<input type="text" id="ms-cc-' + id + '" value="' + esc(cc) + '"></label></div>'
+      + '<label class="f">Tiêu đề<input type="text" id="ms-sj-' + id + '" value="' + esc(sj) + '"></label>'
+      + '<div class="row small" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" id="ms-save-' + id + '"' + (saveOn ? ' checked' : '') + '><span>Lưu email mới vào hợp đồng (Dataroom)' + (newOnes.length ? ': ' + esc(newOnes.join(', ')) : '') + '</span></label>' + (newOnes.length && X.ct && X.ct.id ? '<button class="btn sm ghost" data-a="mail-save2" data-id="' + id + '">Lưu ngay</button>' : '') + (cts.to.length ? '' : '<span class="muted">Hợp đồng chưa có email nhận</span>') + '</div>'
+      + '<div class="row small muted">' + ic('file', 's') + '<span>Đính kèm: <b>' + esc(fileName(s)) + '</b></span></div>'
+    : '<div class="col" style="gap:6px" class="small"><div class="small"><b>Gửi tới</b> ' + (cts.to.length ? esc(cts.to.join(', ')) : '<span class="muted">chưa có</span>') + '</div><div class="small"><b>CC</b> ' + (cts.cc.length ? esc(cts.cc.join(', ')) : '<span class="muted">không có</span>') + '</div><div class="small"><b>Tiêu đề</b> ' + esc(mailSubj(s)) + '</div><div class="small"><b>Đính kèm</b> ' + esc(fileName(s)) + '</div></div>';
+  const send = canSend ? '<div class="row">' + (busy ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(busy) + '</span>' : '<span class="small muted" style="flex:1">Gửi từ hộp Gmail của bạn (Gmail đã kết nối với Claude), kèm file bảng kê. Lần đầu Claude sẽ hỏi cho phép. Gửi xong bảng kê tự chuyển sang "Đã gửi, chờ khách".</span>') + '<button class="btn pri" data-a="mail-send" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi email ngay</button></div>' : '';
+  return '<section class="card">' + head + status + fields + send
+    + '<iframe title="Xem trước email gửi khách" style="width:100%;height:600px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
+}
+const mailVals = (s) => { const id = s.id; const X = stState(s); const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] }; const g = (k, def) => { const el = $('#ms-' + k + '-' + id); return el ? el.value : dv('ms-' + k + '-' + id, def); }; return { X, to: mailList(g('to', cts.to.join(', '))), cc: mailList(g('cc', cts.cc.join(', '))), sj: String(g('sj', mailSubj(s)) || '').trim() || mailSubj(s), save: dv('ms-save-' + id, true) !== false }; };
+A['mail-save2'] = async (d) => { const s = stOf(d.id); const v = mailVals(s); const bad = v.to.concat(v.cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!v.X.ct || !v.X.ct.id) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(v.X.ct, v.to, v.cc); };
+A['mail-send'] = async (d) => {
+  const s = stOf(d.id); if (!s || s.status !== 'approved') return toast('Chỉ gửi khi bảng kê đã duyệt đủ chuỗi');
+  const v = mailVals(s); if (!v.to.length) return toast('Nhập email người nhận');
+  const bad = v.to.concat(v.cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', '));
+  const ok = await ask('Gửi bảng kê ' + stLabel(s) + ' cho khách?', 'Tới: ' + v.to.join(', ') + (v.cc.length ? ' · CC: ' + v.cc.join(', ') : '') + '. Ghi chú nội bộ (không bắt buộc, không gửi khách)', { btn: 'Gửi email', optional: true }); if (ok == null) return;
+  let mcp = null; try { mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null; } catch (e) { mcp = null; }
+  if (!mcp) return toast('Trang chưa dùng được Gmail. Kết nối Gmail trong claude.ai rồi mở lại trang; hoặc dùng "Soạn email" để gửi tay.');
+  S.busy['send' + s.id] = 'Đang tạo file bảng kê…'; render();
+  try {
+    const f = await buildFile(s); const xb = await b64buf(f.blob); const lg = await mailLogoB64();
+    let html = mailHtml(s); if (lg) html = html.split('src="' + MAIL_LOGO + '"').join('src="cid:att1"');
+    const input = { to: v.to, subject: v.sj, htmlBody: html, body: mailPlain(s), attachments: [{ content: xb, filename: f.name, mimeType: XLSX_MIME }].concat(lg ? [{ content: lg, filename: 'xperise-logo.png', mimeType: 'image/png', inline: true }] : []) };
+    if (v.cc.length) input.cc = v.cc;
+    S.busy['send' + s.id] = 'Đang gửi qua Gmail…'; render();
+    const r = await mcp.callTool('Gmail', 'send_message', input); const p = (r && r.payload) || r || {};
+    const X = stState(s); if (v.save && X.ct && X.ct.id) await saveMailContacts(X.ct, v.to, v.cc);
+    const due = C.addWorkdays(today(), (X.p || {}).phanhoi || 10);
+    await save('statements/' + s.id, { status: 'sent', sendTo: v.to.join(', '), sent: { at: nowISO(), by: S.me.id, to: v.to.join(', '), cc: v.cc.join(', '), subject: v.sj, via: 'gmail', messageId: String(p.id || ''), threadId: String(p.threadId || ''), note: ok || '' }, due: isoDay(due), approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'gửi khách', note: ok || '', at: nowISO() }]) }, true);
+    logEv(s.wf, 'gửi email bảng kê qua Gmail', stLabel(s) + ' tới ' + v.to.join(', ') + (v.cc.length ? ' · CC ' + v.cc.join(', ') : ''), s.id);
+    ['to', 'cc', 'sj'].forEach((k) => delete S.draft['ms-' + k + '-' + s.id]);
+    toast('Đã gửi email bảng kê cho khách');
+  } catch (e) {
+    const c = e && e.code; toast(c === 'server_not_connected' ? 'Chưa kết nối Gmail trên claude.ai. Kết nối rồi thử lại, hoặc dùng "Soạn email".' : /denied|consent|permission/i.test(String(c || '')) ? 'Bạn chưa cho phép trang gửi email qua Gmail.' : 'Chưa gửi được: ' + ((e && e.message) || c || 'lỗi'));
+  } finally { S.busy['send' + s.id] = 0; render(); }
+};
 /* xoá workflow đang thiết lập (chưa kích hoạt) */
 A['wf-del'] = async (d) => {
   const wf = wfOf(d.id); if (!wf) return;

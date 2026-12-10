@@ -38,13 +38,39 @@
   const viErr = (e) => {
     const m = String((e && e.message) || e || '');
     if (/invalid login credentials/i.test(m)) return 'Email hoặc mật khẩu chưa đúng. Nếu chưa đặt mật khẩu, chọn "Nhận link đăng nhập qua email".';
-    if (/rate limit/i.test(m)) return 'Hệ thống đang tạm giới hạn số email gửi đi. Thử lại sau ít phút, hoặc đăng nhập bằng mật khẩu nếu đã đặt.';
+    if (/rate limit|Đợi 1 phút|tối đa .* email|nhiều email/i.test(m)) return m.indexOf('rate limit') < 0 ? m :  'Hệ thống đang tạm giới hạn số email gửi đi. Thử lại sau ít phút, hoặc đăng nhập bằng mật khẩu nếu đã đặt.';
     if (/password should be at least|weak/i.test(m)) return 'Mật khẩu quá yếu: cần ít nhất 8 ký tự.';
     if (/same.*password|different from the old/i.test(m)) return 'Mật khẩu mới phải khác mật khẩu cũ.';
     if (/email not confirmed/i.test(m)) return 'Email chưa được xác nhận. Chọn "Nhận link đăng nhập qua email".';
     return m;
   };
   const red = (t) => '<span style="color:#b42318">' + esc(t) + '</span>';
+
+
+  // gọi /api/mail (gửi qua địa chỉ email của công ty). Trả { fallback: true } khi chưa cấu hình.
+  async function mailApi(action, body, auth) {
+    const headers = { 'content-type': 'application/json' };
+    if (auth) { const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token; }
+    let r;
+    try { r = await window.fetch('/api/mail?action=' + action, { method: 'POST', headers, body: JSON.stringify(body || {}) }); }
+    catch (e) { throw err('network', 'Không kết nối được máy chủ gửi email.'); }
+    if (r.status === 413) throw err('too_large', 'File bảng kê quá lớn để gửi qua hệ thống (giới hạn khoảng 4 MB).');
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw err(j.code || 'mail_error', j.error || ('Lỗi gửi email (' + r.status + ')'));
+    return j;
+  }
+  // lỗi do người dùng (gửi dồn, email sai) thì báo; lỗi máy chủ / cấu hình thì quay về email mặc định của Supabase
+  const USER_ERR = ['rate_limited', 'too_soon', 'too_many', 'bad_email'];
+  async function sendAuthLink(email, kind, name) {
+    try {
+      const j = await mailApi('auth-link', { email, kind, name });
+      if (!j.fallback) return null;
+    } catch (e) { if (USER_ERR.includes(e.code)) return e; console.warn('mail api, dùng email Supabase', e.message); }
+    const { error } = kind === 'recovery'
+      ? await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' })
+      : await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/', data: name ? { name } : undefined } });
+    return error;
+  }
 
   function loginScreen() {
     return new Promise((resolve) => {
@@ -90,10 +116,9 @@
             ({ error } = await sb.auth.signInWithPassword({ email: em, password: form.password.value }));
             if (!error) return; // onAuthStateChange xử lý tiếp
           } else if (mode === 'link') {
-            const name = form.name.value.trim();
-            ({ error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin + '/', data: name ? { name } : undefined } }));
+            error = await sendAuthLink(em, 'login', form.name.value.trim());
           } else {
-            ({ error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + '/' }));
+            error = await sendAuthLink(em, 'recovery');
           }
           btn.disabled = false;
           note = error ? red(viErr(error)) : 'Đã gửi link tới <b>' + esc(em) + '</b>. Mở email và bấm link (có thể nằm trong thư rác).';
@@ -142,9 +167,10 @@
     });
   }
 
+  // nút tài khoản: nằm ở chân thanh bên (dưới tên người dùng); màn không có thanh bên thì nổi ở góc dưới phải
+  let ACCT = null;
   function accountButtons() {
-    const wrap = document.createElement('div');
-    wrap.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:30;display:flex;gap:6px';
+    const wrap = document.createElement('div'); wrap.id = 'hdbk-acct';
     const st = 'padding:6px 12px;border:1px solid #e3e5e8;border-radius:999px;background:#fff;font:500 12px Inter,system-ui,sans-serif;color:#5d6470;cursor:pointer';
     const pw = document.createElement('button'); pw.textContent = 'Đổi mật khẩu'; pw.style.cssText = st;
     pw.onclick = () => passwordDialog({ title: 'Đổi mật khẩu', intro: 'Nhập mật khẩu mới cho ' + esc(session && session.user ? session.user.email : '') + '.' });
@@ -152,8 +178,24 @@
     out.title = session && session.user ? session.user.email : '';
     out.onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
     wrap.append(pw, out);
-    document.body.appendChild(wrap);
+    ACCT = wrap; placeAccount();
   }
+  function placeAccount() {
+    if (!ACCT) return;
+    const app = document.getElementById('app');
+    const foot = app && !app.classList.contains('bare') ? document.querySelector('#side .sidefoot') : null;
+    if (foot) {
+      if (ACCT.parentNode !== foot) { ACCT.style.cssText = 'display:flex;gap:6px;padding:0 12px;flex-wrap:wrap'; foot.appendChild(ACCT); }
+    } else if (ACCT.parentNode !== document.body) {
+      ACCT.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:30;display:flex;gap:6px'; document.body.appendChild(ACCT);
+    }
+  }
+  // ô mật khẩu theo kiểu ô nhập của trang (ds.css chưa có input[type=password])
+  (function () {
+    const css = document.createElement('style');
+    css.textContent = 'input[type=password]{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--color-border-default,#cfd3d9);border-radius:10px;background-color:var(--color-surface-default,#fff);font-size:14px;line-height:20px;color:var(--color-content-default,inherit)}input[type=password]:focus{outline:0;border-color:var(--color-border-focus,#0f766e);box-shadow:inset 0 0 0 1px var(--color-border-focus,#0f766e)}';
+    document.head.appendChild(css);
+  })();
 
   const ready = (async () => {
     const { data } = await sb.auth.getSession();
@@ -402,6 +444,7 @@
     invPaint();
   }
   async function sendLink(email, name) {
+    try { const j = await mailApi('invite', { email, name }, true); if (!j.fallback) return null; } catch (e) { if (USER_ERR.includes(e.code)) return e; console.warn('mail api, dùng email Supabase', e.message); }
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/', shouldCreateUser: true, data: name ? { name } : undefined } });
     return error;
   }
@@ -457,7 +500,7 @@
       await invLoad();
       if (data && data.joined) return say('ok', esc(email) + ' đã có tài khoản' + (data.is_admin ? ' và là quản trị' : '') + '. Gửi họ link trang để vào.');
       return mailErr
-        ? say('warn', 'Đã thêm <b>' + esc(email) + '</b> nhưng chưa gửi được email (' + esc(mailErr.message) + '). Gửi tạm link trang cho họ: họ nhập email này ở màn hình đăng nhập là vào được.')
+        ? say('warn', 'Đã thêm <b>' + esc(email) + '</b> nhưng chưa gửi được email (' + esc(viErr(mailErr)) + '). Gửi tạm link trang cho họ: họ chọn "Nhận link đăng nhập qua email" và nhập email này.')
         : say('ok', 'Đã gửi link đăng nhập tới <b>' + esc(email) + '</b>' + (data && data.is_admin ? ', kèm quyền quản trị' : '') + '.');
     }
     if (act === 'resend') {
@@ -486,8 +529,153 @@
     invMount();
   });
 
+
+  /* ================= trang Cấu hình email gửi đi (#mailcfg, chỉ quản trị) ================= */
+  const PRESETS = {
+    google: { label: 'Google Workspace / Gmail', provider: 'smtp', smtp_host: 'smtp.gmail.com', smtp_port: 465, smtp_secure: true },
+    m365: { label: 'Microsoft 365 / Outlook', provider: 'smtp', smtp_host: 'smtp.office365.com', smtp_port: 587, smtp_secure: false },
+    resend: { label: 'Resend', provider: 'resend' },
+    other: { label: 'SMTP khác', provider: 'smtp' }
+  };
+  const MC = { cfg: null, status: null, log: null, form: null, preset: '', busy: '', msg: '', tone: '' };
+  const presetOf = (f) => f.provider === 'resend' ? 'resend' : /gmail/i.test(f.smtp_host || '') ? 'google' : /office365|outlook/i.test(f.smtp_host || '') ? 'm365' : (f.smtp_host ? 'other' : '');
+  async function mcLoad() {
+    const [a, b, c] = await Promise.all([sb.rpc('get_mail_settings'), mailApi('status', {}, true).catch((e) => ({ error: e.message })), sb.rpc('recent_mail_log', { p_limit: 20 })]);
+    MC.cfg = a.data || { configured: false };
+    MC.status = b; MC.log = c.data || [];
+    if (!MC.form) {
+      const g = MC.cfg;
+      MC.form = { provider: g.provider || 'smtp', from_email: g.from_email || '', from_name: g.from_name || 'Xperise', reply_to: g.reply_to || '', smtp_host: g.smtp_host || '', smtp_port: g.smtp_port || '', smtp_secure: g.smtp_secure !== false, smtp_user: g.smtp_user || '', smtp_pass: '', resend_key: '', hourly_limit: g.hourly_limit || 120, auth_emails: g.auth_emails !== false };
+      MC.preset = presetOf(MC.form);
+    }
+    mcPaint();
+  }
+  const fld = (k, label, type, ph, help) => '<label class="f">' + label + (help ? ' <small>' + help + '</small>' : '') + '<input type="' + (type || 'text') + '" data-mc="' + k + '" placeholder="' + esc(ph || '') + '" value="' + esc(MC.form[k] == null ? '' : MC.form[k]) + '"' + (type === 'password' ? ' autocomplete="new-password"' : '') + '></label>';
+  function mcHtml() {
+    const admin = !!(profile && profile.is_admin);
+    if (!admin) return '<div><span class="crumb">Cấu hình</span><h1>Cấu hình email gửi đi</h1></div><div class="alert warn">Chỉ quản trị toàn trang mới xem và đổi được cấu hình email.</div>';
+    if (!MC.form) return '<div><span class="crumb">Cấu hình</span><h1>Cấu hình email gửi đi</h1></div><p class="sub">Đang tải…</p>';
+    const f = MC.form, g = MC.cfg || {}, st = MC.status || {};
+    const smtp = f.provider === 'smtp';
+    const badge = g.configured ? '<span class="chip-p">Đang hoạt động · ' + esc(g.from_email || '') + '</span>' : '<span class="chip-n">Chưa cấu hình</span>';
+    const svcWarn = st.service === false ? '<div class="alert err"><b>Máy chủ chưa có khoá SUPABASE_SERVICE_ROLE_KEY.</b> Lưu cấu hình vẫn được, nhưng chưa gửi được email cho tới khi quản trị Vercel thêm khoá này (Supabase → Project Settings → API Keys → secret / service_role) vào Environment Variables của project rồi deploy lại.</div>' : '';
+    const presetBtns = Object.keys(PRESETS).map((k) => '<button type="button" class="' + (MC.preset === k ? 'on' : '') + '" data-mcpreset="' + k + '">' + esc(PRESETS[k].label) + '</button>').join('');
+    const guide = MC.preset === 'google' ? '<div class="alert info small"><b>Google Workspace / Gmail:</b> bật Xác minh 2 bước cho hộp mail gửi đi, rồi tạo <b>Mật khẩu ứng dụng</b> (Tài khoản Google → Bảo mật → Mật khẩu ứng dụng) và dán vào ô Mật khẩu SMTP. Không dùng mật khẩu đăng nhập Gmail thường. Tài khoản SMTP là chính địa chỉ email gửi đi.</div>'
+      : MC.preset === 'm365' ? '<div class="alert info small"><b>Microsoft 365:</b> quản trị Microsoft 365 cần bật <b>Authenticated SMTP</b> cho hộp mail gửi đi (Microsoft 365 admin center → Users → Mail → Manage email apps). Tài khoản SMTP là địa chỉ email, mật khẩu là mật khẩu hộp mail (hoặc mật khẩu ứng dụng nếu bật MFA).</div>'
+      : MC.preset === 'resend' ? '<div class="alert info small"><b>Resend:</b> xác minh tên miền công ty trong Resend (thêm bản ghi DNS), tạo API key và dán vào ô bên dưới. Email gửi đi phải thuộc tên miền đã xác minh.</div>' : '';
+    const logRows = (MC.log || []).map((l) => '<tr><td class="small">' + esc(new Date(l.at).toLocaleString('vi-VN')) + '</td><td class="small">' + esc({ customer: 'Gửi khách', login: 'Đăng nhập', recovery: 'Quên mật khẩu', invite: 'Mời', test: 'Thử' }[l.kind] || l.kind) + '</td><td class="small">' + esc(l.to_email || '') + '</td><td class="small">' + esc(l.subject || '') + '</td><td class="small">' + (l.status === 'sent' ? '<span class="chip-p">Đã gửi</span>' : '<span class="chip-n" title="' + esc(l.error || '') + '">Lỗi</span> <span class="muted">' + esc(String(l.error || '').slice(0, 120)) + '</span>') + '</td></tr>').join('');
+    return '<div><span class="crumb">Cấu hình</span><h1>Cấu hình email gửi đi</h1><p class="sub">Địa chỉ này dùng để gửi bảng kê cho khách (nút "Gửi email ngay"), và email đăng nhập, mời thành viên, quên mật khẩu.</p></div>'
+      + svcWarn
+      + '<section class="card"><div class="row"><h2>Địa chỉ gửi đi</h2><span class="sp"></span>' + badge + '</div>'
+      + '<div class="pill-btns">' + presetBtns + '</div>' + guide
+      + '<div class="g2">' + fld('from_email', 'Email gửi đi', 'email', 'ketoan@congty.vn') + fld('from_name', 'Tên người gửi', 'text', 'Xperise Kế toán') + '</div>'
+      + '<div class="g2">' + fld('reply_to', 'Email nhận phản hồi', 'email', 'để trống: về email người bấm gửi', 'không bắt buộc') + fld('hourly_limit', 'Tối đa email mỗi giờ', 'number', '120') + '</div>'
+      + (smtp
+        ? '<div class="g3">' + fld('smtp_host', 'Máy chủ SMTP', 'text', 'smtp.gmail.com') + fld('smtp_port', 'Cổng', 'number', '465') + '<label class="f">Bảo mật<select data-mc="smtp_secure"><option value="true"' + (f.smtp_secure ? ' selected' : '') + '>SSL/TLS (cổng 465)</option><option value="false"' + (!f.smtp_secure ? ' selected' : '') + '>STARTTLS (cổng 587)</option></select></label></div>'
+          + '<div class="g2">' + fld('smtp_user', 'Tài khoản SMTP', 'text', 'thường là email gửi đi') + fld('smtp_pass', 'Mật khẩu SMTP', 'password', g.has_smtp_pass ? 'đã lưu · để trống nếu giữ nguyên' : 'mật khẩu ứng dụng') + '</div>'
+        : '<div class="g2">' + fld('resend_key', 'Resend API key', 'password', g.has_resend_key ? 'đã lưu · để trống nếu giữ nguyên' : 're_...') + '</div>')
+      + '<label class="chk"><input type="checkbox" data-mc="auth_emails"' + (f.auth_emails ? ' checked' : '') + '><span>Dùng địa chỉ này cho email đăng nhập, mời thành viên, quên mật khẩu (thay email mặc định của Supabase vốn bị giới hạn vài thư mỗi giờ)</span></label>'
+      + (MC.msg ? '<div class="alert ' + (MC.tone || 'info') + '">' + MC.msg + '</div>' : '')
+      + '<div class="row"><button class="btn pri" data-mcact="save"' + (MC.busy ? ' disabled' : '') + '>' + (MC.busy === 'save' ? 'Đang lưu…' : 'Lưu cấu hình') + '</button>'
+      + '<button class="btn" data-mcact="test"' + (MC.busy || !g.configured ? ' disabled' : '') + '>' + (MC.busy === 'test' ? 'Đang gửi…' : 'Gửi thử tới ' + esc(profile.email || 'tôi')) + '</button>'
+      + (g.updated_at ? '<span class="small muted sp">Cập nhật ' + esc(new Date(g.updated_at).toLocaleString('vi-VN')) + (g.updated_by ? ' bởi ' + esc(g.updated_by) : '') + '</span>' : '') + '</div>'
+      + '<p class="small muted">Mật khẩu và API key chỉ lưu ở máy chủ, không hiện lại trên trang. Khách trả lời thư bảng kê sẽ về "Email nhận phản hồi", để trống thì về email của người bấm gửi.</p></section>'
+      + '<section class="card"><div class="row"><h2>Nhật ký gửi gần đây</h2><span class="sp"></span><button class="btn sm ghost" data-mcact="reload">Tải lại</button></div>'
+      + (logRows ? '<div class="tw"><table><thead><tr><th>Lúc</th><th>Loại</th><th>Tới</th><th>Tiêu đề</th><th>Kết quả</th></tr></thead><tbody>' + logRows + '</tbody></table></div>' : '<div class="empty">Chưa gửi email nào.</div>') + '</section>';
+  }
+  function mcBind(root) {
+    root.querySelectorAll('[data-mc]').forEach((el) => {
+      const k = el.dataset.mc;
+      const upd = () => { MC.form[k] = el.type === 'checkbox' ? el.checked : k === 'smtp_secure' ? el.value === 'true' : el.value; };
+      el.oninput = upd; el.onchange = () => { upd(); if (k === 'smtp_secure') { MC.form.smtp_port = MC.form.smtp_secure ? 465 : 587; mcPaint(); } };
+    });
+    root.querySelectorAll('[data-mcpreset]').forEach((b) => { b.onclick = () => {
+      const p = PRESETS[b.dataset.mcpreset]; MC.preset = b.dataset.mcpreset;
+      Object.keys(p).forEach((k) => { if (k !== 'label') MC.form[k] = p[k]; });
+      if (p.provider === 'smtp' && !MC.form.smtp_user) MC.form.smtp_user = MC.form.from_email;
+      if (MC.preset === 'other') { MC.form.smtp_host = ''; }
+      MC.msg = ''; mcPaint();
+    }; });
+    root.querySelectorAll('[data-mcact]').forEach((b) => { b.onclick = () => mcAct(b.dataset.mcact); });
+  }
+  async function mcAct(a) {
+    const say = (tone, html) => { MC.msg = html; MC.tone = tone; MC.busy = ''; mcPaint(); };
+    if (a === 'reload') { MC.msg = ''; return mcLoad(); }
+    if (a === 'save') {
+      const f = MC.form;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.from_email || '')) return say('err', 'Nhập email gửi đi hợp lệ.');
+      if (f.provider === 'smtp' && !f.smtp_host) return say('err', 'Nhập máy chủ SMTP (hoặc chọn một mẫu ở trên).');
+      if (f.provider === 'smtp' && !f.smtp_pass && !(MC.cfg || {}).has_smtp_pass) return say('err', 'Nhập mật khẩu SMTP.');
+      if (f.provider === 'resend' && !f.resend_key && !(MC.cfg || {}).has_resend_key) return say('err', 'Nhập Resend API key.');
+      MC.busy = 'save'; mcPaint();
+      const payload = Object.assign({}, f, { smtp_user: f.smtp_user || f.from_email, smtp_port: f.smtp_port ? String(f.smtp_port) : '', hourly_limit: String(f.hourly_limit || 120) });
+      const { error } = await sb.rpc('save_mail_settings', { p: payload });
+      if (error) return say('err', 'Chưa lưu được: ' + esc(error.message));
+      MC.form.smtp_pass = ''; MC.form.resend_key = ''; MC.busy = '';
+      await mcLoad();
+      return say('ok', 'Đã lưu. Bấm "Gửi thử" để kiểm tra hộp mail ' + esc(profile.email || '') + '.');
+    }
+    if (a === 'test') {
+      MC.busy = 'test'; mcPaint();
+      try { await mailApi('test', {}, true); await mcLoad(); say('ok', 'Đã gửi thư thử tới <b>' + esc(profile.email || '') + '</b>. Mở hộp thư để kiểm tra (có thể nằm trong thư rác).'); }
+      catch (e) { await mcLoad(); say('err', esc(e.message)); }
+    }
+  }
+  function mcPaint() { const r = document.getElementById('hdbk-mailcfg'); if (r) { r.innerHTML = mcHtml(); mcBind(r); } }
+  function mcMount() {
+    const isRoute = (location.hash || '') === '#mailcfg';
+    // mục "Cấu hình email" trên thanh bên (chỉ quản trị)
+    const navl = document.querySelector('#side .navl');
+    if (navl && profile && profile.is_admin && !navl.querySelector('[data-hdbk-nav]')) {
+      const a = document.createElement('a'); a.href = '#mailcfg'; a.className = 'nav'; a.dataset.hdbkNav = '1';
+      a.innerHTML = '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Cấu hình email';
+      navl.appendChild(a);
+    }
+    if (navl) {
+      const mine = navl.querySelector('[data-hdbk-nav]');
+      if (mine) mine.classList.toggle('on', isRoute);
+      if (isRoute) navl.querySelectorAll('.nav.on:not([data-hdbk-nav])').forEach((x) => x.classList.remove('on'));
+    }
+    if (!isRoute) return;
+    const view = document.getElementById('view'); if (!view || document.getElementById('hdbk-mailcfg')) return;
+    const top = document.getElementById('top'); if (top && top.innerHTML) top.innerHTML = '';
+    view.innerHTML = '<div id="hdbk-mailcfg" class="col" style="gap:20px">' + mcHtml() + '</div>';
+    mcBind(document.getElementById('hdbk-mailcfg'));
+    if (!MC.cfg) mcLoad();
+  }
+
+  /* chữ trong trang của artifact nói về Gmail của claude.ai: đổi cho đúng bản web */
+  const TEXT_FIX = [
+    ['Gửi từ hộp Gmail của bạn (Gmail đã kết nối với Claude), kèm file bảng kê. Lần đầu Claude sẽ hỏi cho phép.', 'Gửi từ địa chỉ email của công ty (mục Cấu hình email), kèm file bảng kê. Khách trả lời sẽ về email nhận phản hồi đã cấu hình, hoặc email của bạn.'],
+    [' qua Gmail', ' qua email hệ thống']
+  ];
+  function fixTexts(root) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) { const t = n.nodeValue; if (t && t.indexOf('Gmail') >= 0) { let v = t; TEXT_FIX.forEach(([a, b]) => { v = v.split(a).join(b); }); if (v !== t) n.nodeValue = v; } }
+  }
+
+  ready.then(() => {
+    const side = document.getElementById('side'), view = document.getElementById('view');
+    const tick = () => { placeAccount(); mcMount(); if (view) fixTexts(view); };
+    if (side) new MutationObserver(tick).observe(side, { childList: true, subtree: true });
+    if (view) new MutationObserver(tick).observe(view, { childList: true });
+    const appEl = document.getElementById('app'); if (appEl) new MutationObserver(tick).observe(appEl, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('hashchange', () => { MC.msg = ''; setTimeout(tick, 0); });
+    tick();
+  });
+
+  /* ================= gửi email bảng kê: thay connector Gmail của claude.ai ================= */
+  const mcp = {
+    callTool: async (server, tool, input) => {
+      await ready;
+      if (String(server).toLowerCase() !== 'gmail' || tool !== 'send_message') throw err('unsupported_tool', 'Bản web chưa hỗ trợ ' + server + '.' + tool);
+      const j = await mailApi('send', input || {}, true);
+      return { payload: { id: j.id || '', threadId: j.threadId || '', from: j.from || '' } };
+    }
+  };
+
   /* ================= cổng chung ================= */
-  const caps = { db, user, sample, assets, downloads };
+  const caps = { db, user, sample, assets, downloads, mcp };
   window.claude = Object.assign(window.claude || {}, {
     use: async (name) => { await ready; if (!caps[name]) throw err('unknown_capability', name); return caps[name]; }
   });

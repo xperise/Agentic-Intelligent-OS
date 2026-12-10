@@ -13,6 +13,7 @@ Artifact dùng runtime của Claude (`window.claude.use(...)`) cho kho dữ li�
 | `sample` (gọi Claude, ảnh, công cụ) | `api/sample.js` trên Vercel gọi Anthropic API hoặc OpenAI API, khoá API chỉ ở máy chủ |
 | `assets` + `/_blob/<id>` | Supabase Storage, bucket `assets` (riêng tư, link có chữ ký) |
 | `downloads` | Tải file thẳng trong trình duyệt |
+| `mcp` → `Gmail.send_message` (gửi bảng kê cho khách) | `api/mail.js?action=send`: gửi bằng địa chỉ email của công ty (SMTP hoặc Resend) cấu hình ở trang **Cấu hình email** |
 
 ## Thư mục
 
@@ -30,6 +31,7 @@ Artifact dùng runtime của Claude (`window.claude.use(...)`) cho kho dữ li�
 | `SUPABASE_ANON_KEY` | Khoá anon (công khai, quyền bị giới hạn bởi RLS) |
 | `ANTHROPIC_API_KEY` hoặc `OPENAI_API_KEY` | Khoá AI, **chỉ đặt ở Vercel**, không đưa vào mã. Có khoá nào dùng nhà cung cấp đó (ưu tiên Anthropic) |
 | `AI_PROVIDER` | Tuỳ chọn: `anthropic` hoặc `openai`, để ép chọn khi có cả hai khoá |
+| `SUPABASE_SERVICE_ROLE_KEY` | Khoá secret / service_role của Supabase, **chỉ đặt ở Vercel**. Máy chủ dùng để đọc cấu hình email (kể cả mật khẩu SMTP), tạo link đăng nhập và ghi nhật ký gửi |
 | `MODEL_QUICK` / `MODEL_DEFAULT` / `MODEL_COMPLEX` | Tuỳ chọn. Mặc định Anthropic: Haiku / Sonnet / Opus 5.5; OpenAI: gpt-6-luna / gpt-6.1-terra / gpt-6.2-astra. Ba mức này ứng với lựa chọn Haiku / Sonnet / Opus trong giao diện |
 
 ## Đồng bộ khi artifact có bản mới
@@ -44,6 +46,14 @@ Nếu bản mới dùng thêm khả năng runtime khác (ví dụ một `window.
 - Trang **Thành viên** có thêm phần *Mời người tham gia trang* (chỉ có ở bản web, gắn từ `static/claude-shim.js`): nhập email (và họ tên), bấm *Gửi lời mời*. Hệ thống tạo sẵn hồ sơ và gửi link đăng nhập; khi người đó bấm link, tài khoản được nối vào hồ sơ đã mời. Quản trị có thể cấp hoặc gỡ quyền quản trị, gửi lại link.
 - Ai có email cũng tự đăng ký được ở màn hình đăng nhập.
 - Dịch vụ email mặc định của Supabase chỉ gửi được vài email mỗi giờ. Khi đông người dùng, cấu hình SMTP riêng trong Supabase (Authentication → Emails).
+
+## Email gửi đi
+
+- Trang **Cấu hình email** (`#mailcfg`, chỉ quản trị, có trên thanh bên): chọn mẫu Google Workspace / Microsoft 365 / Resend / SMTP khác, nhập email gửi đi, tên người gửi, mật khẩu ứng dụng (hoặc API key), giới hạn mỗi giờ; *Gửi thử*; xem nhật ký gửi.
+- Địa chỉ này dùng cho: nút **Gửi email ngay** của bảng kê (thay connector Gmail của claude.ai), và email đăng nhập, mời thành viên, quên mật khẩu (tiếng Việt, thay email mặc định của Supabase vốn giới hạn vài thư mỗi giờ).
+- Khách trả lời thư bảng kê sẽ về *Email nhận phản hồi*; để trống thì về email người bấm gửi.
+- Chưa cấu hình hoặc máy chủ mail lỗi: email đăng nhập tự quay về email mặc định của Supabase.
+- Mật khẩu SMTP / API key lưu ở bảng `mail_settings` (không client nào đọc được); chỉ máy chủ đọc bằng `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Quản trị
 

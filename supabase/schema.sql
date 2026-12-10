@@ -155,3 +155,27 @@ begin
 end $$;
 revoke execute on function public.set_site_admin(text, boolean) from public, anon;
 grant execute on function public.set_site_admin(text, boolean) to authenticated;
+
+-- ========== email gửi đi (cấu hình + nhật ký) ==========
+create table if not exists public.mail_settings (
+  id int primary key default 1 check (id = 1),
+  provider text not null default 'smtp' check (provider in ('smtp', 'resend')),
+  from_email text, from_name text, reply_to text,
+  smtp_host text, smtp_port int, smtp_secure boolean default true, smtp_user text, smtp_pass text,
+  resend_key text, hourly_limit int not null default 120, auth_emails boolean not null default true,
+  updated_at timestamptz default now(), updated_by text
+);
+alter table public.mail_settings enable row level security;
+revoke all on public.mail_settings from anon, authenticated;
+
+create table if not exists public.mail_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(), kind text not null, to_email text, subject text,
+  status text not null, error text, by_user text, message_id text
+);
+create index if not exists mail_log_at_idx on public.mail_log (at desc);
+create index if not exists mail_log_to_idx on public.mail_log (lower(to_email), at desc);
+alter table public.mail_log enable row level security;
+revoke all on public.mail_log from anon, authenticated;
+-- Hàm get_mail_settings(), save_mail_settings(jsonb), recent_mail_log(int): xem migration "mail_settings_and_log"
+-- (chỉ quản trị gọi được; không bao giờ trả mật khẩu / API key về trình duyệt).

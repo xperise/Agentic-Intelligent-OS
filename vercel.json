@@ -9,6 +9,9 @@
   "functions": {
     "api/sample.js": {
       "maxDuration": 300
+    },
+    "api/mail.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
