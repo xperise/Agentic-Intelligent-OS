@@ -3,6 +3,9 @@
   "framework": null,
   "buildCommand": "node scripts/build.mjs",
   "outputDirectory": "dist",
+  "regions": [
+    "sin1"
+  ],
   "functions": {
     "api/sample.js": {
       "maxDuration": 300
