@@ -37,6 +37,13 @@ Artifact dùng runtime của Claude (`window.claude.use(...)`) cho kho dữ li�
 Thay các file trong `artifact/` bằng bản mới nhất (giữ nguyên tên và thư mục), commit lên `main`. Vercel tự deploy.
 Nếu bản mới dùng thêm khả năng runtime khác (ví dụ một `window.claude.use('...')` mới) thì cần bổ sung vào `static/claude-shim.js`.
 
+## Thành viên và đăng nhập
+
+- Đăng nhập bằng link gửi qua email (không mật khẩu). Link mở được trên thiết bị khác với nơi bấm gửi.
+- Trang **Thành viên** có thêm phần *Mời người tham gia trang* (chỉ có ở bản web, gắn từ `static/claude-shim.js`): nhập email (và họ tên), bấm *Gửi lời mời*. Hệ thống tạo sẵn hồ sơ và gửi link đăng nhập; khi người đó bấm link, tài khoản được nối vào hồ sơ đã mời. Quản trị có thể cấp hoặc gỡ quyền quản trị, gửi lại link.
+- Ai có email cũng tự đăng ký được ở màn hình đăng nhập.
+- Dịch vụ email mặc định của Supabase chỉ gửi được vài email mỗi giờ. Khi đông người dùng, cấu hình SMTP riêng trong Supabase (Authentication → Emails).
+
 ## Quản trị
 
 Người có `profiles.is_admin = true` có quyền như chủ artifact (quản trị mọi workflow). Đặt trong Supabase:

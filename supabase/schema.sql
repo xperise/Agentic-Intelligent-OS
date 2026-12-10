@@ -107,3 +107,51 @@ drop policy if exists assets_update on storage.objects;
 create policy assets_update on storage.objects for update to authenticated using (bucket_id = 'assets');
 drop policy if exists assets_delete on storage.objects;
 create policy assets_delete on storage.objects for delete to authenticated using (bucket_id = 'assets');
+
+-- ========== mời thành viên và quyền quản trị ==========
+alter table public.profiles add column if not exists invited_by text;
+alter table public.profiles add column if not exists invited_at timestamptz;
+
+create or replace function public.is_site_admin() returns boolean
+language sql stable security invoker set search_path = public as $$
+  select coalesce((select is_admin from public.profiles where auth_id = (select auth.uid()) limit 1), false);
+$$;
+revoke execute on function public.is_site_admin() from public, anon;
+grant execute on function public.is_site_admin() to authenticated;
+
+-- tạo sẵn hồ sơ theo email; khi người đó đăng ký bằng email này sẽ được nối vào hồ sơ
+create or replace function public.invite_member(p_email text, p_name text default null, p_admin boolean default false)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_email text := lower(trim(p_email));
+  v_me text;
+  v_row public.profiles;
+begin
+  if (select auth.uid()) is null then raise exception 'Cần đăng nhập' using errcode = '42501'; end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Email chưa hợp lệ' using errcode = '22023'; end if;
+  if p_admin and not public.is_site_admin() then raise exception 'Chỉ quản trị mới cấp quyền quản trị' using errcode = '42501'; end if;
+  select id into v_me from public.profiles where auth_id = (select auth.uid()) limit 1;
+  insert into public.profiles (id, email, name, is_admin, invited_by, invited_at)
+  values ('inv_' || substr(md5(random()::text || clock_timestamp()::text), 1, 14), v_email, nullif(trim(p_name), ''), coalesce(p_admin, false), v_me, now())
+  on conflict ((lower(email))) do update
+    set name = coalesce(nullif(public.profiles.name, ''), excluded.name),
+        is_admin = public.profiles.is_admin or excluded.is_admin,
+        invited_by = coalesce(public.profiles.invited_by, excluded.invited_by),
+        invited_at = coalesce(public.profiles.invited_at, excluded.invited_at)
+  returning * into v_row;
+  return json_build_object('id', v_row.id, 'email', v_row.email, 'name', v_row.name, 'is_admin', v_row.is_admin, 'joined', v_row.auth_id is not null);
+end $$;
+revoke execute on function public.invite_member(text, text, boolean) from public, anon;
+grant execute on function public.invite_member(text, text, boolean) to authenticated;
+
+create or replace function public.set_site_admin(p_id text, p_admin boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_site_admin() then raise exception 'Chỉ quản trị mới đổi quyền' using errcode = '42501'; end if;
+  if not p_admin and exists (select 1 from public.profiles where id = p_id and auth_id = (select auth.uid())) then
+    raise exception 'Không tự gỡ quyền quản trị của chính mình' using errcode = '42501';
+  end if;
+  update public.profiles set is_admin = p_admin where id = p_id;
+end $$;
+revoke execute on function public.set_site_admin(text, boolean) from public, anon;
+grant execute on function public.set_site_admin(text, boolean) to authenticated;

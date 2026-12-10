@@ -11,7 +11,8 @@
     return;
   }
   const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+    // implicit: link đăng nhập mở được trên thiết bị khác với nơi bấm gửi (cần cho lời mời)
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
   });
   window.__sb = sb;
   const BUCKET = 'assets';
@@ -38,6 +39,11 @@
       document.body.appendChild(el);
       const form = el.querySelector('form');
       const msg = el.querySelector('[data-msg]');
+      const hp = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+      if (hp.get('error_description') || hp.get('error_code')) {
+        msg.innerHTML = '<span style="color:#b42318">' + (hp.get('error_code') === 'otp_expired' ? 'Link đăng nhập đã hết hạn hoặc đã dùng rồi. Nhập email để nhận link mới.' : 'Đăng nhập chưa được: ' + esc(hp.get('error_description') || hp.get('error_code'))) + '</span>';
+        try { history.replaceState(null, '', location.pathname); } catch (e) { /* bỏ qua */ }
+      }
       form.onsubmit = async (e) => {
         e.preventDefault();
         const email = form.email.value.trim();
@@ -296,6 +302,100 @@
     throw err('too_many_turns', 'Agent dùng công cụ quá nhiều lượt');
   }
   sample.limits = async () => ({ images: true, maxImages: MAX_IMAGES, maxImagesPerCall: MAX_IMAGES });
+
+
+  /* ================= trang Thành viên: mời người tham gia (chỉ có ở bản web) ================= */
+  const INV = { email: '', name: '', admin: false, list: null, busy: false, msg: '', tone: '' };
+  const fmtD = (t) => { if (!t) return ''; const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
+  async function invLoad() {
+    const { data, error } = await sb.from('profiles').select('id,name,email,is_admin,auth_id,invited_at,created_at').order('created_at', { ascending: true });
+    INV.list = error ? [] : (data || []);
+    invPaint();
+  }
+  async function sendLink(email, name) {
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/', shouldCreateUser: true, data: name ? { name } : undefined } });
+    return error;
+  }
+  function invHtml() {
+    const admin = !!(profile && profile.is_admin);
+    const L = INV.list;
+    const rows = (L || []).map((p) => {
+      const me = profile && p.id === profile.id;
+      const joined = !!p.auth_id;
+      const st = joined ? '<span class="chip-p">Đã tham gia</span>' : '<span class="chip-n">Chờ đăng nhập' + (p.invited_at ? ' · mời ' + fmtD(p.invited_at) : '') + '</span>';
+      const role = p.is_admin ? '<span class="chip-a">Quản trị</span>' : '<span class="small muted">Thành viên</span>';
+      const acts = [];
+      if (!joined && p.email) acts.push('<button class="btn sm" data-inv="resend" data-email="' + esc(p.email) + '" data-name="' + esc(p.name || '') + '">Gửi lại link</button>');
+      if (admin && !me) acts.push('<button class="btn sm ghost" data-inv="admin" data-id="' + esc(p.id) + '" data-on="' + (p.is_admin ? '0' : '1') + '">' + (p.is_admin ? 'Gỡ quản trị' : 'Cấp quản trị') + '</button>');
+      return '<tr><td><b>' + esc(p.name || (p.email ? p.email.split('@')[0] : 'Thành viên')) + '</b>' + (me ? ' <span class="small muted">(bạn)</span>' : '') + '</td><td class="small">' + esc(p.email || '—') + '</td><td>' + st + '</td><td>' + role + '</td><td><div class="row" style="gap:6px;justify-content:flex-end">' + acts.join('') + '</div></td></tr>';
+    }).join('');
+    return '<div class="row" style="align-items:flex-start"><div class="col" style="gap:4px"><h2>Mời người tham gia trang</h2><p class="sub">Người được mời nhận email có link đăng nhập, bấm vào là vào trang, không cần mật khẩu. Ai có email cũng tự đăng ký được ở màn hình đăng nhập.</p></div>'
+      + '<button class="btn sm sp" data-inv="copy">Sao chép link trang</button></div>'
+      + '<div class="row" style="align-items:flex-end;gap:12px">'
+      + '<label class="f" style="flex:2 1 240px">Email<input type="email" id="inv-email" placeholder="ten@congty.vn" value="' + esc(INV.email) + '"></label>'
+      + '<label class="f" style="flex:2 1 200px">Họ tên (không bắt buộc)<input type="text" id="inv-name" placeholder="Nguyễn Văn A" value="' + esc(INV.name) + '"></label>'
+      + (admin ? '<label class="chk" style="flex:1 1 160px;padding-bottom:10px"><input type="checkbox" id="inv-admin"' + (INV.admin ? ' checked' : '') + '><span>Quản trị toàn trang</span></label>' : '')
+      + '<button class="btn pri" data-inv="send"' + (INV.busy ? ' disabled' : '') + '>' + (INV.busy ? 'Đang gửi…' : 'Gửi lời mời') + '</button></div>'
+      + (INV.msg ? '<div class="alert ' + (INV.tone || 'info') + '">' + INV.msg + '</div>' : '')
+      + (L == null ? '<p class="small muted">Đang tải danh sách…</p>'
+        : '<div class="tw"><table><thead><tr><th>Người dùng</th><th>Email</th><th>Trạng thái</th><th>Quyền</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="muted">Chưa có ai.</td></tr>') + '</tbody></table></div>')
+      + '<p class="small muted">Quản trị toàn trang có quyền như người thiết lập ở mọi workflow. Để giao việc, thêm người vào vai trò ở bước Vai trò của workflow (người đã mời ở đây tìm được theo tên hoặc email).</p>';
+  }
+  function invPaint() { const el = document.getElementById('hdbk-invite'); if (el) { el.innerHTML = invHtml(); invBind(el); } }
+  function invBind(el) {
+    const e = el.querySelector('#inv-email'), n = el.querySelector('#inv-name'), a = el.querySelector('#inv-admin');
+    if (e) e.oninput = () => { INV.email = e.value; };
+    if (n) n.oninput = () => { INV.name = n.value; };
+    if (a) a.onchange = () => { INV.admin = a.checked; };
+    if (e) e.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); invAct('send', {}); } };
+    el.querySelectorAll('[data-inv]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); invAct(b.dataset.inv, b.dataset); }; });
+  }
+  async function invAct(act, d) {
+    const say = (tone, html) => { INV.msg = html; INV.tone = tone; invPaint(); };
+    if (act === 'copy') {
+      try { await navigator.clipboard.writeText(location.origin + '/'); say('ok', 'Đã sao chép link trang: <b>' + esc(location.origin + '/') + '</b>'); }
+      catch (err) { say('info', 'Link trang: <b>' + esc(location.origin + '/') + '</b>'); }
+      return;
+    }
+    if (act === 'send') {
+      const email = INV.email.trim().toLowerCase(), name = INV.name.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say('err', 'Email chưa hợp lệ.');
+      INV.busy = true; invPaint();
+      const { data, error } = await sb.rpc('invite_member', { p_email: email, p_name: name || null, p_admin: !!INV.admin });
+      if (error) { INV.busy = false; return say('err', 'Chưa mời được: ' + esc(error.message)); }
+      const mailErr = data && data.joined ? null : await sendLink(email, name);
+      INV.busy = false; INV.email = ''; INV.name = ''; INV.admin = false;
+      await invLoad();
+      if (data && data.joined) return say('ok', esc(email) + ' đã có tài khoản' + (data.is_admin ? ' và là quản trị' : '') + '. Gửi họ link trang để vào.');
+      return mailErr
+        ? say('warn', 'Đã thêm <b>' + esc(email) + '</b> nhưng chưa gửi được email (' + esc(mailErr.message) + '). Gửi tạm link trang cho họ: họ nhập email này ở màn hình đăng nhập là vào được.')
+        : say('ok', 'Đã gửi link đăng nhập tới <b>' + esc(email) + '</b>' + (data && data.is_admin ? ', kèm quyền quản trị' : '') + '.');
+    }
+    if (act === 'resend') {
+      const err2 = await sendLink(d.email, d.name);
+      return err2 ? say('warn', 'Chưa gửi lại được (' + esc(err2.message) + '). Thử lại sau ít phút.') : say('ok', 'Đã gửi lại link tới <b>' + esc(d.email) + '</b>.');
+    }
+    if (act === 'admin') {
+      const { error } = await sb.rpc('set_site_admin', { p_id: d.id, p_admin: d.on === '1' });
+      if (error) return say('err', 'Chưa đổi được quyền: ' + esc(error.message));
+      await invLoad();
+      return say('ok', d.on === '1' ? 'Đã cấp quyền quản trị.' : 'Đã gỡ quyền quản trị.');
+    }
+  }
+  function invMount() {
+    if (!/^#members(\b|$)/.test(location.hash || '')) return;
+    const view = document.getElementById('view'); if (!view || document.getElementById('hdbk-invite')) return;
+    const head = view.querySelector(':scope > div'); if (!head || !view.querySelector('h1')) return;
+    const sec = document.createElement('section'); sec.className = 'card'; sec.id = 'hdbk-invite';
+    sec.innerHTML = invHtml(); head.after(sec); invBind(sec);
+    if (INV.list == null) invLoad();
+  }
+  ready.then(() => {
+    const view = document.getElementById('view');
+    if (view) new MutationObserver(invMount).observe(view, { childList: true });
+    window.addEventListener('hashchange', () => { INV.msg = ''; setTimeout(invMount, 0); });
+    invMount();
+  });
 
   /* ================= cổng chung ================= */
   const caps = { db, user, sample, assets, downloads };
