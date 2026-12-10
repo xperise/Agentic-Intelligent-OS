@@ -129,7 +129,7 @@ const canAct = (wf, r) => r === 'admin' ? isAdmin(wf) : (inRole(wf, r) || isAdmi
 const acts = (wf, r) => S.acting === r && canAct(wf, r);
 const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (isAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
 const roleAgent = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x || x.mode === 'khong' || !x.agentId) return null; const a = S.agents.find((g) => g.id === x.agentId); return a && a.status !== 'archived' ? a : null; };
-const agentOf = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x) return null; if (x.mode === 'khong') return null; const ag = roleAgent(wf, r); if (ag) return MODELS.find((m) => m.id === ag.model) || MODELS[1]; if (x.mode === 'nguoi_chon' && !x.model) return null; return MODELS.find((m) => m.id === (x.model || 'sonnet')) || MODELS[1]; };
+const agentOf = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x) return null; if (x.mode === 'khong') return null; const ag = roleAgent(wf, r); if (ag) return MODELS.find((m) => m.id === ag.model) || MODELS[1]; if (x.mode === 'nguoi_chon') return null; return MODELS.find((m) => m.id === (x.model || 'sonnet')) || MODELS[1]; };
 const pnum = (ct) => { const p = {}; const P = (ct && ct.params) || {}; C.PARAM_LIST.forEach((d) => { const x = P[d.id]; if (!x) return; p[d.id] = (d.t === 'money' || d.t === 'int' || d.t === 'pct') ? (x.num != null && x.num !== '' ? +x.num : C.num(x.v)) : x.v; }); if (!p.vat) p.vat = 8; return p; };
 const linesKey = (sid) => sid;
 
@@ -335,11 +335,11 @@ function vSetup(id, step) {
       + '<label class="f">Trần lượt gọi AI mỗi tháng<small>Chạm trần thì agent dừng, người vẫn làm tiếp được</small><input type="number" min="0" id="cap-calls" value="' + esc(dv('cap-calls', (wf.cap && wf.cap.calls) || 500)) + '"></label></section>'
       + '<section class="card"><h2>Quy tắc</h2><span class="eyebrow">Quy tắc cứng · không bỏ qua được</span>' + HARD.map(([id, t]) => '<label class="chk"><input type="checkbox" id="hr-' + id + '"' + (dv('hr-' + id, (R.hard || {})[id] !== false) ? ' checked' : '') + '><span>' + esc(t) + '</span></label>').join('')
       + '<span class="eyebrow">Máy kiểm trên mỗi bảng kê</span>' + C.CHECKS.map((c) => '<label class="chk"><input type="checkbox" id="ck-' + c.id + '"' + (dv('ck-' + c.id, (R.checks || {})[c.id] !== false) ? ' checked' : '') + '><span>' + esc(c.label) + ' ' + tag(c.sev === 'error' ? 'Lỗi' : 'Cảnh báo', c.sev === 'error' ? 'err' : 'warn') + '</span></label>').join('')
-      + '<label class="f">Nguyên tắc mềm cho agent<small>Mỗi dòng một nguyên tắc; agent đọc khi rà soát</small><textarea id="soft">' + esc(dv('soft', (R.soft || []).join('\n'))) + '</textarea></label></section></div>';
+      + '<label class="f">Nguyên tắc mềm cho agent<small>Mỗi dòng một nguyên tắc; agent đọc khi rà soát</small><textarea id="soft" placeholder="Ví dụ:&#10;Phí dịch vụ khác hợp đồng thì hỏi Head of Demand trước khi sửa&#10;Chênh lệch có lợi cho khách cũng phải báo, để giữ uy tín">' + esc(dv('soft', (R.soft || []).join('\n'))) + '</textarea></label>' + softTools(wf) + '</section></div>';
   } else {
     const chk = setupCheck(wf);
     body = '<div><h1>Kiểm tra và kích hoạt</h1><p class="sub">Lỗi chặn không bỏ qua được; cảnh báo vẫn kích hoạt được.</p></div><section class="card">' + chk.map((c) => '<div class="alert ' + c.tone + '">' + esc(c.t) + '</div>').join('')
-      + '<div class="list">' + usedRoles(wf).map((r) => { const x = (wf.roles || {})[r.id] || {}; const ag = roleAgent(wf, r.id); return '<div class="row"><b style="min-width:140px">' + r.name + '</b><span class="small">' + esc((x.people || []).map(pname).join(', ') || 'Bạn giữ tạm') + '</span><span class="sp small muted">' + (x.mode === 'khong' ? 'Không dùng agent' : ag ? esc(ag.name) + ' · ' + (ag.skills || []).length + ' skill' : 'Agent mặc định') + '</span></div>'; }).join('') + '</div>'
+      + '<div class="list">' + usedRoles(wf).map((r) => { const x = (wf.roles || {})[r.id] || {}; const ag = roleAgent(wf, r.id); return '<div class="row"><b style="min-width:140px">' + r.name + '</b><span class="small">' + esc((x.people || []).map(pname).join(', ') || 'Bạn giữ tạm') + '</span><span class="sp small muted">' + (x.mode === 'khong' ? 'Không dùng agent' : x.mode === 'nguoi_chon' && !ag ? 'Người nhận tự chọn agent' : ag ? esc(ag.name) + ' · ' + (ag.skills || []).length + ' skill' : 'Agent của mẫu · ' + esc(((MODELS.find((m) => m.id === (x.model || 'sonnet')) || MODELS[1]).name)) + ', chưa gắn skill') + '</span></div>'; }).join('') + '</div>'
       + '<p class="small muted">Kích hoạt xong, người được giao nhận việc "Nhận vai trò" ở Trang chủ. Workflow chạy ngay; vai trò trống rơi về bạn.</p></section>'
       + (wf.status === 'active' ? '<div class="alert ok">Workflow đang chạy từ ' + dshow(wf.activatedAt) + '. <a href="#wf-' + wf.id + '-tongquan">Mở workflow</a></div>' : '');
   }
@@ -500,7 +500,7 @@ function vContract(id) {
       + '<div class="row"><button class="btn dan" data-a="ct-return" data-id="' + id + '">Trả về Kế toán</button><button class="btn pri sp" data-a="ct-approve" data-id="' + id + '">Duyệt và chuyển đặt cấu hình</button></div></section>';
   }
   if (adm || (ct.status === 'approved' && !acts(wf, 'admin'))) actions = configPanel(ct, wf, adm);
-  return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + '</div></div>' + chain
+  return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + '</div></div>' + chain + ctNext(ct, wf)
     + (ct.returnNote && ct.status === 'returned' ? '<div class="alert err"><b>Bị trả về:</b> ' + esc(ct.returnNote) + '</div>' : '')
     + contactsBox(ct, canContacts(wf))
     + (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions);
@@ -573,6 +573,11 @@ function vStatement(id, tab) {
 function buildCard(s, X) {
   const b = s.build; const kt = acts(X.wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
   if (!b) return s.plan ? '' : '<div class="alert small">Bảng kê này dựng theo cách cũ (máy lọc theo quy tắc cố định). Tải lại raw để agent dựng theo hồ sơ và mẫu của khách.</div>';
+  const busyTxt = S.busy['raw' + s.id] || S.busy['build' + s.id];
+  if (!kt && !busyTxt) return '';
+  return '<div class="row" style="gap:8px">' + (kt ? '<span class="small muted" style="flex:1">Muốn biết agent đã dựng thế nào (lọc, loại dòng, mẫu, skill) thì hỏi agent.</span><label class="btn sm" for="rawfile-re">Tải lại raw</label><input type="file" id="rawfile-re" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '">' + (S.raw[s.id] ? '<button class="btn sm ai" data-a="st-agentbuild" data-id="' + s.id + '"' + (S.busy['build' + s.id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['build' + s.id] ? esc(S.busy['build' + s.id]) : 'Cho agent dựng lại') + '</button>' : '') : '') + '</div>'
+    + (busyTxt ? '<div class="alert ai small">' + esc(busyTxt) + '</div>' : '');
+  // eslint-disable-next-line no-unreachable
   const sm = b.summary || {}; const kk = (k, l) => { const x = sm[k]; if (!x || !x.used) return ''; return '<div class="col" style="gap:4px"><b class="small">' + l + '</b><span class="small">Trong kỳ ' + x.inPeriod + ' dòng · giữ ' + x.kept + ' · loại ' + (x.inPeriod - x.kept) + '</span>' + (x.excluded || []).map((e) => '<span class="small muted">− ' + esc(e.reason) + ': ' + e.n + ' dòng · ' + vnd(e.amount) + ' đ</span>').join('') + '</div>'; };
   const sheets = (((s.plan || {}).template || {}).sheets || []).map((sh) => Object.assign({ name: sh.sheet, source: sh.source, groupBy: sh.groupBy, columns: Object.entries(sh.columns || {}).map(([L, c]) => ({ header: L + (c.column ? ' ' + c.column : c.seq ? ' STT' : c.key ? ' ' + c.key : c.copy ? ' công thức mẫu' : '') })) }, sh.columns && !Array.isArray(sh.columns) ? {} : sh));
   return '<section class="card" style="border-color:var(--color-action-accent-primary)"><div class="row"><span class="av ai">AI</span><b>' + esc(b.agentName) + ' dựng bảng kê</b><span class="small muted">' + esc(b.model) + ' · lần ' + b.n + ' · ' + tshow(b.at) + ' · ' + (b.steps || 0) + ' lượt xem raw và chạy thử' + (b.fromPrev ? ' · dựa trên mẫu kỳ trước' : '') + '</span>'
@@ -598,12 +603,13 @@ function stChecks(s, X) {
       + (ex ? '<div class="tw"><table><tbody>' + c.rows.slice(0, 60).map((r) => rowBrief(s, X, r, kt)).join('') + '</tbody></table></div>' + (c.rows.length > 60 ? '<span class="small muted">Hiện 60 / ' + c.rows.length + ' dòng</span>' : '') : '') + '</div>';
   }).join('') || '<div class="alert ok">Máy kiểm không thấy lỗi hay cảnh báo nào.</div>';
   const roleNow = ['draft', 'returned'].includes(s.status) ? 'ketoan' : atRole(s);
-  const reviews = ROLES.map((r) => { const rv = (s.reviews || {})[r.id]; if (!rv) return ''; return '<section class="card" style="border-color:var(--color-action-accent-primary)"><div class="row"><span class="av ai">AI</span><b>' + (rv.agentId ? '<a href="#agent-' + esc(rv.agentId) + '">' + esc(rv.agentName || r.agent) + '</a>' : esc(r.agent)) + '</b><span class="small muted">' + esc(rv.model) + ' · ' + tshow(rv.at) + '</span></div>' + ((rv.skills || []).length ? '<div class="row" style="gap:6px">' + rv.skills.map((k) => '<a class="badge badge-accent" href="#skill-' + esc(k.id) + '"' + ((k.refs || []).length ? ' title="Tài liệu theo khách: ' + esc(k.refs.join(', ')) + '"' : '') + '>' + esc(k.name) + ' v' + esc(k.v) + ((k.refs || []).length ? ' · ' + esc(k.refs.map((x) => x.split('/').pop().replace(/\.md$/, '')).filter((x, i, a) => a.indexOf(x) === i).join(', ')) : '') + '</a>').join('') + '</div>' : '') + '<p style="margin:0">' + esc(rv.summary) + '</p>'
+  const reviews = reviewsCompact(s, X, roleNow);
+  const reviewsOld = ROLES.map((r) => { const rv = (s.reviews || {})[r.id]; if (!rv) return ''; return '<section class="card" style="border-color:var(--color-action-accent-primary)"><div class="row"><span class="av ai">AI</span><b>' + (rv.agentId ? '<a href="#agent-' + esc(rv.agentId) + '">' + esc(rv.agentName || r.agent) + '</a>' : esc(r.agent)) + '</b><span class="small muted">' + esc(rv.model) + ' · ' + tshow(rv.at) + '</span></div>' + ((rv.skills || []).length ? '<div class="row" style="gap:6px">' + rv.skills.map((k) => '<a class="badge badge-accent" href="#skill-' + esc(k.id) + '"' + ((k.refs || []).length ? ' title="Tài liệu theo khách: ' + esc(k.refs.join(', ')) + '"' : '') + '>' + esc(k.name) + ' v' + esc(k.v) + ((k.refs || []).length ? ' · ' + esc(k.refs.map((x) => x.split('/').pop().replace(/\.md$/, '')).filter((x, i, a) => a.indexOf(x) === i).join(', ')) : '') + '</a>').join('') + '</div>' : '') + '<p style="margin:0">' + esc(rv.summary) + '</p>'
     + (rv.findings || []).map((f, i) => { const dcs = f.decision; return '<div class="alert ' + (f.severity === 'high' ? 'err' : f.severity === 'medium' ? 'warn' : '') + '"><b>' + esc(f.title) + '</b> ' + esc(f.detail || '') + (f.rowIds && f.rowIds.length ? '<div class="small muted">Dòng: ' + esc(f.rowIds.slice(0, 12).join(', ')) + '</div>' : '') + (f.action === 'exclude' ? '<div class="small">Agent đề xuất: loại các dòng này khỏi bảng kê</div>' : '')
       + (dcs ? '<div class="small">' + tag(dcs.v === 'agree' ? 'Đồng ý' : 'Không đồng ý', dcs.v === 'agree' ? 'ok' : 'warn') + ' ' + esc(pname(dcs.by)) + (dcs.note ? ': ' + esc(dcs.note) : '') + '</div>' : (acts(wf, r.id) && roleNow === r.id ? '<div class="row" style="margin-top:6px"><button class="btn sm" data-a="dec" data-id="' + s.id + '" data-r="' + r.id + '" data-i="' + i + '" data-v="agree">Đồng ý' + (f.action === 'exclude' ? ' và loại dòng' : '') + '</button><button class="btn sm" data-a="dec" data-id="' + s.id + '" data-r="' + r.id + '" data-i="' + i + '" data-v="disagree">Không đồng ý</button></div>' : '')) + '</div>'; }).join('') + '</section>'; }).join('');
   const m = roleNow && agentOf(wf, roleNow);
   const runBtn = roleNow && acts(wf, roleNow) && m ? '<button class="btn ai" data-a="review" data-id="' + s.id + '" data-r="' + roleNow + '"' + (S.busy['rv' + s.id] ? ' disabled' : '') + '>' + ic('spark', 's') + '' + (S.busy['rv' + s.id] ? 'Agent đang rà…' : ((s.reviews || {})[roleNow] ? 'Cho ' + RNAME[roleNow] + ' agent rà lại' : 'Cho agent của ' + RNAME[roleNow] + ' rà soát')) + '</button>' : '';
-  return info + '<div class="g75"><section class="card"><h2>Máy kiểm</h2>' + cks + '</section><div class="col" style="gap:16px"><section class="card"><div class="row"><h2>Agent rà soát</h2><span class="sp"></span>' + runBtn + '</div><span class="small muted">Agent đề xuất, người quyết định. Không đồng ý phải ghi lý do; lý do thành ví dụ huấn luyện agent.</span></section>' + reviews + '</div></div>';
+  return info + '<div class="g75"><section class="card"><h2>Máy kiểm</h2>' + cks + '</section><div class="col" style="gap:16px"><section class="card"><div class="row"><h2>Agent rà soát</h2><span class="sp"></span>' + runBtn + '</div><span class="small muted">Agent đề xuất, bạn quyết. Chi tiết thì hỏi agent.</span></section>' + reviews + '</div></div>';
 }
 function rowBrief(s, X, r, kt) {
   if (!r.id) return '<tr><td>' + esc(r.why) + '</td></tr>';
@@ -623,6 +629,7 @@ function stLines(s, X, kind) {
 }
 function stActions(s, X, needCeo) {
   const wf = X.wf; const H = (wf.rules || {}).hard || {}; const out = [];
+  if ((s.skips || []).length) out.push('<div class="alert warn small">' + ic('info', 's') + ' <b>Đã bỏ qua để chuyển tiếp:</b> ' + s.skips.map((k) => esc(RNAME[k.role] || k.role) + ' (' + esc(pname(k.by)) + ', ' + tshow(k.at) + '): ' + esc(k.items.join(', ')) + ' · Lý do: ' + esc(k.reason)).join(' | ') + '</div>');
   if (acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status)) {
     const block = [];
     if (H.contract_active !== false && X.ct.status !== 'active') block.push('Hợp đồng chưa kích hoạt');
@@ -630,14 +637,14 @@ function stActions(s, X, needCeo) {
     if (H.warn_ack !== false && X.openWarn) block.push('Còn ' + X.openWarn + ' nhóm cảnh báo chưa xác nhận');
     if (H.agent_first !== false && agentOf(wf, 'ketoan') && needsAgent(wf, (x) => x.kind === 'build') && !(s.reviews || {}).ketoan) block.push('Agent kế toán chưa rà soát');
     if (((s.reviews || {}).ketoan || {}).findings && s.reviews.ketoan.findings.some((f) => !f.decision)) block.push('Còn đề xuất của agent chưa quyết định');
-    out.push('<section class="card"><div class="row"><span class="small" style="flex:1">' + (block.length ? '<b>Chưa nộp được:</b> ' + esc(block.join(' · ')) : 'Đủ điều kiện nộp cho CAO.') + '</span><button class="btn" data-a="st-rebuild" data-id="' + s.id + '">Tải lại raw</button><button class="btn pri" data-a="st-submit" data-id="' + s.id + '"' + (block.length ? ' disabled' : '') + '>Nộp cho CAO</button></div></section>');
+    out.push('<section class="card"><div class="row"><span class="small" style="flex:1">' + (block.length ? '<b>Chưa nộp được:</b> ' + esc(block.join(' · ')) : 'Đủ điều kiện nộp cho CAO.') + '</span><button class="btn" data-a="st-rebuild" data-id="' + s.id + '">Tải lại raw</button><button class="btn pri" data-a="st-submit" data-id="' + s.id + '"' + (block.length ? ' disabled' : '') + '>Nộp cho CAO</button>' + (block.length && X.ct.status === 'active' ? '<button class="btn" data-a="st-skip" data-id="' + s.id + '" data-r="ketoan" data-items="' + esc(block.join('|')) + '">Bỏ qua, nộp tiếp</button>' : '') + '</div></section>');
   }
   const ap = REVIEWING.includes(s.status) ? atRole(s) : null;
   if (ap && acts(wf, ap)) {
     const m = agentOf(wf, ap); const rv = (s.reviews || {})[ap];
     const apStep = chainOf(wf, s).find((x) => x.role === ap) || {};
     const block = (H.agent_first !== false && m && !rv && apStep.mode !== 'nguoi') ? 'Agent của ' + RNAME[ap] + ' chưa rà soát (tab Kiểm tra & agent)' : (rv && (rv.findings || []).some((f) => !f.decision) ? 'Còn đề xuất của agent chưa quyết định' : '');
-    out.push('<section class="card"><div class="row"><span class="small" style="flex:1">' + (block ? '<b>Chưa duyệt được:</b> ' + esc(block) : 'Bạn duyệt với vai trò ' + RNAME[ap] + '.' + (ap === 'hod' && needCeo ? ' Tổng vượt ngưỡng nên chuyển CEO duyệt tiếp.' : '')) + '</span><button class="btn dan" data-a="st-return" data-id="' + s.id + '" data-r="' + ap + '">Trả về Kế toán</button><button class="btn pri" data-a="st-approve" data-id="' + s.id + '" data-r="' + ap + '"' + (block ? ' disabled' : '') + '>Duyệt</button></div></section>');
+    out.push('<section class="card"><div class="row"><span class="small" style="flex:1">' + (block ? '<b>Chưa duyệt được:</b> ' + esc(block) : 'Bạn duyệt với vai trò ' + RNAME[ap] + '.' + (ap === 'hod' && needCeo ? ' Tổng vượt ngưỡng nên chuyển CEO duyệt tiếp.' : '')) + '</span><button class="btn dan" data-a="st-return" data-id="' + s.id + '" data-r="' + ap + '">Trả về Kế toán</button><button class="btn pri" data-a="st-approve" data-id="' + s.id + '" data-r="' + ap + '"' + (block ? ' disabled' : '') + '>Duyệt</button>' + (block ? '<button class="btn" data-a="st-skip" data-id="' + s.id + '" data-r="' + ap + '" data-items="' + esc(block) + '">Bỏ qua, duyệt tiếp</button>' : '') + '</div></section>');
   }
   return out.join('');
 }
@@ -721,11 +728,11 @@ A['wf-create'] = async () => {
   if (!db) return toast('Cần kết nối kho dữ liệu');
   const name = (S.draft['nw-name'] || 'Hợp đồng & Bảng kê').trim();
   const ref2 = db.collection('workflows').doc(rid());
-  await ref2.set({ name, template: 'hdbk', status: 'draft', step: 1, createdBy: S.me && S.me.id, admins: [S.me && S.me.id].filter(Boolean), createdAt: nowISO(), roles: Object.fromEntries(ROLES.map((r) => [r.id, { people: [], mode: 'chon_ngay', model: 'sonnet' }])), options: { ceoStep: true, ceoThreshold: 2500000000 }, rules: { hard: {}, checks: {}, soft: ['Phí dịch vụ khác hợp đồng thì hỏi Head of Demand trước khi sửa', 'Chênh lệch có lợi cho khách cũng phải báo, để giữ uy tín'] }, cap: { calls: 500 }, usage: { calls: 0, units: 0 }, accepted: {} });
+  await ref2.set({ name, template: '', status: 'draft', step: 1, createdBy: S.me && S.me.id, admins: [S.me && S.me.id].filter(Boolean), createdAt: nowISO(), roles: Object.fromEntries(ROLES.map((r) => [r.id, { people: [], mode: 'chon_ngay', model: 'sonnet' }])), options: { ceoStep: true, ceoThreshold: 2500000000 }, rules: { hard: {}, checks: {}, soft: [] }, cap: { calls: 500 }, usage: { calls: 0, units: 0 }, accepted: {} });
   delete S.draft['nw-name']; S.acting = 'admin'; logEv(ref2.id, 'tạo workflow', name);
   location.hash = '#setup-' + ref2.id + '-1';
 };
-A.tpl = (d) => save('workflows/' + d.id, { template: d.t }, true);
+A.tpl = (d) => { const wf = wfOf(d.id) || {}; return save('workflows/' + d.id, { template: wf.template === d.t ? '' : d.t }, true); };
 A.chip = (d) => { S.draft['su-problem'] = CHIPS[+d.i][1]; render(); };
 A.suggest = async (d) => {
   const wf = wfOf(d.id); const text = (S.draft['su-problem'] || wf.problem || '').trim(); if (text.length < 10) return toast('Viết ít nhất một câu mô tả vấn đề');
@@ -1099,7 +1106,7 @@ A.review = async (d) => {
     const dedup = (arr) => arr.filter((f) => { const ids = (f.rowIds || []).filter((x) => /^[fh]\d+$/.test(x)); const dup = seenT.has(C.norm(String(f.title || ''))) || (ids.length > 0 && ids.every((x) => seenIds.has(x))); if (dup) nDup++; return !dup; });
     const AG = roleAgent(wf, d.r); const SK = skillBlockStep(AG, d.r === 'ketoan' ? ['build', 'review', 'general'] : ['review', 'general'], stepSkills(wf, d.r === 'ketoan' ? (x) => x.kind === 'build' : (x, g) => x.approval && x.role === d.r && g.num === 3), [s.customerName, s.customerCode].filter(Boolean).join(' '));
     const prompt = SK.text + 'Bạn là ' + (AG ? AG.name : ((ROLES.find((r) => r.id === d.r) || {}).agent)) + ', agent hỗ trợ vai trò ' + RNAME[d.r] + ' rà bảng kê dịch vụ gửi khách. Trọng tâm: ' + lens.f + '.\nKhách: ' + s.customerName + '. Kỳ ' + dshow(s.from) + '–' + dshow(s.to) + '.\nTham số hợp đồng: ' + JSON.stringify(X.p) + '\nTổng: ' + JSON.stringify(X.T) + '\nĐã tự xử lý khi dựng: ' + JSON.stringify(s.notes || {}) + '\nKết quả máy kiểm:\n' + (ck || 'không có') + '\n15 dòng giá trị lớn nhất:\n' + top + '\nXử lý dòng của người:\n' + (notesT || 'chưa có') + '\nNguyên tắc mềm của công ty: ' + ((wf.rules || {}).soft || []).join('; ')
-      + '\n\nViết bằng tiếng Việt. Chỉ dựa trên dữ liệu trên, không bịa. Tối đa 5 phát hiện, xếp theo mức quan trọng. Dùng đúng mã dòng (f12, h3) đã cho. action "exclude" chỉ khi chắc dòng không được tính cho khách.\nTrả đúng một JSON: {"summary":"2-3 câu","findings":[{"severity":"high|medium|low","title":"...","detail":"có số trước → sau nếu có","rowIds":["f12"],"action":"exclude|review|none"}]}';
+      + '\n\nViết bằng tiếng Việt. Chỉ dựa trên dữ liệu trên, không bịa. Tối đa 5 phát hiện, xếp theo mức quan trọng. Dùng đúng mã dòng (f12, h3) đã cho. action "exclude" chỉ khi chắc dòng không được tính cho khách.\nVIẾT NGẮN, DỄ HIỂU như nhắn cho đồng nghiệp kế toán: câu đơn, không thuật ngữ kỹ thuật, không nhắc tên cột gốc, mã máy kiểm hay JSON, không lặp lại điều máy kiểm đã báo. Không chắc thì bỏ, đừng viết dè dắt. summary: 1 câu, tối đa 20 chữ. title: tối đa 10 chữ, nêu vấn đề. detail: 1 câu, tối đa 25 chữ, nêu số tiền hoặc số dòng và việc cần làm.\nTrả đúng một JSON: {"summary":"1 câu ngắn","findings":[{"severity":"high|medium|low","title":"tối đa 10 chữ","detail":"1 câu ngắn, có số trước → sau nếu có","rowIds":["f12"],"action":"exclude|review|none"}]}';
     const j = parseJSON(await ai(wf, m, tailor(prompt))); j.findings = dedup(j.findings || []);
     const reviews = Object.assign({}, s.reviews || {}); reviews[d.r] = { at: nowISO(), model: m.name, agentId: AG ? AG.id : null, agentName: AG ? AG.name : '', skills: SK.used, summary: String(j.summary || '') + (nDup ? ' (Đã bỏ ' + nDup + ' điểm trùng với bước khác.)' : ''), focus: lens.f, findings: (j.findings || []).slice(0, 5).map((f) => ({ severity: f.severity, title: String(f.title || ''), detail: String(f.detail || ''), rowIds: (f.rowIds || []).filter((x) => /^[fh]\d+$/.test(x)), action: f.action })) };
     await save('statements/' + d.id, { reviews }, true); logEv(s.wf, 'agent rà bảng kê (' + RNAME[d.r] + ')', (j.findings || []).length + ' phát hiện', d.id);
@@ -1743,6 +1750,80 @@ A['mail-prev'] = (d) => {
     async (a, m, close) => { if (a === 'save') { const list = (id) => String((m.querySelector(id) || {}).value || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean); const to = list('#pv-to'), cc = list('#pv-cc'); if (!to.length) return toast('Nhập email người nhận'); const bad = to.concat(cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!X.ct) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(X.ct, to, cc); close(); setTimeout(() => A['mail-prev'](d), 400); return; } if (a === 'copy') { try { await navigator.clipboard.writeText(mailSubj(s) + '\n\n' + mailPlain(s)); toast('Đã chép'); } catch (e) { toast('Không chép được'); } } });
 };
 A['mail-copy'] = mailCopy; A['mail-save'] = mailSave;
+/* ===== bỏ qua lỗi/đề xuất để chuyển người kế tiếp (bắt buộc ghi lý do) ===== */
+A['st-skip'] = async (d) => {
+  const s = stOf(d.id); if (!s) return; const r = d.r; const items = String(d.items || '').split('|').filter(Boolean);
+  if (r === 'ketoan' ? !(acts(wfOf(s.wf), 'ketoan') && ['draft', 'returned'].includes(s.status)) : !(acts(wfOf(s.wf), r) && atRole(s) === r)) return toast('Bạn không ở bước này');
+  const reason = await ask(r === 'ketoan' ? 'Bỏ qua và nộp tiếp?' : 'Bỏ qua và duyệt tiếp?', 'Lý do bỏ qua (người kế tiếp sẽ thấy): ' + items.join(', '), { btn: r === 'ketoan' ? 'Nộp tiếp' : 'Duyệt tiếp' });
+  if (!reason || !String(reason).trim()) return toast('Cần ghi lý do để bỏ qua');
+  const skips = (s.skips || []).concat([{ role: r, by: S.me.id, at: nowISO(), items, reason: String(reason).trim() }]);
+  await save('statements/' + s.id, { skips }, true);
+  logEv(s.wf, 'bỏ qua để chuyển tiếp (' + (RNAME[r] || r) + ')', items.join(', ') + ' · ' + reason, s.id);
+  if (r === 'ketoan') return A['st-submit']({ id: s.id });
+  const s2 = Object.assign({}, s, { skips }); const wf = wfOf(s.wf);
+  const ch = chainOf(wf, s2); const i = ch.findIndex((x) => x.role === r); const nx = i >= 0 ? ch[i + 1] : ch.find((x) => x.role !== r && !(s.approvals || []).some((a) => a.role === x.role && a.act === 'duyệt'));
+  await save('statements/' + s.id, { status: nx ? 'review' : 'approved', at: nx ? nx.role : null, approvals: (s.approvals || []).concat([{ role: r, uid: S.me.id, act: 'duyệt', note: 'Bỏ qua: ' + reason, at: nowISO() }]) }, true);
+  logEv(s.wf, 'duyệt bảng kê (' + RNAME[r] + ')', stLabel(s) + ' · bỏ qua', s.id); toast(nx ? 'Đã chuyển cho ' + RNAME[nx.role] : 'Đã duyệt xong chuỗi');
+};
+/* ===== thẻ rà soát gọn ===== */
+function reviewsCompact(s, X, roleNow) {
+  const wf = X.wf;
+  return ROLES.map((r) => {
+    const rv = (s.reviews || {})[r.id]; if (!rv) return '';
+    const fs = rv.findings || []; const open = fs.filter((f) => !f.decision).length;
+    const tip = (rv.model || '') + ' · ' + tshow(rv.at) + ((rv.skills || []).length ? ' · skill: ' + rv.skills.map((k) => k.name + ' v' + k.v).join(', ') : '');
+    const canDec = acts(wf, r.id) && roleNow === r.id;
+    const head = '<div class="row" style="gap:8px"><span class="av ai">AI</span><b title="' + esc(tip) + '">' + (rv.agentId ? '<a href="#agent-' + esc(rv.agentId) + '">' + esc(rv.agentName || r.agent) + '</a>' : esc(rv.agentName || r.agent)) + '</b><span class="small muted">' + esc(RNAME[r.id] || '') + '</span><span class="sp"></span><span class="small ' + (open ? '' : 'muted') + '">' + (fs.length ? (open ? open + '/' + fs.length + ' chờ quyết' : 'Xong ' + fs.length + ' đề xuất') : 'Không có đề xuất') + '</span></div>';
+    const sum = rv.summary ? '<div class="small" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="' + esc(rv.summary) + '">' + esc(rv.summary) + '</div>' : '';
+    const rowsF = fs.map((f, i) => {
+      const k = 'rvx-' + s.id + '-' + r.id + '-' + i; const ex = !!S.draft[k]; const d = f.decision;
+      const dot = f.severity === 'high' ? 'var(--color-text-danger, #c0392b)' : f.severity === 'medium' ? 'var(--color-text-warning, #b7791f)' : 'var(--color-text-subtle, #888)';
+      const right = d ? tag(d.v === 'agree' ? 'Đồng ý' : 'Không đồng ý', d.v === 'agree' ? 'ok' : 'warn') : (canDec ? '<button class="btn sm" title="' + (f.action === 'exclude' ? 'Đồng ý và loại dòng' : 'Đồng ý') + '" data-a="dec" data-id="' + s.id + '" data-r="' + r.id + '" data-i="' + i + '" data-v="agree">' + (f.action === 'exclude' ? 'Loại' : 'Đồng ý') + '</button><button class="btn sm ghost" data-a="dec" data-id="' + s.id + '" data-r="' + r.id + '" data-i="' + i + '" data-v="disagree">Không</button>' : '');
+      return '<div class="col" style="gap:2px;padding:6px 0;border-top:1px solid var(--color-border-secondary)"><div class="row" style="gap:8px;flex-wrap:nowrap"><span style="width:8px;height:8px;border-radius:50%;flex:none;background:' + dot + '"></span><button class="btn sm ghost" style="flex:1;justify-content:flex-start;text-align:left;padding:2px 4px;min-width:0" data-a="rv-x" data-k="' + k + '"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(f.title) + (f.rowIds && f.rowIds.length ? ' · ' + f.rowIds.length + ' dòng' : '') + '</span></button>' + right + '</div>'
+        + (ex ? '<div class="small" style="padding-left:16px"><div title="' + esc(f.detail || '') + '" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + esc(f.detail || '') + '</div>' + (f.rowIds && f.rowIds.length ? '<div class="muted">Dòng: ' + esc(f.rowIds.slice(0, 12).join(', ')) + (f.rowIds.length > 12 ? '…' : '') + '</div>' : '') + (d ? '<div class="muted">' + esc(pname(d.by)) + (d.note ? ': ' + esc(d.note) : '') + '</div>' : '') + '</div>' : '') + '</div>';
+    }).join('');
+    return '<section class="card" style="gap:8px;border-color:var(--color-action-accent-primary)">' + head + sum + rowsF + '</section>';
+  }).join('');
+}
+A['rv-x'] = (d) => { S.draft[d.k] = !S.draft[d.k]; render(); };
+/* ===== hợp đồng đang hiệu lực: chuyển sang chặng Bảng kê ===== */
+function ctNext(ct, wf) {
+  if (!ct || ct.status !== 'active') return '';
+  const sts = S.sts.filter((s) => s.contract === ct.id && s.status !== 'superseded');
+  const last = sts.slice().sort((a, b) => String(b.from || '').localeCompare(String(a.from || '')))[0];
+  const kt = canAct(wf, 'ketoan') && wf.status === 'active';
+  return '<section class="card" style="border-color:var(--color-action-accent-primary-hover)"><div class="row" style="gap:12px;flex-wrap:wrap"><div class="col" style="gap:2px;flex:1;min-width:240px"><span class="eyebrow">Bước tiếp theo · Chặng 3 Bảng kê</span><b>Hợp đồng đã hiệu lực, Kế toán lập bảng kê đối soát cho khách theo kỳ</b><span class="small muted">'
+    + (sts.length ? sts.length + ' bảng kê đã có' + (last ? ', gần nhất: ' + esc(stLabel(last)) + ' · ' + esc(ST_NAME[last.status] || last.status || '') : '') : 'Chưa có bảng kê nào cho hợp đồng này')
+    + (wf.status !== 'active' ? ' · Workflow chưa kích hoạt nên chưa lập được' : !kt ? ' · Chỉ Kế toán của workflow lập được' : '') + '</span></div>'
+    + (sts.length ? '<a class="btn" href="#wf-' + ct.wf + '-bangke">Xem bảng kê</a>' : '')
+    + (last ? '<a class="btn" href="#st-' + last.id + '">Mở bảng kê gần nhất</a>' : '')
+    + (kt ? '<button class="btn pri" data-a="ct-go-st" data-id="' + ct.id + '">' + ic('file', 's') + 'Lập bảng kê cho khách này</button>' : '')
+    + '</div></section>';
+}
+A['ct-go-st'] = (d) => { const ct = ctOf(d.id); if (!ct) return; S.draft['sn-ct'] = ct.id; asRole('ketoan'); location.hash = '#stnew-' + ct.wf; };
+/* ===== nguyên tắc mềm: lưu ngay và để agent đề xuất ===== */
+const softNow = (wf) => { const el = $('#soft'); const v = el ? el.value : dv('soft', ((wf.rules || {}).soft || []).join('\n')); return String(v || '').split('\n').map((x) => x.trim()).filter(Boolean); };
+function softTools(wf) {
+  const busy = S.busy['softsug' + wf.id]; const sug = (S.busy['softlist' + wf.id] || []); const have = softNow(wf).map((x) => x.toLowerCase());
+  const left = sug.filter((x) => !have.includes(x.t.toLowerCase()));
+  return '<label class="f" style="margin-top:4px">Gợi ý thêm cho agent (không bắt buộc)<input type="text" id="soft-hint-' + wf.id + '" placeholder="VD: khách ngân hàng, hay lệch phí dịch vụ khách sạn" value="' + esc(dv('soft-hint-' + wf.id, '')) + '"></label>'
+    + '<div class="row" style="gap:8px"><button class="btn" data-a="soft-sugg" data-id="' + wf.id + '"' + (busy ? ' disabled' : '') + '>' + ic('spark', 's') + (busy ? 'Đang đề xuất…' : 'Agent đề xuất nguyên tắc') + '</button><span class="sp"></span><button class="btn pri" data-a="soft-save" data-id="' + wf.id + '">Lưu nguyên tắc</button></div>'
+    + (left.length ? '<div class="col" style="gap:6px"><div class="row small"><span class="muted">Agent đề xuất, bấm để thêm vào ô trên rồi Lưu</span><span class="sp"></span><button class="btn sm ghost" data-a="soft-add" data-id="' + wf.id + '" data-i="all">Thêm tất cả</button></div>'
+      + left.map((x) => '<div class="row small" style="gap:8px;align-items:flex-start"><span style="flex:1"><b>' + esc(x.t) + '</b>' + (x.why ? '<br><span class="muted">' + esc(x.why) + '</span>' : '') + '</span><button class="btn sm" data-a="soft-add" data-id="' + wf.id + '" data-i="' + sug.indexOf(x) + '">Thêm</button></div>').join('') + '</div>' : '');
+}
+A['soft-save'] = async (d) => { const wf = wfOf(d.id); const soft = softNow(wf); await save('workflows/' + wf.id, { rules: Object.assign({}, wf.rules || {}, { soft }) }, true); delete S.draft.soft; logEv(wf.id, 'lưu nguyên tắc mềm', soft.length + ' nguyên tắc'); toast('Đã lưu ' + soft.length + ' nguyên tắc mềm'); };
+A['soft-add'] = (d) => { const wf = wfOf(d.id); const sug = S.busy['softlist' + wf.id] || []; const cur = softNow(wf); const lc = cur.map((x) => x.toLowerCase()); const add = (d.i === 'all' ? sug : [sug[+d.i]]).filter(Boolean).map((x) => x.t).filter((t) => !lc.includes(t.toLowerCase())); S.draft.soft = cur.concat(add).join('\n'); render(); };
+A['soft-sugg'] = async (d) => {
+  const wf = wfOf(d.id); const k = 'softsug' + wf.id; if (S.busy[k]) return; S.busy[k] = 1; S.draft.soft = softNow(wf).join('\n'); render();
+  try {
+    const hint = String(($('#soft-hint-' + wf.id) || {}).value || S.draft['soft-hint-' + wf.id] || '').trim();
+    const tp = TEMPLATES.find((x) => x.id === wf.template);
+    const t = await ai(wf, MODELS[2], 'Bạn giúp doanh nghiệp du lịch công tác viết "nguyên tắc mềm" cho các agent rà soát bảng kê đối soát gửi khách (vé máy bay, khách sạn, phí dịch vụ theo hợp đồng). Nguyên tắc mềm là cách cư xử và ưu tiên khi rà soát, không lặp lại quy tắc cứng hay máy kiểm dưới đây.\nWorkflow: ' + (wf.name || '') + (tp ? ' (mẫu ' + tp.name + ')' : '') + '\nVấn đề doanh nghiệp mô tả: ' + (wf.problem || 'không có') + '\nQuy tắc cứng đang bật: ' + HARD.filter(([id]) => { const el = $('#hr-' + id); return el ? el.checked : ((wf.rules || {}).hard || {})[id] !== false; }).map(([, x]) => x).join('; ') + '\nMáy kiểm đang bật: ' + C.CHECKS.filter((c) => { const el = $('#ck-' + c.id); return el ? el.checked : ((wf.rules || {}).checks || {})[c.id] !== false; }).map((c) => c.label).join('; ') + '\nNguyên tắc mềm đã có (không lặp lại): ' + (softNow(wf).join('; ') || 'chưa có') + (hint ? '\nGợi ý của người thiết lập: ' + hint : '') + '\n\nĐề xuất 4 đến 6 nguyên tắc mới, mỗi nguyên tắc một câu tiếng Việt ngắn, cụ thể, làm theo được. Trả lời đúng một đối tượng JSON {"items":[{"t":"<nguyên tắc>","why":"<vì sao nên có, một câu>"}]}');
+    const j = parseJSON(t); const items = (j.items || []).filter((x) => x && x.t).map((x) => ({ t: String(x.t).trim(), why: String(x.why || '').trim() })).slice(0, 8);
+    if (!items.length) throw new Error('Agent chưa đề xuất được nguyên tắc nào');
+    S.busy['softlist' + wf.id] = items;
+  } catch (err) { toast(err.message); } finally { S.busy[k] = 0; render(); }
+};
 /* ===== gửi email bảng kê tự động qua Gmail của người bấm (connector Gmail trên claude.ai) ===== */
 const mailList = (v) => String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 function mailInline(s, X) {
