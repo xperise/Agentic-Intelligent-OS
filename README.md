@@ -10,7 +10,7 @@ Artifact dùng runtime của Claude (`window.claude.use(...)`) cho kho dữ li�
 |---|---|
 | `db` (doc / collection / onSnapshot) | Bảng `public.docs` trên Supabase + Realtime |
 | `user` (me, isOwner, profiles, search) | Supabase Auth (link đăng nhập qua email) + bảng `public.profiles` |
-| `sample` (gọi Claude, ảnh, công cụ) | `api/sample.js` trên Vercel gọi Anthropic API, khoá API chỉ ở máy chủ |
+| `sample` (gọi Claude, ảnh, công cụ) | `api/sample.js` trên Vercel gọi Anthropic API hoặc OpenAI API, khoá API chỉ ở máy chủ |
 | `assets` + `/_blob/<id>` | Supabase Storage, bucket `assets` (riêng tư, link có chữ ký) |
 | `downloads` | Tải file thẳng trong trình duyệt |
 
@@ -28,8 +28,9 @@ Artifact dùng runtime của Claude (`window.claude.use(...)`) cho kho dữ li�
 |---|---|
 | `SUPABASE_URL` | URL dự án Supabase |
 | `SUPABASE_ANON_KEY` | Khoá anon (công khai, quyền bị giới hạn bởi RLS) |
-| `ANTHROPIC_API_KEY` | Khoá Anthropic API, **chỉ đặt ở Vercel**, không đưa vào mã |
-| `MODEL_QUICK` / `MODEL_DEFAULT` / `MODEL_COMPLEX` | Tuỳ chọn, mặc định Haiku / Sonnet / Opus 5.5 |
+| `ANTHROPIC_API_KEY` hoặc `OPENAI_API_KEY` | Khoá AI, **chỉ đặt ở Vercel**, không đưa vào mã. Có khoá nào dùng nhà cung cấp đó (ưu tiên Anthropic) |
+| `AI_PROVIDER` | Tuỳ chọn: `anthropic` hoặc `openai`, để ép chọn khi có cả hai khoá |
+| `MODEL_QUICK` / `MODEL_DEFAULT` / `MODEL_COMPLEX` | Tuỳ chọn. Mặc định Anthropic: Haiku / Sonnet / Opus 5.5; OpenAI: gpt-6-luna / gpt-6.1-terra / gpt-6.2-astra. Ba mức này ứng với lựa chọn Haiku / Sonnet / Opus trong giao diện |
 
 ## Đồng bộ khi artifact có bản mới
 
