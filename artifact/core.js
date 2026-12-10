@@ -1,0 +1,357 @@
+/* Lõi nghiệp vụ: đọc raw, dựng bảng kê, kiểm tra, xuất Excel. Không phụ thuộc giao diện. */
+(function (root) {
+  'use strict';
+  const C = {};
+
+  /* ---------- tiện ích ---------- */
+  const norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+  C.norm = norm;
+  C.parseDate = (v) => {
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+    if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 86400000)); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
+    const m = String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    const m2 = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m2) return new Date(+m2[1], +m2[2] - 1, +m2[3]);
+    return null;
+  };
+  C.dstr = (d) => d ? String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear() : '';
+  C.dkey = (d) => d ? d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() : 0;
+  C.num = (v) => {
+    if (v == null || v === '') return 0;
+    if (typeof v === 'number') return v;
+    const s = String(v).replace(/[^\d,.\-]/g, '');
+    if (!s) return 0;
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return parseFloat(s.replace(/\./g, '').replace(',', '.'));
+    return parseFloat(s.replace(/,/g, '')) || 0;
+  };
+  C.vnd = (n) => Math.round(n || 0).toLocaleString('vi-VN');
+  C.addWorkdays = (d, n) => { const x = new Date(d); let k = 0; while (k < n) { x.setDate(x.getDate() + 1); const w = x.getDay(); if (w !== 0 && w !== 6) k++; } return x; };
+  C.hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+
+  /* ---------- tham số hợp đồng ---------- */
+  C.PARAMS = [
+    ['Các bên và hợp đồng', [
+      ['ten', 'Bên sử dụng dịch vụ (bên A)', 'text'], ['mst', 'Mã số thuế bên A', 'text'], ['diachi', 'Địa chỉ bên A', 'text'],
+      ['so', 'Số hợp đồng', 'text'], ['ngayky', 'Ngày ký', 'date'], ['hieuluc', 'Thời hạn hiệu lực', 'text']
+    ]],
+    ['Hạn mức và thanh toán', [
+      ['hanmuc', 'Hạn mức mua sắm / tháng (đ)', 'money'], ['phinentang', 'Phí nền tảng cả hợp đồng (đ, gồm VAT)', 'money'],
+      ['kybangke', 'Kỳ gửi bảng kê theo hợp đồng', 'text'], ['phanhoi', 'Số ngày làm việc để khách phản hồi', 'int'],
+      ['thanhtoan', 'Số ngày làm việc để thanh toán', 'int'], ['tamung', 'Tạm ứng', 'text'], ['laicham', 'Lãi / phạt chậm trả', 'text']
+    ]],
+    ['Giá và chính sách công tác', [
+      ['vat', 'Thuế GTGT áp dụng (%)', 'pct'], ['phidv', 'Phí dịch vụ / chiết khấu', 'text'], ['trangia', 'Trần giá vé và phòng', 'text'],
+      ['dm_lanhdao', 'Định mức phòng lãnh đạo cấp cao (đ/đêm)', 'money'], ['dm_gd', 'Định mức phòng GĐ, Phó GĐ (đ/đêm)', 'money'],
+      ['dm_khac', 'Định mức phòng cán bộ khác, nhóm I–II (đ/đêm)', 'money'], ['dm_nhom3', 'Định mức phòng cán bộ khác, nhóm III (đ/đêm)', 'money'],
+      ['hangve', 'Hạng vé được đặt', 'text'], ['ghepphong', 'Quy định ghép phòng', 'text']
+    ]]
+  ];
+  C.PARAM_LIST = C.PARAMS.flatMap(([g, items]) => items.map(([id, k, t]) => ({ id, k, t, g })));
+
+  /* ---------- đọc raw ---------- */
+  const FL_KEYS = ['Số vé', 'Hạng vé'];
+  const HO_KEYS = ['Tên khách sạn', 'Số lượng đêm'];
+  // rows: mảng mảng (sheet_to_json header:1). Trả {kind, rows:[obj]}
+  C.readRaw = (aoa) => {
+    let hi = -1, kind = null;
+    for (let i = 0; i < Math.min(aoa.length, 30); i++) {
+      const r = (aoa[i] || []).map((x) => String(x == null ? '' : x).trim());
+      if (FL_KEYS.every((k) => r.includes(k))) { hi = i; kind = 'flight'; break; }
+      if (HO_KEYS.every((k) => r.includes(k))) { hi = i; kind = 'hotel'; break; }
+    }
+    if (hi < 0) return { kind: null, rows: [] };
+    const h = aoa[hi].map((x) => String(x == null ? '' : x).trim());
+    const rows = [];
+    for (let i = hi + 1; i < aoa.length; i++) {
+      const r = aoa[i]; if (!r || r.every((v) => v == null || v === '')) continue;
+      const o = {}; h.forEach((k, j) => { if (k) o[k] = r[j]; });
+      if (o['STT'] == null && o['Trip ID'] == null) continue;
+      rows.push(o);
+    }
+    return { kind, rows };
+  };
+
+  /* ---------- dựng bảng kê ---------- */
+  const isDone = (s) => /^complet/i.test(String(s || ''));
+  const isChange = (note) => /đổi ngày|doi ngay|phí|phi /i.test(String(note || ''));
+  const isRefund = (note) => /vé hoàn|ve hoan/i.test(String(note || ''));
+
+  C.FLIGHT_COLS = ['Tên dịch vụ (Hành trình)', 'Nội địa/Quốc tế', 'Ngày giao dịch', 'Người đặt dịch vụ', 'Người duyệt chuyến đi', 'Trip ID', 'Phòng ban', 'Họ và tên Khách', 'Chức danh hành khách', 'Mã cán bộ', 'Cost center', 'Số vé', 'Hạng vé', 'Hạng ghế chuyến đi', 'Hạng ghế chuyến về', 'Ngày checkin/Ngày đi', 'Ngày checkout/Ngày về', 'Tên chuyến đi', 'Số lượng', 'Tổng thành tiền', 'Mã giao dịch (Chiều đi)', 'Mã giao dịch (Chiều về)', 'Số hóa đơn', 'Ghi chú'];
+  C.HOTEL_COLS = ['Tên khách sạn', 'Địa bàn', 'Hạng phòng', 'Nội địa/Quốc tế', 'Ngày giao dịch', 'Người đặt dịch vụ', 'Người duyệt chuyến đi', 'Trip ID', 'Phòng ban', 'Ngày checkin/Ngày đi', 'Họ và tên Khách', 'Chức danh hành khách', 'Mã cán bộ', 'Giới tính', 'Cost center', 'Ngày checkout/Ngày về', 'Tên chuyến đi', 'Số lượng phòng', 'Số lượng đêm', 'Tổng thành tiền', 'Mã giao dịch', 'Số hóa đơn', 'Ghi chú'];
+
+  const pick = (o, cols) => cols.map((k) => { const v = o[k]; return v == null ? '' : (v instanceof Date ? C.dstr(v) : v); });
+
+  // cfg: {customerCode, from:Date, to:Date, flightBy:'Ngày giao dịch', hotelBy:'Ngày checkout/Ngày về', vat:8}
+  C.build = (rawFlight, rawHotel, cfg) => {
+    const cc = norm(cfg.customerCode);
+    const inCo = (o) => !cc || norm(o['Tên công ty']) === cc;
+    const lo = C.dkey(cfg.from), hi = C.dkey(cfg.to);
+    const inP = (v) => { const k = C.dkey(C.parseDate(v)); return k >= lo && k <= hi; };
+    const notes = { flightRaw: 0, hotelRaw: 0, flightCancelled: 0, hotelCancelled: 0, refundGroups: [], otherCompany: 0 };
+    // vé máy bay
+    const fCand = [];
+    (rawFlight || []).forEach((o) => {
+      if (!inCo(o)) { notes.otherCompany++; return; }
+      if (!inP(o[cfg.flightBy || 'Ngày giao dịch'])) return;
+      notes.flightRaw++;
+      if (!isDone(o['Trạng thái'])) { notes.flightCancelled++; return; }
+      fCand.push(o);
+    });
+    const byTicket = {};
+    fCand.forEach((o, i) => { const k = String(o['Số vé'] || 'x' + i); (byTicket[k] = byTicket[k] || []).push(o); });
+    const drop = new Set();
+    Object.entries(byTicket).forEach(([k, g]) => {
+      const base = g.filter((o) => !isChange(o['Ghi chú']) || isRefund(o['Ghi chú']));
+      if (base.length > 1 && base.some((o) => isRefund(o['Ghi chú']))) {
+        const s = base.reduce((a, o) => a + C.num(o['Tổng thành tiền']), 0);
+        if (Math.abs(s) < 1) { base.forEach((o) => drop.add(o)); notes.refundGroups.push({ ticket: k, rows: base.length, gross: base.filter((o) => C.num(o['Tổng thành tiền']) > 0).reduce((a, o) => a + C.num(o['Tổng thành tiền']), 0) }); }
+      }
+    });
+    const flights = fCand.filter((o) => !drop.has(o)).map((o) => pick(o, C.FLIGHT_COLS));
+    // khách sạn
+    const hotels = [];
+    (rawHotel || []).forEach((o) => {
+      if (!inCo(o)) { notes.otherCompany++; return; }
+      if (!inP(o[cfg.hotelBy || 'Ngày checkout/Ngày về'])) return;
+      notes.hotelRaw++;
+      if (!isDone(o['Trạng thái'])) { notes.hotelCancelled++; return; }
+      hotels.push(pick(o, C.HOTEL_COLS));
+    });
+    const sortKey = (r, i) => -C.dkey(C.parseDate(r[i]));
+    const fd = C.FLIGHT_COLS.indexOf('Ngày giao dịch'), hd = C.HOTEL_COLS.indexOf('Ngày giao dịch');
+    flights.sort((a, b) => sortKey(a, fd) - sortKey(b, fd));
+    hotels.sort((a, b) => sortKey(a, hd) - sortKey(b, hd));
+    return { flights, hotels, notes };
+  };
+
+  /* ---------- agent dựng bảng kê: máy chạy kế hoạch do agent viết (lọc + mẫu) ----------
+     Kế hoạch không chứa số liệu; mọi dòng và tổng lấy từ raw nên kiểm lại được. */
+  C.rawCols = (rows) => { const s = new Set(); (rows || []).slice(0, 80).forEach((o) => Object.keys(o).forEach((k) => s.add(k))); return [...s]; };
+  const cell = (v) => v instanceof Date ? C.dstr(v) : v;
+  C.cond = (o, c) => {
+    const v = o[c.column]; const sv = norm(cell(v)); const x = c.value;
+    switch (c.op) {
+      case 'eq': return sv === norm(x);
+      case 'ne': return sv !== norm(x);
+      case 'in': return (Array.isArray(x) ? x : [x]).map(norm).includes(sv);
+      case 'notIn': return !(Array.isArray(x) ? x : [x]).map(norm).includes(sv);
+      case 'contains': return sv.includes(norm(x));
+      case 'notContains': return !sv.includes(norm(x));
+      case 'empty': return sv === '';
+      case 'notEmpty': return sv !== '';
+      case 'gt': return C.num(v) > +x;
+      case 'lt': return C.num(v) < +x;
+      case 'zero': return Math.abs(C.num(v)) < 1;
+      default: return false;
+    }
+  };
+  const allC = (o, w) => (w || []).every((c) => C.cond(o, c));
+  // raw: {flight:[obj], hotel:[obj]}; sel: kế hoạch.select; from/to: Date
+  C.select = (raw, sel, from, to) => {
+    sel = sel || {}; const out = { errors: [] };
+    const companyCol = sel.companyColumn || 'Tên công ty';
+    const companies = (sel.companies || []).map(norm);
+    const lo = C.dkey(from), hi = C.dkey(to);
+    ['flight', 'hotel'].forEach((kind) => {
+      const k = sel[kind]; const rows = (raw && raw[kind]) || []; const cols = C.rawCols(rows);
+      const R = { rows: [], excluded: [], inPeriod: 0, byStatus: {}, amountInPeriod: 0, used: !!k };
+      out[kind] = R; if (!k || !rows.length) return;
+      const need = [k.dateColumn, k.statusColumn, k.amountColumn].concat((k.exclude || []).flatMap((e) => (e.when || []).map((c) => c.column))).concat((k.sortBy || []).map((x) => x.column)).concat(k.dropZeroGroups ? [k.dropZeroGroups.groupBy] : []).filter(Boolean);
+      need.forEach((c) => { if (!cols.includes(c)) out.errors.push(kind + ': không có cột "' + c + '" trong raw'); });
+      if (!cols.includes(companyCol) && companies.length) out.errors.push(kind + ': không có cột "' + companyCol + '"');
+      const amt = (o) => C.num(o[k.amountColumn || 'Tổng thành tiền']);
+      const ex = {}; const exAdd = (reason, o) => { const e = ex[reason] = ex[reason] || { reason, n: 0, amount: 0, sample: [] }; e.n++; e.amount += amt(o); if (e.sample.length < 3) e.sample.push(String(o['Mã giao dịch'] || o['Mã giao dịch (Chiều đi)'] || o['Số vé'] || o['Trip ID'] || '')); };
+      let cand = [];
+      rows.forEach((o) => {
+        if (companies.length && !companies.includes(norm(o[companyCol]))) return;
+        const d = C.parseDate(o[k.dateColumn]); const dk = C.dkey(d); if (!d || dk < lo || dk > hi) return;
+        R.inPeriod++; R.amountInPeriod += amt(o);
+        const st = String(o[k.statusColumn || 'Trạng thái'] || '(trống)'); R.byStatus[st] = (R.byStatus[st] || 0) + 1;
+        if ((k.statuses || []).length && !k.statuses.map(norm).includes(norm(st))) { exAdd('Trạng thái "' + st + '"', o); return; }
+        const rule = (k.exclude || []).find((e) => allC(o, e.when)); if (rule) { exAdd(rule.reason || 'Loại theo quy tắc', o); return; }
+        cand.push(o);
+      });
+      if (k.dropZeroGroups && k.dropZeroGroups.groupBy) {
+        const g = {}; cand.forEach((o, i) => { const key = String(o[k.dropZeroGroups.groupBy] || '#' + i); (g[key] = g[key] || []).push(o); });
+        const only = k.dropZeroGroups.onlyWhen || [];
+        const drop = new Set(); Object.values(g).forEach((grp) => { const base = only.length ? grp.filter((o) => allC(o, only)) : grp; if (base.length > 1 && Math.abs(base.reduce((a, o) => a + amt(o), 0)) < 1) base.forEach((o) => drop.add(o)); });
+        cand = cand.filter((o) => { if (drop.has(o)) { exAdd(k.dropZeroGroups.reason || 'Nhóm hoàn bù trừ bằng 0', o); return false; } return true; });
+      }
+      (k.sortBy || []).slice().reverse().forEach((sb) => { const isD = /ngày|ngay/i.test(sb.column); const val = (o) => isD ? C.dkey(C.parseDate(o[sb.column])) : (typeof o[sb.column] === 'number' ? o[sb.column] : norm(o[sb.column])); cand.sort((a, b) => { const x = val(a), y = val(b); const r = x < y ? -1 : x > y ? 1 : 0; return sb.desc ? -r : r; }); });
+      R.rows = cand; R.excluded = Object.values(ex);
+      R.amount = cand.reduce((a, o) => a + amt(o), 0);
+    });
+    return out;
+  };
+  const colL = (i) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  C.colL = colL;
+  const fill = (t, info) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => (info[k] != null ? info[k] : m));
+  // tmpl: {sheets:[...]}; data: {flight:[obj], hotel:[obj]} (đã trừ dòng người loại); info: {from,to,buyer*,seller*}
+  C.renderBook = (XLSX, tmpl, data, info) => {
+    const wb = XLSX.utils.book_new(); const stats = []; const errors = [];
+    (tmpl.sheets || []).forEach((sh, si) => {
+      const ws = {}; let r = 0; const set = (rr, c, v) => { if (v == null || v === '') return; const a = colL(c) + (rr + 1); ws[a] = (v && typeof v === 'object' && v.f) ? { t: 'n', f: v.f.replace(/^=/, '') } : typeof v === 'number' ? { t: 'n', v, z: '#,##0' } : { t: 's', v: String(v) }; };
+      (sh.title || []).forEach((line) => { set(r, 0, fill(line, info)); r++; }); if ((sh.title || []).length) r++;
+      const cols = sh.columns || []; const hdrRow = r; cols.forEach((c, i) => set(r, i, c.header)); r++;
+      const letter = {}; cols.forEach((c, i) => { letter[c.header] = colL(i); });
+      const fx = (f, row) => String(f).replace(/\[([^\]]+)\]/g, (m, h) => { if (!letter[h]) { errors.push(sh.name + ': công thức gọi cột "' + h + '" không có'); return m; } return letter[h]; }).replace(/\{r\}/g, String(row + 1));
+      const top = sh.totalRow === 'top'; if (top) r++;
+      const first = r; const sums = {};
+      let rowsOut = [];
+      if (sh.source === 'summary') {
+        const gb = sh.groupBy || {}; const groups = [];
+        ['flight', 'hotel'].forEach((kind) => { if (!gb[kind]) return; (data[kind] || []).forEach((o) => { const g = String(o[gb[kind]] || '(trống)'); if (!groups.includes(g)) groups.push(g); }); });
+        groups.sort((a, b) => a.localeCompare(b, 'vi'));
+        groups.forEach((g) => ['flight', 'hotel'].forEach((kind) => { if (!gb[kind]) return; rowsOut.push({ g, kind, rows: (data[kind] || []).filter((o) => String(o[gb[kind]] || '(trống)') === g) }); }));
+        rowsOut.forEach((x, n) => { cols.forEach((c, i) => {
+          let v = null;
+          if (c.key === 'seq') v = n + 1; else if (c.key === 'group') v = x.g; else if (c.key === 'service') v = ((sh.services || {})[x.kind]) || (x.kind === 'flight' ? 'Vé máy bay' : 'Khách sạn');
+          else if (c.sumOf) { const col = c.sumOf[x.kind]; v = col ? x.rows.reduce((a, o) => a + C.num(o[col]), 0) : 0; }
+          else if (c.formula) v = { f: fx(c.formula, r) }; else if (c.value != null) v = fill(c.value, info);
+          if (typeof v === 'number' && c.sum) sums[c.header] = (sums[c.header] || 0) + v;
+          set(r, i, v); }); r++; });
+      } else {
+        const rows = data[sh.source] || []; if (!data[sh.source]) errors.push(sh.name + ': nguồn "' + sh.source + '" không có');
+        rows.forEach((o, n) => { cols.forEach((c, i) => {
+          let v = null;
+          if (c.seq) v = n + 1;
+          else if (c.column) { if (!(c.column in o) && n === 0 && !rows.some((x) => c.column in x)) errors.push(sh.name + ': cột raw "' + c.column + '" không có'); const raw = o[c.column]; v = raw == null ? '' : (c.type === 'number' || c.sum) ? C.num(raw) : (c.type === 'date' || raw instanceof Date) ? C.dstr(C.parseDate(raw)) : (c.type === 'text' ? String(raw) : raw); }
+          else if (c.formula) v = { f: fx(c.formula, r) };
+          else if (c.value != null) v = fill(c.value, info);
+          if (typeof v === 'number' && c.sum) sums[c.header] = (sums[c.header] || 0) + v;
+          set(r, i, v); }); r++; });
+        rowsOut = rows;
+      }
+      const last = r - 1;
+      if (sh.totalRow) {
+        const tr = top ? hdrRow + 1 : r; const lab = cols.findIndex((c) => !c.sum && !c.formula);
+        set(tr, Math.max(0, lab), sh.totalLabel || 'Tổng cộng');
+        cols.forEach((c, i) => { if (c.sum || c.sumFormula) set(tr, i, last >= first ? { f: 'SUBTOTAL(9,' + colL(i) + (first + 1) + ':' + colL(i) + (last + 1) + ')' } : 0); });
+        if (!top) r++;
+      }
+      ws['!ref'] = 'A1:' + colL(Math.max(0, cols.length - 1)) + Math.max(1, r);
+      ws['!cols'] = cols.map((c) => ({ wch: Math.min(40, Math.max(8, String(c.header || '').length + 2)) }));
+      const nm = String(sh.name || 'Sheet' + (si + 1)).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+      XLSX.utils.book_append_sheet(wb, ws, nm);
+      stats.push({ name: nm, rows: rowsOut.length, sums });
+    });
+    return { wb, stats, errors };
+  };
+
+  /* ---------- tách VAT, tổng ---------- */
+  C.FI = Object.fromEntries(C.FLIGHT_COLS.map((k, i) => [k, i]));
+  C.HI = Object.fromEntries(C.HOTEL_COLS.map((k, i) => [k, i]));
+  C.split = (total, vat) => { const ex = Math.round(total / (1 + vat / 100)); return { ex, vat: total - ex, total }; };
+  C.totals = (st, vat, excluded) => {
+    const ex = excluded || {};
+    let f = 0, h = 0, fn = 0, hn = 0;
+    st.flights.forEach((r, i) => { if (!ex['f' + i]) { f += C.num(r[C.FI['Tổng thành tiền']]); fn++; } });
+    st.hotels.forEach((r, i) => { if (!ex['h' + i]) { h += C.num(r[C.HI['Tổng thành tiền']]); hn++; } });
+    const a = C.split(f, vat), b = C.split(h, vat);
+    return { flight: f, hotel: h, total: f + h, flightN: fn, hotelN: hn, ex: a.ex + b.ex, vat: a.vat + b.vat };
+  };
+  C.byDept = (st, vat, excluded) => {
+    const ex = excluded || {}, m = {};
+    const add = (dept, cc, svc, amt) => { const k = dept + '|' + svc; const o = m[k] || (m[k] = { dept, cc, svc, total: 0 }); o.total += amt; };
+    st.flights.forEach((r, i) => { if (!ex['f' + i]) add(String(r[C.FI['Phòng ban']] || '(chưa có phòng ban)'), r[C.FI['Cost center']], 'Vé máy bay', C.num(r[C.FI['Tổng thành tiền']])); });
+    st.hotels.forEach((r, i) => { if (!ex['h' + i]) add(String(r[C.HI['Phòng ban']] || '(chưa có phòng ban)'), r[C.HI['Cost center']], 'Khách sạn', C.num(r[C.HI['Tổng thành tiền']])); });
+    return Object.values(m).sort((a, b) => a.dept.localeCompare(b.dept, 'vi') || a.svc.localeCompare(b.svc, 'vi')).map((o) => Object.assign(o, C.split(o.total, vat)));
+  };
+
+  /* ---------- kiểm tra (máy kiểm) ---------- */
+  C.CHECKS = [
+    { id: 'dup', label: 'Dòng trùng (cùng số vé/mã giao dịch, cùng khách, cùng số tiền)', sev: 'error' },
+    { id: 'vat', label: 'Số tiền âm hoặc bằng 0 trên dòng không phải đổi vé', sev: 'error' },
+    { id: 'no_invoice', label: 'Dòng chưa có số hoá đơn', sev: 'warn' },
+    { id: 'no_cc', label: 'Dòng thiếu phòng ban hoặc cost center', sev: 'warn' },
+    { id: 'hotel_over', label: 'Giá phòng (gồm VAT, mỗi phòng mỗi đêm) vượt định mức theo chức danh', sev: 'warn' },
+    { id: 'share_room', label: 'Có thể phải ghép phòng (cùng chuyến, cùng khách sạn, cùng ngày, cùng giới tính)', sev: 'warn' },
+    { id: 'class', label: 'Hạng ghế không phải phổ thông', sev: 'warn' },
+    { id: 'personal', label: 'Ghi chú cho thấy khách tự trả (không tính cho công ty)', sev: 'warn' },
+    { id: 'limit', label: 'Tổng tháng vượt hạn mức hợp đồng', sev: 'warn' }
+  ];
+  const leaderRate = (title, p) => {
+    const ok = (x) => (x && x >= 100000 ? x : 0);
+    p = { dm_lanhdao: ok(p.dm_lanhdao), dm_gd: ok(p.dm_gd), dm_khac: ok(p.dm_khac) };
+    const t = norm(title);
+    if (/tong giam doc|chu tich|thanh vien hdqt|pho tong giam doc|ke toan truong/.test(t)) return p.dm_lanhdao || p.dm_gd || 0;
+    if (/giam doc/.test(t)) return p.dm_gd || 0;
+    return p.dm_khac || 0;
+  };
+  const isLeader = (title) => /giam doc|truong ban|chu tich|hdqt/.test(norm(title));
+  // p: tham số dạng số; monthOther: tổng các bảng kê khác cùng tháng
+  C.check = (st, p, opts) => {
+    const out = {}; C.CHECKS.forEach((c) => (out[c.id] = []));
+    const F = C.FI, H = C.HI;
+    const seen = {};
+    st.flights.forEach((r, i) => {
+      const id = 'f' + i, amt = C.num(r[F['Tổng thành tiền']]), note = String(r[F['Ghi chú']] || '');
+      const k = [r[F['Số vé']], r[F['Họ và tên Khách']], amt, note].join('|');
+      if (seen[k]) out.dup.push({ id, why: 'Trùng với dòng ' + (seen[k].slice(1) * 1 + 1) + ' (vé ' + r[F['Số vé']] + ')' }); else seen[k] = id;
+      if (amt <= 0 && !isChange(note)) out.vat.push({ id, why: 'Số tiền ' + C.vnd(amt) + ' đ' });
+      if (!String(r[F['Số hóa đơn']] || '').trim()) out.no_invoice.push({ id, why: 'Vé ' + r[F['Số vé']] });
+      if (!String(r[F['Phòng ban']] || '').trim() || !String(r[F['Cost center']] || '').trim()) out.no_cc.push({ id, why: (r[F['Phòng ban']] || 'thiếu phòng ban') + ' · ' + (r[F['Cost center']] || 'thiếu cost center') });
+      const cls = norm(r[F['Hạng ghế chuyến đi']]) + ' ' + norm(r[F['Hạng ghế chuyến về']]);
+      if (/business|first|premium/.test(cls) && !isLeader(r[F['Chức danh hành khách']])) out.class.push({ id, why: (r[F['Họ và tên Khách']] || '') + ' · ' + (r[F['Chức danh hành khách']] || '') + ' · ' + cls.trim() });
+      if (/ca nhan thanh toan|tu thanh toan/.test(norm(note))) out.personal.push({ id, why: note.slice(0, 120) });
+    });
+    const hseen = {}, groups = {};
+    st.hotels.forEach((r, i) => {
+      const id = 'h' + i, amt = C.num(r[H['Tổng thành tiền']]);
+      const rooms = C.num(r[H['Số lượng phòng']]) || 1, nights = C.num(r[H['Số lượng đêm']]) || 1;
+      const k = [r[H['Mã giao dịch']], r[H['Họ và tên Khách']], amt].join('|');
+      if (hseen[k]) out.dup.push({ id, why: 'Trùng mã giao dịch ' + r[H['Mã giao dịch']] }); else hseen[k] = id;
+      if (amt <= 0) out.vat.push({ id, why: 'Số tiền ' + C.vnd(amt) + ' đ' });
+      if (!String(r[H['Số hóa đơn']] || '').trim()) out.no_invoice.push({ id, why: 'Mã giao dịch ' + r[H['Mã giao dịch']] });
+      if (!String(r[H['Phòng ban']] || '').trim() || !String(r[H['Cost center']] || '').trim()) out.no_cc.push({ id, why: (r[H['Phòng ban']] || 'thiếu phòng ban') + ' · ' + (r[H['Cost center']] || 'thiếu cost center') });
+      const rate = amt / rooms / nights, cap = leaderRate(r[H['Chức danh hành khách']], p);
+      if (cap && rate > cap + 1) out.hotel_over.push({ id, why: (r[H['Họ và tên Khách']] || '') + ' (' + (r[H['Chức danh hành khách']] || 'không rõ chức danh') + '): ' + C.vnd(rate) + ' đ/đêm, định mức ' + C.vnd(cap) + ' đ' });
+      const gk = [r[H['Trip ID']], norm(r[H['Tên khách sạn']]), r[H['Ngày checkin/Ngày đi']], r[H['Ngày checkout/Ngày về']], norm(r[H['Giới tính']])].join('|');
+      if (!isLeader(r[H['Chức danh hành khách']]) && rooms === 1 && amt > 0) (groups[gk] = groups[gk] || []).push(id);
+      if (/ca nhan thanh toan|tu thanh toan/.test(norm(r[H['Ghi chú']]))) out.personal.push({ id, why: String(r[H['Ghi chú']]).slice(0, 120) });
+    });
+    Object.values(groups).forEach((g) => { if (g.length >= 2) g.forEach((id) => out.share_room.push({ id, why: g.length + ' người cùng chuyến, mỗi người 1 phòng' })); });
+    const t = C.totals(st, p.vat || 8, {});
+    const month = t.total + (opts && opts.monthOther || 0);
+    if (p.hanmuc >= 1e6 && month > p.hanmuc) out.limit.push({ id: '', why: 'Tháng này ' + C.vnd(month) + ' đ, hạn mức ' + C.vnd(p.hanmuc) + ' đ' });
+    return out;
+  };
+
+  /* ---------- xuất Excel giống mẫu bảng kê ---------- */
+  C.exportBook = (XLSX, st, info) => {
+    const vat = info.vat || 8, ex = info.excluded || {};
+    const head = (title) => [
+      ['Tên đơn vị bán hàng (Seller): ' + (info.seller.name || '')], ['Mã số thuế (Tax code): ' + (info.seller.mst || '')],
+      ['Địa chỉ (Address): ' + (info.seller.addr || '')], ['Điện thoại (Tel.): ' + (info.seller.phone || '')],
+      ['Số tài khoản (A/C No.): ' + (info.seller.bank || '')], [title], [String(info.buyer.name || '').toUpperCase()],
+      ['Từ ngày ' + info.from + ' Đến ngày ' + info.to], ['Địa chỉ:', info.buyer.addr || ''], ['Mã số thuế (Tax code):', info.buyer.mst || ''], []
+    ];
+    const wb = XLSX.utils.book_new();
+    const dept = C.byDept(st, vat, ex);
+    const s1 = head('BẢNG KÊ DỊCH VỤ');
+    s1.push(['STT', 'Phòng ban', 'Mã cost center', 'Nội địa/Quốc tế', 'Dịch vụ', 'Thành tiền (chưa VAT)', 'Thuế GTGT (VAT)', 'TỔNG CỘNG']);
+    dept.forEach((d, i) => s1.push([i + 1, d.dept, d.cc || '', 'Nội địa', d.svc, d.ex, d.vat, d.total]));
+    const T = C.totals(st, vat, ex);
+    s1.push(['Tổng thanh toán', '', '', '', '', T.ex, T.vat, T.total], [], ['ĐẠI DIỆN ' + (info.seller.short || 'BÊN BÁN')], ['(Ký & đóng dấu)']);
+    const ws1 = XLSX.utils.aoa_to_sheet(s1); ws1['!cols'] = [{ wch: 6 }, { wch: 40 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'CHI PHÍ PHÒNG BAN');
+    const lines = (rows, cols, tag, title, sheet) => {
+      const s = head('BẢNG KÊ DỊCH VỤ');
+      const idx = cols.indexOf('Tổng thành tiền');
+      const hdr = ['STT'].concat(cols.slice(0, idx), ['Thành tiền chưa VAT', 'VAT', 'Tổng thành tiền'], cols.slice(idx + 1), ['Tình trạng sử dụng']);
+      s.push(hdr, [title]);
+      let n = 0, sx = 0, sv = 0, stt = 0;
+      rows.forEach((r, i) => { if (ex[tag + i]) return; const tot = C.num(r[idx]); const v = C.split(tot, vat); n++; sx += v.ex; sv += v.vat; stt += tot; s.push([n].concat(r.slice(0, idx), [v.ex, v.vat, tot], r.slice(idx + 1), [''])); });
+      s.push(['TỔNG CỘNG'].concat(new Array(idx).fill(''), [sx, sv, stt]));
+      const ws = XLSX.utils.aoa_to_sheet(s); ws['!cols'] = hdr.map(() => ({ wch: 16 }));
+      XLSX.utils.book_append_sheet(wb, ws, sheet);
+    };
+    lines(st.flights, C.FLIGHT_COLS, 'f', 'Dịch vụ vé máy bay', (info.code || 'KH') + '-VMB-TRIP ID');
+    lines(st.hotels, C.HOTEL_COLS, 'h', 'Dịch vụ khách sạn', (info.code || 'KH') + '-KS-TRIP ID');
+    return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  };
+
+  if (typeof module !== 'undefined') module.exports = C; else root.Core = C;
+})(typeof self !== 'undefined' ? self : this);

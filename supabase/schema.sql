@@ -1,0 +1,106 @@
+-- Hợp đồng & Bảng kê: lược đồ Supabase cho bản web chạy thật.
+-- Kho dữ liệu kiểu tài liệu (giống kho của artifact): mỗi bản ghi là một "doc" trong một "collection".
+
+-- ========== tài liệu ==========
+create table if not exists public.docs (
+  path        text primary key,              -- 'workflows/abc123'
+  collection  text not null,                 -- 'workflows'
+  id          text not null,                 -- 'abc123'
+  data        jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid default auth.uid()
+);
+create index if not exists docs_collection_idx on public.docs (collection);
+create index if not exists docs_sid_idx on public.docs (collection, (data->>'sid'));
+create index if not exists docs_at_idx on public.docs (collection, (data->>'at'));
+
+create or replace function public.docs_touch() returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  new.updated_by := auth.uid();
+  return new;
+end $$;
+drop trigger if exists docs_touch on public.docs;
+create trigger docs_touch before insert or update on public.docs
+  for each row execute function public.docs_touch();
+
+-- cập nhật một phần (giống update() của Firestore: gộp các trường cấp 1)
+create or replace function public.doc_merge(p_path text, p_patch jsonb)
+returns void language sql security invoker set search_path = public as $$
+  insert into public.docs (path, collection, id, data)
+  values (p_path, split_part(p_path, '/', 1), substr(p_path, length(split_part(p_path, '/', 1)) + 2), p_patch)
+  on conflict (path) do update set data = public.docs.data || excluded.data;
+$$;
+
+alter table public.docs enable row level security;
+drop policy if exists docs_rw on public.docs;
+create policy docs_rw on public.docs for all to authenticated using (true) with check (true);
+
+-- realtime cho bảng docs
+alter table public.docs replica identity full;
+do $$ begin
+  alter publication supabase_realtime add table public.docs;
+exception when duplicate_object then null; end $$;
+
+-- ========== hồ sơ người dùng ==========
+-- id là text để giữ được id người dùng cũ từ bản artifact (dữ liệu chuyển sang tham chiếu id cũ).
+create table if not exists public.profiles (
+  id         text primary key,
+  auth_id    uuid unique references auth.users(id) on delete set null,
+  email      text,
+  name       text,
+  is_admin   boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists profiles_email_idx on public.profiles (lower(email));
+
+alter table public.profiles enable row level security;
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select to authenticated using (true);
+drop policy if exists profiles_update_own on public.profiles;
+create policy profiles_update_own on public.profiles for update to authenticated
+  using (auth_id = auth.uid()) with check (auth_id = auth.uid());
+revoke update on public.profiles from authenticated;
+grant update (name) on public.profiles to authenticated;
+
+-- khi có người đăng ký: nối với hồ sơ cũ cùng email (nếu có), không thì tạo mới
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := coalesce(nullif(new.raw_user_meta_data->>'name', ''), split_part(new.email, '@', 1));
+begin
+  update public.profiles
+     set auth_id = new.id, name = coalesce(nullif(name, ''), v_name)
+   where lower(email) = lower(new.email) and auth_id is null;
+  if not found then
+    insert into public.profiles (id, auth_id, email, name)
+    values (new.id::text, new.id, new.email, v_name)
+    on conflict (id) do nothing;
+  end if;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+create or replace function public.my_profile() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('id', id, 'email', email, 'name', name, 'is_admin', is_admin)
+    from public.profiles where auth_id = auth.uid() limit 1;
+$$;
+grant execute on function public.my_profile() to authenticated;
+grant execute on function public.doc_merge(text, jsonb) to authenticated;
+
+-- ========== file (PDF hợp đồng, ảnh gửi Claude) ==========
+insert into storage.buckets (id, name, public)
+values ('assets', 'assets', false)
+on conflict (id) do nothing;
+
+drop policy if exists assets_read on storage.objects;
+create policy assets_read on storage.objects for select to authenticated using (bucket_id = 'assets');
+drop policy if exists assets_insert on storage.objects;
+create policy assets_insert on storage.objects for insert to authenticated with check (bucket_id = 'assets');
+drop policy if exists assets_update on storage.objects;
+create policy assets_update on storage.objects for update to authenticated using (bucket_id = 'assets');
+drop policy if exists assets_delete on storage.objects;
+create policy assets_delete on storage.objects for delete to authenticated using (bucket_id = 'assets');

@@ -1,0 +1,771 @@
+/* ==========================================================================
+   Xperise Design System — Color (foundation)
+   Source: Figma "xperise ⚛ FOUNDATIONS" → Color / Semantic collection (node 2484-335)
+   Mirrored verbatim from the repo's foundations/color/color.css.
+   Default brand: xperise (:root). Other brands layer via [data-theme="…"].
+   Alpha tokens use 8-digit hex (#RRGGBBAA).
+
+   Brand anchors:  theme primary = #00A693 (teal) · accent = #B041FF (violet).
+   Consume SEMANTIC role tokens only (--color-action-*, --color-surface-*,
+   --color-content-*, …) — never the display primitives directly.
+   ========================================================================== */
+
+:root {
+
+  /* Content */
+  --color-content-default: #222222;
+  --color-content-subtle: #6B6C6D;
+  --color-content-placeholder: #3E3F4099;
+  --color-content-disabled: #00000066;
+  --color-content-inversed: #FFFFFF;
+  --color-content-inversed-disabled: #FFFFFF66;
+  --color-content-primary: #00A693;
+  --color-content-primary-disabled: #00A69366;
+  --color-content-accent: #B041FF;
+  --color-content-accent-disabled: #B041FF66;
+  --color-content-negative: #E83C3F;
+  --color-content-negative-disabled: #E83C3F66;
+  --color-content-warning: #E8A600;
+  --color-content-warning-disabled: #E8A60066;
+  --color-content-positive: #3BB37B;
+  --color-content-positive-disabled: #3BB37B66;
+  --color-content-info: #3B85FF;
+  --color-content-info-disabled: #3B85FF66;
+
+  /* Text */
+  --color-text-default: #222222;
+  --color-text-subtle: #6B6C6D;
+  --color-text-placeholder: #3E3F4099;
+  --color-text-disabled: #00000066;
+  --color-text-inversed: #FFFFFF;
+  --color-text-inversed-disabled: #FFFFFF66;
+  --color-text-primary: #00A693;
+  --color-text-primary-disabled: #00A69366;
+  --color-text-accent: #B041FF;
+  --color-text-accent-disabled: #B041FF4D;
+  --color-text-negative: #E83C3F;
+  --color-text-negative-disabled: #E83C3F66;
+  --color-text-warning: #E8A600;
+  --color-text-positive: #3BB37B;
+  --color-text-info: #3B85FF;
+
+  /* Surface */
+  --color-surface-default: #FFFFFF;
+  --color-surface-hover: #00000008;
+  --color-surface-secondary: #F0F0F2;
+  --color-surface-tertiary: #E3E3E5;
+  --color-surface-default-alpha: #FFFFFFE5;
+  --color-surface-reversed: #222222;
+  --color-surface-disabled: #0000000D;
+  --color-surface-primary: #EDFAF8;
+  --color-surface-primary-subtle: #00A6931A;
+  --color-surface-accent: #FAF2FF;
+  --color-surface-accent-subtle: #B041FF1A;
+  --color-surface-neutral: #F0F0F2;
+  --color-surface-neutral-subtle: #3E3F400D;
+  --color-surface-negative: #FCEDED;
+  --color-surface-negative-subtle: #E83C3F1A;
+  --color-surface-warning: #FFF7E3;
+  --color-surface-warning-subtle: #E8A6001A;
+  --color-surface-positive: #EBFFF6;
+  --color-surface-positive-subtle: #3BB37B1A;
+  --color-surface-info: #EEF5FF;
+  --color-surface-info-subtle: #3B85FF1A;
+  --color-surface-overlay: var(--color-overlay-theme-40);
+
+  /* Canvas */
+  --color-canvas-default: #FFFFFF;
+  --color-canvas-secondary: #F7F7FA;
+
+  /* Action */
+  --color-action-disabled: #00000014;
+  --color-action-theme-primary: #00A693;
+  --color-action-theme-primary-hover: #009382;
+  --color-action-theme-primary-active: #006E61;
+  --color-action-theme-secondary: #EDFAF8;
+  --color-action-theme-secondary-hover: #DAF7F3;
+  --color-action-theme-secondary-active: #B4EDE5;
+  --color-action-accent-primary: #B041FF;
+  --color-action-accent-primary-hover: #891CBF;
+  --color-action-accent-primary-active: #6E0082;
+  --color-action-accent-secondary: #FAF2FF;
+  --color-action-accent-secondary-hover: #F2E0FF;
+  --color-action-accent-secondary-active: #E5C2FF;
+  --color-action-black-primary: #222222;
+  --color-action-black-primary-hover: #3E3F40;
+  --color-action-black-primary-active: #6B6C6D;
+  --color-action-black-secondary: #E3E3E5;
+  --color-action-black-secondary-hover: #D9D9DB;
+  --color-action-black-secondary-active: #9C9D9E;
+  --color-action-white-primary: #FFFFFF;
+  --color-action-white-primary-hover: #F0F0F2;
+  --color-action-white-primary-active: #E3E3E5;
+  --color-action-white-secondary: #9C9D9E;
+  --color-action-white-secondary-hover: #6B6C6D;
+  --color-action-white-secondary-active: #3E3F40;
+  --color-action-negative-primary: #E83C3F;
+  --color-action-negative-primary-hover: #B41D26;
+  --color-action-negative-primary-active: #7C1111;
+  --color-action-negative-secondary: #FCEDED;
+  --color-action-negative-secondary-hover: #FFE0E0;
+  --color-action-negative-secondary-active: #FFC2C2;
+  --color-action-warning-primary: #E8A600;
+  --color-action-warning-primary-hover: #BD8700;
+  --color-action-warning-primary-active: #8C6606;
+  --color-action-warning-secondary: #FFF7E3;
+  --color-action-warning-secondary-hover: #FFF1CC;
+  --color-action-warning-secondary-active: #FFE4A1;
+  --color-action-positive-primary: #3BB37B;
+  --color-action-positive-primary-hover: #229962;
+  --color-action-positive-primary-active: #03663A;
+  --color-action-positive-secondary: #EBFFF6;
+  --color-action-positive-secondary-hover: #CCFFE6;
+  --color-action-positive-secondary-active: #A6FFD3;
+  --color-action-info-primary: #3B85FF;
+  --color-action-info-primary-hover: #1758C0;
+  --color-action-info-primary-active: #19407F;
+  --color-action-info-secondary: #EEF5FF;
+  --color-action-info-secondary-hover: #E0ECFF;
+  --color-action-info-secondary-active: #C2D9FF;
+
+  /* Border */
+  --color-border-default: #00000033;
+  --color-border-secondary: #0000001A;
+  --color-border-tertiary: #0000000D;
+  --color-border-focus: #222222;
+  --color-border-inversed: #FFFFFF;
+  --color-border-disabled: #0000000D;
+  --color-border-primary: #00A693;
+  --color-border-accent: #B041FF;
+  --color-border-negative: #E83C3F;
+  --color-border-warning: #E8A600;
+  --color-border-positive: #3BB37B;
+  --color-border-info: #3B85FF;
+
+  /* Icon */
+  --color-icon-default: #6B6C6D;
+  --color-icon-subtle: #9C9D9E;
+  --color-icon-disabled: #00000033;
+  --color-icon-inversed: #FFFFFF;
+  --color-icon-inversed-disabled: #FFFFFF33;
+  --color-icon-reversed: #222222;
+  --color-icon-primary: #00A693;
+  --color-icon-accent: #B041FF;
+  --color-icon-negative: #E83C3F;
+  --color-icon-negative-inversed: #F66262;
+  --color-icon-warning: #E8A600;
+  --color-icon-warning-inversed: #FFCC4D;
+  --color-icon-positive: #3BB37B;
+  --color-icon-positive-inversed: #50DC98;
+  --color-icon-info: #3B85FF;
+  --color-icon-info-inversed: #70A7FF;
+
+  /* Display — decorative chart / data-viz hues (strong / default / medium / light / on-subtle) */
+  --color-display-gray-strong: #222222;
+  --color-display-gray-default: #9C9D9E;
+  --color-display-gray-medium: #D9D9DB;
+  --color-display-gray-light: #00000014;
+  --color-display-gray-on-sublte: #3E3F40;
+  --color-display-cyan-strong: #004941;
+  --color-display-cyan-default: #00A693;
+  --color-display-cyan-medium: #5ED6C8;
+  --color-display-cyan-light: #00A6931A;
+  --color-display-cyan-on-sublte: #006E61;
+  --color-display-purple-strong: #4F025C;
+  --color-display-purple-default: #B041FF;
+  --color-display-purple-medium: #CE8EFD;
+  --color-display-purple-light: #B041FF1A;
+  --color-display-purple-on-sublte: #6E0082;
+  --color-display-red-strong: #530707;
+  --color-display-red-default: #E83C3F;
+  --color-display-red-medium: #F66262;
+  --color-display-red-light: #E83C3F1A;
+  --color-display-red-on-sublte: #7C1111;
+  --color-display-green-strong: #004123;
+  --color-display-green-default: #3BB37B;
+  --color-display-green-medium: #50DC98;
+  --color-display-green-light: #3BB37B1A;
+  --color-display-green-on-sublte: #03663A;
+  --color-display-blue-strong: #002259;
+  --color-display-blue-default: #3B85FF;
+  --color-display-blue-medium: #70A7FF;
+  --color-display-blue-light: #3B85FF1A;
+  --color-display-blue-on-sublte: #19407F;
+  --color-display-yellow-strong: #594103;
+  --color-display-yellow-default: #E8A600;
+  --color-display-yellow-medium: #FFCC4D;
+  --color-display-yellow-light: #E8A6001A;
+  --color-display-yellow-on-sublte: #8C6606;
+  --color-display-orange-strong: #5C2E00;
+  --color-display-orange-default: #ED8118;
+  --color-display-orange-medium: #FFB266;
+  --color-display-orange-light: #ED81181A;
+  --color-display-orange-on-sublte: #854504;
+  --color-display-shampoo-strong: #503050;
+  --color-display-shampoo-default: #DC75DC;
+  --color-display-shampoo-medium: #E4A0E4;
+  --color-display-shampoo-light: #DC75DC1A;
+  --color-display-shampoo-on-sublte: #6D416D;
+
+  /* Overlay */
+  --color-overlay-theme-3: #FFFFFF08;
+  --color-overlay-theme-5: #FFFFFF0D;
+  --color-overlay-theme-10: #FFFFFF1A;
+  --color-overlay-theme-20: #FFFFFF33;
+  --color-overlay-theme-40: #FFFFFF66;
+  --color-overlay-theme-60: #FFFFFF99;
+  --color-overlay-theme-80: #FFFFFFCC;
+  --color-overlay-reversetheme-3: #00000008;
+  --color-overlay-reversetheme-5: #0000000D;
+  --color-overlay-reversetheme-10: #0000001A;
+  --color-overlay-reversetheme-20: #00000033;
+  --color-overlay-reversetheme-40: #00000066;
+  --color-overlay-reversetheme-60: #00000099;
+  --color-overlay-reversetheme-80: #000000CC;
+
+  /* Shadow tints */
+  --color-shadow-reversetheme-3: #00000008;
+  --color-shadow-reversetheme-5: #0000000D;
+  --color-shadow-reversetheme-8: #00000014;
+  --color-shadow-reversetheme-10: #0000001A;
+  --color-shadow-reversetheme-15: #00000026;
+  --color-shadow-reversetheme-20: #00000033;
+}
+
+/* --------------------------------------------------------------------------
+   Brand theme: VCB Normal — overrides only (green primary)
+   -------------------------------------------------------------------------- */
+[data-theme="vcb-normal"] {
+  --color-content-primary: #137441;
+  --color-content-warning-disabled: #E8A600;
+  --color-content-positive-disabled: #3BB37B4D;
+  --color-text-primary: #137441;
+  --color-surface-primary: #E6FFF2;
+  --color-surface-primary-subtle: #E6FFF2;
+  --color-surface-accent-subtle: #B041FF0D;
+  --color-surface-neutral: #E6FFF2;
+  --color-surface-neutral-subtle: #E6FFF2;
+  --color-surface-negative-subtle: #E83C3F0D;
+  --color-surface-warning-subtle: #E8A6000D;
+  --color-surface-positive-subtle: #3BB37B0D;
+  --color-surface-info-subtle: #3B85FF0D;
+  --color-action-theme-primary: #137441;
+  --color-action-theme-primary-hover: #0B5B31;
+  --color-action-theme-primary-active: #074223;
+  --color-action-theme-secondary: #E6FFF2;
+  --color-action-theme-secondary-hover: #90F6C3;
+  --color-action-theme-secondary-active: #51D091;
+  --color-action-accent-primary: #137441;
+  --color-action-accent-primary-hover: #0B5B31;
+  --color-action-accent-primary-active: #074223;
+  --color-action-accent-secondary: #E6FFF2;
+  --color-action-accent-secondary-hover: #90F6C3;
+  --color-action-accent-secondary-active: #51D091;
+  --color-border-primary: #137441;
+  --color-icon-default: #137441;
+  --color-icon-primary: #137441;
+}
+
+/* --------------------------------------------------------------------------
+   Brand theme: VCB Priority — overrides only (DARK, gold primary)
+   -------------------------------------------------------------------------- */
+[data-theme="vcb-priority"] {
+  --color-content-default: #F6F8FA;
+  --color-content-subtle: #949293;
+  --color-content-disabled: #FFFFFF66;
+  --color-content-primary: #A88557;
+  --color-content-accent-disabled: #B041FF4D;
+  --color-content-negative: #F66262;
+  --color-content-negative-disabled: #E83C3F4D;
+  --color-content-warning: #FFCC4D;
+  --color-content-warning-disabled: #FFCC4D;
+  --color-content-positive: #50DC98;
+  --color-content-positive-disabled: #3BB37B4D;
+  --color-content-info: #70A7FF;
+  --color-content-info-disabled: #3B85FF4D;
+  --color-text-default: #F6F8FA;
+  --color-text-subtle: #949293;
+  --color-text-disabled: #FFFFFF66;
+  --color-text-primary: #A88557;
+  --color-text-negative: #F66262;
+  --color-text-warning: #FFCC4D;
+  --color-text-positive: #50DC98;
+  --color-text-info: #70A7FF;
+  --color-surface-default: #000000;
+  --color-surface-hover: #FFFFFF14;
+  --color-surface-secondary: #1A181A;
+  --color-surface-tertiary: #252225;
+  --color-surface-reversed: #8C6B3E;
+  --color-surface-disabled: #FFFFFF0D;
+  --color-surface-primary: #FFF6EA1A;
+  --color-surface-primary-subtle: #FFF6EA1A;
+  --color-surface-accent: #F7ECFF1A;
+  --color-surface-accent-subtle: #F7ECFF1A;
+  --color-surface-neutral: #FFF6EA1A;
+  --color-surface-neutral-subtle: #FFF6EA1A;
+  --color-surface-negative: #FCEDED1A;
+  --color-surface-negative-subtle: #FCEDED1A;
+  --color-surface-warning: #FFF9EB1A;
+  --color-surface-warning-subtle: #FFF9EB1A;
+  --color-surface-positive: #EBFFF61A;
+  --color-surface-positive-subtle: #EBFFF61A;
+  --color-surface-info: #EEF5FF1A;
+  --color-surface-info-subtle: #EEF5FF1A;
+  --color-canvas-default: #1A181A;
+  --color-canvas-secondary: #252225;
+  --color-action-theme-primary: #A88557;
+  --color-action-theme-primary-hover: #8C6B3E;
+  --color-action-theme-primary-active: #73552C;
+  --color-action-theme-secondary: #FFF6EA;
+  --color-action-theme-secondary-hover: #FDEBD4;
+  --color-action-theme-secondary-active: #D7B487;
+  --color-action-accent-primary: #A88557;
+  --color-action-accent-primary-hover: #8C6B3E;
+  --color-action-accent-primary-active: #73552C;
+  --color-action-accent-secondary: #FFF6EA;
+  --color-action-accent-secondary-hover: #FDEBD4;
+  --color-action-accent-secondary-active: #D7B487;
+  --color-action-black-primary: #FFF6EA;
+  --color-action-black-primary-hover: #F0F0F2;
+  --color-action-black-primary-active: #E3E3E5;
+  --color-action-black-secondary: #FFFFFF26;
+  --color-action-black-secondary-hover: #FFFFFF33;
+  --color-action-black-secondary-active: #FFFFFF4D;
+  --color-border-default: #FFFFFF33;
+  --color-border-secondary: #FFFFFF1A;
+  --color-border-focus: #F0F0F2;
+  --color-border-inversed: #000000;
+  --color-border-disabled: #FFFFFF0D;
+  --color-border-primary: #A88557;
+  --color-icon-default: #A88557;
+  --color-icon-reversed: #FFFFFF;
+  --color-icon-primary: #A88557;
+  --color-overlay-theme-3: #00000008;
+  --color-overlay-theme-5: #0000000D;
+  --color-overlay-theme-10: #00000014;
+  --color-overlay-theme-20: #00000033;
+  --color-overlay-theme-40: #00000066;
+  --color-overlay-theme-60: #00000099;
+  --color-overlay-theme-80: #000000CC;
+  --color-overlay-reversetheme-3: #FFFFFF08;
+  --color-overlay-reversetheme-5: #FFFFFF0D;
+  --color-overlay-reversetheme-10: #FFFFFF1A;
+  --color-overlay-reversetheme-20: #FFFFFF33;
+  --color-overlay-reversetheme-40: #FFFFFF66;
+  --color-overlay-reversetheme-60: #FFFFFF99;
+  --color-overlay-reversetheme-80: #FFFFFFCC;
+}
+
+/* --------------------------------------------------------------------------
+   Brand theme: VP Bank — overrides only (green primary, blue accent)
+   -------------------------------------------------------------------------- */
+[data-theme="vpbank"] {
+  --color-content-default: #1A1C22;
+  --color-content-subtle: #797C85;
+  --color-content-primary: #44BF67;
+  --color-content-primary-disabled: #44BF6766;
+  --color-content-accent: #3364E6;
+  --color-content-accent-disabled: #3364E666;
+  --color-content-warning-disabled: #E8A600;
+  --color-content-positive-disabled: #3BB37B;
+  --color-text-default: #1A1C22;
+  --color-text-subtle: #797C85;
+  --color-text-primary: #44BF67;
+  --color-text-primary-disabled: #44BF6766;
+  --color-text-accent: #3364E6;
+  --color-text-accent-disabled: #3364E666;
+  --color-surface-reversed: #1A1C22;
+  --color-surface-primary: #E5F8E8;
+  --color-surface-primary-subtle: #E5F8E8;
+  --color-surface-accent: #D7E2FF;
+  --color-surface-accent-subtle: #B041FF0D;
+  --color-surface-negative-subtle: #E83C3F0D;
+  --color-surface-warning-subtle: #E8A6000D;
+  --color-surface-positive-subtle: #3BB37B0D;
+  --color-surface-info-subtle: #3B85FF0D;
+  --color-action-theme-primary: #44BF67;
+  --color-action-theme-primary-hover: #00B551;
+  --color-action-theme-primary-active: #00832E;
+  --color-action-theme-secondary: #E5F8E8;
+  --color-action-theme-secondary-hover: #D4F3D9;
+  --color-action-theme-secondary-active: #A6E2B0;
+  --color-action-accent-primary: #44BF67;
+  --color-action-accent-primary-hover: #00B551;
+  --color-action-accent-primary-active: #00832E;
+  --color-action-accent-secondary: #E5F8E8;
+  --color-action-accent-secondary-hover: #D4F3D9;
+  --color-action-accent-secondary-active: #A6E2B0;
+  --color-action-black-primary: #1A1C22;
+  --color-action-black-primary-hover: #5C5E65;
+  --color-action-black-primary-active: #797C85;
+  --color-action-black-secondary: #F6F7FA;
+  --color-action-black-secondary-hover: #EBECF0;
+  --color-action-black-secondary-active: #C8CAD1;
+  --color-border-focus: #1A1C22;
+  --color-border-primary: #44BF67;
+  --color-icon-default: #1A1C22;
+  --color-icon-subtle: #B3B6BE;
+  --color-icon-reversed: #1A1C22;
+  --color-icon-primary: #44BF67;
+  --color-icon-accent: #3364E6;
+}
+/* ==========================================================================
+   Xperise Design System — Typography (foundation)
+   Source: Figma "xperise ⚛ FOUNDATIONS" → Typography (node 2506-335)
+   Mirrored from the repo's foundations/typography/typography.css.
+   Display = Merriweather Bold; Heading = Inter Bold; Highlight = Inter Semi
+   Bold; Body = Inter Regular. Color lives in the Color foundation — use
+   var(--color-text-*) for color, these classes for type.
+   ========================================================================== */
+
+:root {
+  /* Font families */
+  --font-family-sans-serif: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-family-display: "Merriweather", Georgia, "Times New Roman", serif;
+
+  /* Font weights */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semi-bold: 600;
+  --font-weight-bold: 700;
+}
+
+/* --------------------------------------------------------------------------
+   Type scale — each class bundles family / weight / size / line-height /
+   letter-spacing into a single reusable text style.
+   {category}-{size} ↔ token typography.{category}.{size}.
+   -------------------------------------------------------------------------- */
+
+/* Display — Merriweather Bold — editorial / hero */
+.text-display-4xlarge { font-family: var(--font-family-display); font-weight: var(--font-weight-bold); font-size: 40px; line-height: 48px; letter-spacing: -0.03em; }
+.text-display-3xlarge { font-family: var(--font-family-display); font-weight: var(--font-weight-bold); font-size: 32px; line-height: 40px; letter-spacing: -0.03em; }
+.text-display-2xlarge { font-family: var(--font-family-display); font-weight: var(--font-weight-bold); font-size: 24px; line-height: 32px; letter-spacing: -0.03em; }
+.text-display-xlarge  { font-family: var(--font-family-display); font-weight: var(--font-weight-bold); font-size: 20px; line-height: 24px; letter-spacing: 0em; }
+
+/* Heading — Inter Bold — section / page headings */
+.text-heading-3xlarge { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-bold); font-size: 32px; line-height: 40px; letter-spacing: -0.04em; }
+.text-heading-2xlarge { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-bold); font-size: 24px; line-height: 32px; letter-spacing: -0.04em; }
+.text-heading-xlarge  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-bold); font-size: 20px; line-height: 24px; letter-spacing: -0.03em; }
+.text-heading-large   { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-bold); font-size: 18px; line-height: 24px; letter-spacing: 0em; }
+
+/* Highlight — Inter Semi Bold — emphasized inline text, labels, badges */
+.text-highlight-xlarge  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-semi-bold); font-size: 20px; line-height: 24px; letter-spacing: -0.03em; }
+.text-highlight-large   { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-semi-bold); font-size: 18px; line-height: 24px; letter-spacing: 0em; }
+.text-highlight-medium  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-semi-bold); font-size: 16px; line-height: 24px; letter-spacing: 0em; }
+.text-highlight-small   { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-semi-bold); font-size: 14px; line-height: 20px; letter-spacing: 0em; }
+.text-highlight-xsmall  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-semi-bold); font-size: 12px; line-height: 16px; letter-spacing: 0em; }
+.text-highlight-2xsmall { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-semi-bold); font-size: 10px; line-height: 12px; letter-spacing: 0em; }
+
+/* Body — Inter Regular — paragraph / running text */
+.text-body-xlarge  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-regular); font-size: 20px; line-height: 24px; letter-spacing: -0.03em; }
+.text-body-large   { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-regular); font-size: 18px; line-height: 24px; letter-spacing: 0em; }
+.text-body-medium  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-regular); font-size: 16px; line-height: 24px; letter-spacing: -0.02em; }
+.text-body-small   { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-regular); font-size: 14px; line-height: 20px; letter-spacing: 0em; }
+.text-body-xsmall  { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-regular); font-size: 12px; line-height: 16px; letter-spacing: 0em; }
+.text-body-2xsmall { font-family: var(--font-family-sans-serif); font-weight: var(--font-weight-regular); font-size: 10px; line-height: 12px; letter-spacing: 0em; }
+/* ==========================================================================
+   Xperise Design System — Spacing (foundation)
+   Source: Figma "xperise ⚛ FOUNDATIONS" → Spacing (node 5262-29540)
+   Mirrored from the repo. Two tracks: Padding (inner space) and Gap (space
+   between siblings). They share values up to xLarge, then diverge.
+   ========================================================================== */
+
+:root {
+  /* Padding scale */
+  --padding-4xsmall: 0px;
+  --padding-3xsmall: 2px;
+  --padding-2xsmall: 4px;
+  --padding-xsmall: 8px;
+  --padding-small: 12px;
+  --padding-medium: 16px;
+  --padding-large: 20px;
+  --padding-xlarge: 24px;
+  --padding-2xlarge: 28px;
+  --padding-3xlarge: 32px;
+  --padding-4xlarge: 40px;
+  --padding-5xlarge: 56px;
+  --padding-6xlarge: 64px;
+  --padding-7xlarge: 80px;
+  --padding-8xlarge: 128px;
+  --padding-9xlarge: 160px;
+
+  /* Gap scale */
+  --gap-4xsmall: 0px;
+  --gap-3xsmall: 2px;
+  --gap-2xsmall: 4px;
+  --gap-xsmall: 8px;
+  --gap-small: 12px;
+  --gap-medium: 16px;
+  --gap-large: 20px;
+  --gap-xlarge: 24px;
+  --gap-2xlarge: 32px;
+  --gap-3xlarge: 40px;
+  --gap-4xlarge: 48px;
+  --gap-5xlarge: 56px;
+  --gap-6xlarge: 64px;
+  --gap-7xlarge: 80px;
+}
+
+/* Padding utilities — .p-{size} (all sides) */
+.p-4xsmall { padding: var(--padding-4xsmall); }
+.p-3xsmall { padding: var(--padding-3xsmall); }
+.p-2xsmall { padding: var(--padding-2xsmall); }
+.p-xsmall  { padding: var(--padding-xsmall); }
+.p-small   { padding: var(--padding-small); }
+.p-medium  { padding: var(--padding-medium); }
+.p-large   { padding: var(--padding-large); }
+.p-xlarge  { padding: var(--padding-xlarge); }
+.p-2xlarge { padding: var(--padding-2xlarge); }
+.p-3xlarge { padding: var(--padding-3xlarge); }
+.p-4xlarge { padding: var(--padding-4xlarge); }
+.p-5xlarge { padding: var(--padding-5xlarge); }
+.p-6xlarge { padding: var(--padding-6xlarge); }
+.p-7xlarge { padding: var(--padding-7xlarge); }
+.p-8xlarge { padding: var(--padding-8xlarge); }
+.p-9xlarge { padding: var(--padding-9xlarge); }
+
+/* Gap utilities — .gap-{size} (for flex / grid containers) */
+.gap-4xsmall { gap: var(--gap-4xsmall); }
+.gap-3xsmall { gap: var(--gap-3xsmall); }
+.gap-2xsmall { gap: var(--gap-2xsmall); }
+.gap-xsmall  { gap: var(--gap-xsmall); }
+.gap-small   { gap: var(--gap-small); }
+.gap-medium  { gap: var(--gap-medium); }
+.gap-large   { gap: var(--gap-large); }
+.gap-xlarge  { gap: var(--gap-xlarge); }
+.gap-2xlarge { gap: var(--gap-2xlarge); }
+.gap-3xlarge { gap: var(--gap-3xlarge); }
+.gap-4xlarge { gap: var(--gap-4xlarge); }
+.gap-5xlarge { gap: var(--gap-5xlarge); }
+.gap-6xlarge { gap: var(--gap-6xlarge); }
+.gap-7xlarge { gap: var(--gap-7xlarge); }
+/* ==========================================================================
+   Xperise Design System — Border radius (foundation)
+   Source: Figma "xperise ⚛ FOUNDATIONS" → Border radius (node 6824-7059)
+   ========================================================================== */
+
+:root {
+  --radius-square: 0px;
+  --radius-rounded-2: 2px;
+  --radius-rounded-4: 4px;
+  --radius-rounded-6: 6px;
+  --radius-rounded-10: 10px;
+  --radius-rounded-12: 12px;
+  --radius-rounded-16: 16px;
+  --radius-rounded-20: 20px;
+  --radius-pill: 9999px;
+}
+
+/* Border radius utilities — .rounded-{size} */
+.rounded-square { border-radius: var(--radius-square); }
+.rounded-2  { border-radius: var(--radius-rounded-2); }
+.rounded-4  { border-radius: var(--radius-rounded-4); }
+.rounded-6  { border-radius: var(--radius-rounded-6); }
+.rounded-10 { border-radius: var(--radius-rounded-10); }
+.rounded-12 { border-radius: var(--radius-rounded-12); }
+.rounded-16 { border-radius: var(--radius-rounded-16); }
+.rounded-20 { border-radius: var(--radius-rounded-20); }
+.rounded-pill { border-radius: var(--radius-pill); }
+/* ==========================================================================
+   Xperise Design System — Icon size (foundation)
+   Source: Figma "xperise ⚛ FOUNDATIONS" → icon-size collection
+   Square glyph box (width = height). Base = 24px.
+   ========================================================================== */
+
+:root {
+  --icon-size-4xlarge: 64px;
+  --icon-size-3xlarge: 56px;
+  --icon-size-2xlarge: 48px;
+  --icon-size-xlarge: 40px;
+  --icon-size-large: 32px;
+  --icon-size-base: 24px;
+  --icon-size-small: 20px;
+  --icon-size-xsmall: 16px;
+  --icon-size-2xsmall: 12px;
+  --icon-size-3xsmall: 8px;
+}
+
+/* Icon-size utilities — .icon-{size} sets a square width/height. */
+.icon-4xlarge { width: var(--icon-size-4xlarge); height: var(--icon-size-4xlarge); }
+.icon-3xlarge { width: var(--icon-size-3xlarge); height: var(--icon-size-3xlarge); }
+.icon-2xlarge { width: var(--icon-size-2xlarge); height: var(--icon-size-2xlarge); }
+.icon-xlarge { width: var(--icon-size-xlarge); height: var(--icon-size-xlarge); }
+.icon-large { width: var(--icon-size-large); height: var(--icon-size-large); }
+.icon-base { width: var(--icon-size-base); height: var(--icon-size-base); }
+.icon-small { width: var(--icon-size-small); height: var(--icon-size-small); }
+.icon-xsmall { width: var(--icon-size-xsmall); height: var(--icon-size-xsmall); }
+.icon-2xsmall { width: var(--icon-size-2xsmall); height: var(--icon-size-2xsmall); }
+.icon-3xsmall { width: var(--icon-size-3xsmall); height: var(--icon-size-3xsmall); }
+/* ==========================================================================
+   Xperise Design System — Elevation & motion (EXTENDED)
+   --------------------------------------------------------------------------
+   NOT a published Figma foundation. Composed from the real
+   --color-shadow-reversetheme-* tints (which ARE published, and which the
+   Dropdown atom already uses). Named elevation steps + motion tokens are a
+   convention added here for product use; flagged inferred in README.
+   ========================================================================== */
+
+:root {
+  /* Elevation — built from published shadow tints (theme-aware via the tokens) */
+  --elevation-xs: 0 1px 2px var(--color-shadow-reversetheme-5);
+  --elevation-sm: 0 1px 3px var(--color-shadow-reversetheme-8), 0 1px 2px var(--color-shadow-reversetheme-5);
+  --elevation-md: 0 4px 12px var(--color-shadow-reversetheme-10), 0 2px 4px var(--color-shadow-reversetheme-5);
+  /* Matches the Dropdown menu panel shadow exactly */
+  --elevation-menu: 0 0 4px 0 var(--color-shadow-reversetheme-8), 0 8px 32px -12px var(--color-shadow-reversetheme-15);
+  --elevation-lg: 0 12px 28px var(--color-shadow-reversetheme-15), 0 4px 8px var(--color-shadow-reversetheme-8);
+  --elevation-xl: 0 24px 56px var(--color-shadow-reversetheme-20), 0 8px 16px var(--color-shadow-reversetheme-10);
+
+  /* Motion — matches the 0.15s ease used across the atoms */
+  --duration-fast: 120ms; /* @kind other */
+  --duration-normal: 150ms; /* @kind other */
+  --duration-slow: 240ms; /* @kind other */
+  --ease-standard: ease; /* @kind other */
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1); /* @kind other */
+}
+/* ==========================================================================
+   Xperise Design System — Button (atom)
+   Source: Figma "⚛ xperise — COMPONENTS" → Buttons/button (node 8775-77535)
+   Composes on: color.css, typography.css, spacing.css, border-radius.css,
+   icon-size.css (load those first — every value here is a foundation var()).
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Base — layout + Highlight/Small type. Default (unmodified) renders as the
+   Tertiary hierarchy: transparent fill, default content color.
+   Add a hierarchy modifier (.btn-primary, …) and, optionally, an icon.
+   -------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-xsmall);                                  /* 8px between icon + label */
+  padding: var(--padding-xsmall) var(--padding-small);     /* 8px 12px */
+  border: 0;
+  border-radius: var(--radius-rounded-10);                 /* 10px */
+  background: transparent;
+  color: var(--color-content-default);
+
+  /* Highlight/Small — Inter Semi Bold 14/20 */
+  font-family: var(--font-family-sans-serif);
+  font-weight: var(--font-weight-semi-bold);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0;
+
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+/* --------------------------------------------------------------------------
+   Hierarchy — Default track
+   -------------------------------------------------------------------------- */
+.btn-primary   { background: var(--color-action-theme-primary);    color: var(--color-text-inversed); }
+.btn-secondary { background: var(--color-action-black-secondary);  color: var(--color-content-default); }
+.btn-tertiary  { background: transparent;                          color: var(--color-content-default); }
+
+/* Flat — tertiary with no padding (inline trigger that keeps the corner radius). */
+.btn-flat { background: transparent; color: var(--color-content-default); padding: var(--padding-4xsmall); }
+
+/* Link — text-only, dotted underline, no padding or radius. */
+.btn-link {
+  background: transparent;
+  color: var(--color-content-default);
+  padding: var(--padding-4xsmall);
+  border-radius: var(--radius-square);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-underline-position: from-font;
+  text-decoration-skip-ink: none;
+}
+
+/* --------------------------------------------------------------------------
+   Hierarchy — Negative track
+   -------------------------------------------------------------------------- */
+.btn-negative-primary   { background: var(--color-action-negative-primary);   color: var(--color-text-inversed); }
+.btn-negative-secondary { background: var(--color-action-negative-secondary); color: var(--color-content-negative); }
+.btn-negative-tertiary  { background: transparent;                            color: var(--color-content-negative); }
+
+/* --------------------------------------------------------------------------
+   Icons — drop a 24px glyph before/after the label (left/right icon types),
+   or use .btn-icon-only for the square icon-only type.
+   The glyph inherits `currentColor`, so it matches the label automatically.
+   -------------------------------------------------------------------------- */
+.btn-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--icon-size-base);
+  height: var(--icon-size-base);
+  align-items: center;
+}
+.btn-icon > svg,
+.btn-icon > img { display: block; width: 100%; height: 100%; }
+
+/* Icon-only — equal padding all sides (8px + 24px icon = 40×40). */
+.btn-icon-only { padding: var(--padding-xsmall); }
+
+/* --------------------------------------------------------------------------
+   States — hover/active use the Action/* `-hover` / `-active` semantic tokens;
+   transparent hierarchies fall back to neutral/negative overlay tokens.
+   Focus + disabled are interaction conventions (Figma publishes only default).
+   -------------------------------------------------------------------------- */
+.btn:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+
+.btn:disabled,
+.btn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+
+.btn-primary:hover            { background: var(--color-action-theme-primary-hover); }
+.btn-primary:active           { background: var(--color-action-theme-primary-active); }
+.btn-secondary:hover          { background: var(--color-action-black-secondary-hover); }
+.btn-secondary:active         { background: var(--color-action-black-secondary-active); }
+.btn-negative-primary:hover   { background: var(--color-action-negative-primary-hover); }
+.btn-negative-primary:active  { background: var(--color-action-negative-primary-active); }
+.btn-negative-secondary:hover { background: var(--color-action-negative-secondary-hover); }
+.btn-negative-secondary:active{ background: var(--color-action-negative-secondary-active); }
+
+.btn-tertiary:hover,
+.btn-flat:hover,
+.btn-icon-only:hover          { background: var(--color-overlay-reversetheme-5); }
+.btn-negative-tertiary:hover  { background: var(--color-surface-negative-subtle); }
+.btn-link:hover               { text-decoration-style: solid; }
+/* ==========================================================================
+   Xperise Design System — Badge / Tag (EXTENSION)
+   --------------------------------------------------------------------------
+   NOT a published Figma atom. Built ENTIRELY from foundation tokens (the same
+   recipe as the Dropdown's counter pill: surface-tertiary + pill radius +
+   Highlight type). Provides the small status/category chips the product needs.
+   Flagged inferred in README → Caveats. Re-skins under any [data-theme].
+   ========================================================================== */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2xsmall);
+  padding: var(--padding-3xsmall) var(--padding-xsmall); /* 2px 8px */
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-neutral);
+  color: var(--color-content-default);
+  /* Highlight/xSmall — Inter Semi Bold 12/16 */
+  font-family: var(--font-family-sans-serif);
+  font-weight: var(--font-weight-semi-bold);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.badge-icon { display: inline-flex; flex: 0 0 auto; width: var(--icon-size-xsmall); height: var(--icon-size-xsmall); }
+.badge-icon > svg { display: block; width: 100%; height: 100%; }
+
+/* Tones — subtle surface + matching content color, straight from semantics */
+.badge-primary  { background: var(--color-surface-primary-subtle);  color: var(--color-content-primary); }
+.badge-accent   { background: var(--color-surface-accent-subtle);   color: var(--color-content-accent); }
+.badge-positive { background: var(--color-surface-positive-subtle); color: var(--color-content-positive); }
+.badge-warning  { background: var(--color-surface-warning-subtle);  color: var(--color-content-warning); }
+.badge-negative { background: var(--color-surface-negative-subtle); color: var(--color-content-negative); }
+.badge-info     { background: var(--color-surface-info-subtle);     color: var(--color-content-info); }
+
+/* Solid — filled accent/theme for high emphasis */
+.badge-solid-theme  { background: var(--color-action-theme-primary);  color: var(--color-text-inversed); }
+.badge-solid-accent { background: var(--color-action-accent-primary); color: var(--color-text-inversed); }

@@ -1,0 +1,45 @@
+# Hợp đồng & Bảng kê (bản web)
+
+Bản chạy thật của artifact **Hợp đồng & Bảng kê · POC** trên claude.ai, deploy lên Vercel, dữ liệu và đăng nhập ở Supabase.
+
+## Cách hoạt động
+
+Artifact dùng runtime của Claude (`window.claude.use(...)`) cho kho dữ liệu, người dùng, gọi Claude, lưu file và tải file. Bản web giữ nguyên `app.js`, `core.js` của artifact và thay runtime đó bằng `static/claude-shim.js`:
+
+| Runtime artifact | Bản web |
+|---|---|
+| `db` (doc / collection / onSnapshot) | Bảng `public.docs` trên Supabase + Realtime |
+| `user` (me, isOwner, profiles, search) | Supabase Auth (link đăng nhập qua email) + bảng `public.profiles` |
+| `sample` (gọi Claude, ảnh, công cụ) | `api/sample.js` trên Vercel gọi Anthropic API, khoá API chỉ ở máy chủ |
+| `assets` + `/_blob/<id>` | Supabase Storage, bucket `assets` (riêng tư, link có chữ ký) |
+| `downloads` | Tải file thẳng trong trình duyệt |
+
+## Thư mục
+
+- `artifact/` — file chép nguyên từ artifact. **Không sửa tay**; đồng bộ lại khi artifact có bản mới.
+- `static/` — lớp thay thế runtime và thư viện supabase-js.
+- `api/sample.js` — hàm máy chủ gọi Claude.
+- `scripts/build.mjs` — dựng `dist/`: chép `artifact/` + `static/`, sinh `config.js`, chèn script vào `index.html`.
+- `supabase/schema.sql` — bảng, quyền (RLS), Realtime, Storage.
+
+## Biến môi trường (Vercel)
+
+| Biến | Ý nghĩa |
+|---|---|
+| `SUPABASE_URL` | URL dự án Supabase |
+| `SUPABASE_ANON_KEY` | Khoá anon (công khai, quyền bị giới hạn bởi RLS) |
+| `ANTHROPIC_API_KEY` | Khoá Anthropic API, **chỉ đặt ở Vercel**, không đưa vào mã |
+| `MODEL_QUICK` / `MODEL_DEFAULT` / `MODEL_COMPLEX` | Tuỳ chọn, mặc định Haiku / Sonnet / Opus 5.5 |
+
+## Đồng bộ khi artifact có bản mới
+
+Thay các file trong `artifact/` bằng bản mới nhất (giữ nguyên tên và thư mục), commit lên `main`. Vercel tự deploy.
+Nếu bản mới dùng thêm khả năng runtime khác (ví dụ một `window.claude.use('...')` mới) thì cần bổ sung vào `static/claude-shim.js`.
+
+## Quản trị
+
+Người có `profiles.is_admin = true` có quyền như chủ artifact (quản trị mọi workflow). Đặt trong Supabase:
+
+```sql
+update public.profiles set is_admin = true where lower(email) = 'ten@congty.vn';
+```
