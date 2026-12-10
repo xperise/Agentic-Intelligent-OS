@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hợp đồng & Bảng kê · POC</title>
+<title>Hợp đồng &amp; Bảng kê · POC</title>
 <meta name="claude:search" content="Ứng dụng chạy thử quy trình Hợp đồng và Bảng kê cho khách doanh nghiệp: thiết lập workflow, gán vai trò người và agent, tải hợp đồng để AI trích tham số, tải file raw để dựng bảng kê, rà soát, duyệt nhiều cấp và xuất file gửi khách. Giao diện quản trị nền xám, thẻ trắng, màu teal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
@@ -171,6 +171,15 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--color-surface-hover)}
 @media(max-width:1000px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g75,.g2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;height:auto;padding:12px}.navl{flex-direction:row;flex-wrap:wrap}.sidefoot{margin-top:0}main{padding:20px 16px 60px}.wiz{padding:12px 16px 0}h1{font-size:24px;line-height:32px}}
 @media(max-width:520px){.g3,.g4{grid-template-columns:minmax(0,1fr)}}
+.chatdock{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;background:var(--color-surface-default);border-left:1px solid var(--color-border-secondary);box-shadow:var(--elevation-lg,0 12px 28px #00000026);display:flex;flex-direction:column;z-index:30}
+.chathead{padding:14px 16px;border-bottom:1px solid var(--color-border-tertiary);gap:10px}
+.chatbody{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.chatbody .bubble{max-width:92%}
+.bubble.err{background:var(--color-surface-negative-subtle)}
+.chatfoot{display:flex;gap:8px;align-items:flex-end;padding:12px 16px;border-top:1px solid var(--color-border-tertiary)}
+.chatfoot textarea{flex:1;min-height:44px;max-height:160px}
+body.chat-on main{padding-right:452px}
+@media(max-width:1000px){body.chat-on main{padding-right:16px}}
 </style>
 </head>
 <body>
@@ -184,6 +193,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--color-surface-hover)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="core.js"></script>
+<script src="tmpl.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

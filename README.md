@@ -39,7 +39,8 @@ Nếu bản mới dùng thêm khả năng runtime khác (ví dụ một `window.
 
 ## Thành viên và đăng nhập
 
-- Đăng nhập bằng link gửi qua email (không mật khẩu). Link mở được trên thiết bị khác với nơi bấm gửi.
+- Đăng nhập bằng **email + mật khẩu**. Lần đầu (hoặc chưa có mật khẩu) nhận link qua email, vào xong được mời đặt mật khẩu. Có *Quên mật khẩu* (gửi link đặt lại) và nút *Đổi mật khẩu* ở góc dưới.
+- Link email mở được trên thiết bị khác với nơi bấm gửi.
 - Trang **Thành viên** có thêm phần *Mời người tham gia trang* (chỉ có ở bản web, gắn từ `static/claude-shim.js`): nhập email (và họ tên), bấm *Gửi lời mời*. Hệ thống tạo sẵn hồ sơ và gửi link đăng nhập; khi người đó bấm link, tài khoản được nối vào hồ sơ đã mời. Quản trị có thể cấp hoặc gỡ quyền quản trị, gửi lại link.
 - Ai có email cũng tự đăng ký được ở màn hình đăng nhập.
 - Dịch vụ email mặc định của Supabase chỉ gửi được vài email mỗi giờ. Khi đông người dùng, cấu hình SMTP riêng trong Supabase (Authentication → Emails).

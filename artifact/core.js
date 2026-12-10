@@ -10,10 +10,12 @@
     if (v == null || v === '') return null;
     if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
     if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 86400000)); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
-    const m = String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    const t = String(v).trim();
+    const m = t.match(/(?:^|\s)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?!\d)/);
     if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
-    const m2 = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const m2 = t.match(/^(\d{4})[\-\/.](\d{1,2})[\-\/.](\d{1,2})/);
     if (m2) return new Date(+m2[1], +m2[2] - 1, +m2[3]);
+    if (/^\d{5}(\.\d+)?$/.test(t)) return C.parseDate(+t);
     return null;
   };
   C.dstr = (d) => d ? String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear() : '';
@@ -128,6 +130,8 @@
 
   /* ---------- agent dựng bảng kê: máy chạy kế hoạch do agent viết (lọc + mẫu) ----------
      Kế hoạch không chứa số liệu; mọi dòng và tổng lấy từ raw nên kiểm lại được. */
+  /* số tiền một dòng: cột agent chọn; trống thì lấy cột tiền đã VAT khác (raw có bản để trống Tổng thành tiền) */
+  C.amountOf = (o, col) => { if (col && o[col] != null && o[col] !== '') return C.num(o[col]); for (const c of ['Tổng thành tiền', 'Thành tiền (đã VAT)', 'Thành tiền']) { const v = o[c]; if (v != null && v !== '' && C.num(v) !== 0) return C.num(v); } return 0; };
   C.rawCols = (rows) => { const s = new Set(); (rows || []).slice(0, 80).forEach((o) => Object.keys(o).forEach((k) => s.add(k))); return [...s]; };
   const cell = (v) => v instanceof Date ? C.dstr(v) : v;
   C.cond = (o, c) => {
@@ -156,17 +160,23 @@
     const lo = C.dkey(from), hi = C.dkey(to);
     ['flight', 'hotel'].forEach((kind) => {
       const k = sel[kind]; const rows = (raw && raw[kind]) || []; const cols = C.rawCols(rows);
-      const R = { rows: [], excluded: [], inPeriod: 0, byStatus: {}, amountInPeriod: 0, used: !!k };
+      const R = { rows: [], excluded: [], inPeriod: 0, byStatus: {}, amountInPeriod: 0, used: !!k, companyRows: 0, dateUnparsed: 0, dateMin: null, dateMax: null };
       out[kind] = R; if (!k || !rows.length) return;
       const need = [k.dateColumn, k.statusColumn, k.amountColumn].concat((k.exclude || []).flatMap((e) => (e.when || []).map((c) => c.column))).concat((k.sortBy || []).map((x) => x.column)).concat(k.dropZeroGroups ? [k.dropZeroGroups.groupBy] : []).filter(Boolean);
       need.forEach((c) => { if (!cols.includes(c)) out.errors.push(kind + ': không có cột "' + c + '" trong raw'); });
       if (!cols.includes(companyCol) && companies.length) out.errors.push(kind + ': không có cột "' + companyCol + '"');
-      const amt = (o) => C.num(o[k.amountColumn || 'Tổng thành tiền']);
+      const amt = (o) => C.amountOf(o, k.amountColumn);
       const ex = {}; const exAdd = (reason, o) => { const e = ex[reason] = ex[reason] || { reason, n: 0, amount: 0, sample: [] }; e.n++; e.amount += amt(o); if (e.sample.length < 3) e.sample.push(String(o['Mã giao dịch'] || o['Mã giao dịch (Chiều đi)'] || o['Số vé'] || o['Trip ID'] || '')); };
       let cand = [];
+      const coOk = (v) => { const n = norm(v); return !companies.length || companies.some((c) => c && (n === c || (c.length >= 3 && (n.includes(c) || (n.length >= 3 && c.includes(n)))))); };
+      let dMin = 0, dMax = 0;
       rows.forEach((o) => {
-        if (companies.length && !companies.includes(norm(o[companyCol]))) return;
-        const d = C.parseDate(o[k.dateColumn]); const dk = C.dkey(d); if (!d || dk < lo || dk > hi) return;
+        if (!coOk(o[companyCol])) return;
+        R.companyRows++;
+        const d = C.parseDate(o[k.dateColumn]); const dk = C.dkey(d);
+        if (!d) { R.dateUnparsed++; if (R.dateUnparsed <= 3) R.dateSample = (R.dateSample || []).concat([String(o[k.dateColumn])]); return; }
+        if (!dMin || dk < dMin) { dMin = dk; R.dateMin = C.dstr(d); } if (!dMax || dk > dMax) { dMax = dk; R.dateMax = C.dstr(d); }
+        if (dk < lo || dk > hi) return;
         R.inPeriod++; R.amountInPeriod += amt(o);
         const st = String(o[k.statusColumn || 'Trạng thái'] || '(trống)'); R.byStatus[st] = (R.byStatus[st] || 0) + 1;
         if ((k.statuses || []).length && !k.statuses.map(norm).includes(norm(st))) { exAdd('Trạng thái "' + st + '"', o); return; }

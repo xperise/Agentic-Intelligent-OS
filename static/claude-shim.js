@@ -24,54 +24,135 @@
   let profile = null;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // Link quên mật khẩu đưa về với #...type=recovery: nhớ lại trước khi thư viện xoá hash
+  const AUTH_HASH = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+  const IS_RECOVERY = AUTH_HASH.get('type') === 'recovery';
+
+  const UI = {
+    input: 'min-height:40px;padding:8px 12px;border:1px solid #cfd3d9;border-radius:10px;font:inherit;font-weight:400',
+    label: 'display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px',
+    btn: 'min-height:42px;border:0;border-radius:10px;background:#0f766e;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer',
+    link: 'border:0;background:none;padding:0;color:#0f766e;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;text-align:left',
+    card: 'width:min(420px,100%);background:#fff;border:1px solid #e3e5e8;border-radius:20px;padding:28px;display:flex;flex-direction:column;gap:14px'
+  };
+  const viErr = (e) => {
+    const m = String((e && e.message) || e || '');
+    if (/invalid login credentials/i.test(m)) return 'Email hoặc mật khẩu chưa đúng. Nếu chưa đặt mật khẩu, chọn "Nhận link đăng nhập qua email".';
+    if (/rate limit/i.test(m)) return 'Hệ thống đang tạm giới hạn số email gửi đi. Thử lại sau ít phút, hoặc đăng nhập bằng mật khẩu nếu đã đặt.';
+    if (/password should be at least|weak/i.test(m)) return 'Mật khẩu quá yếu: cần ít nhất 8 ký tự.';
+    if (/same.*password|different from the old/i.test(m)) return 'Mật khẩu mới phải khác mật khẩu cũ.';
+    if (/email not confirmed/i.test(m)) return 'Email chưa được xác nhận. Chọn "Nhận link đăng nhập qua email".';
+    return m;
+  };
+  const red = (t) => '<span style="color:#b42318">' + esc(t) + '</span>';
+
   function loginScreen() {
     return new Promise((resolve) => {
       const el = document.createElement('div');
       el.id = 'hdbk-login';
       el.style.cssText = 'position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:var(--color-canvas-secondary,#f4f5f7);font-family:Inter,system-ui,sans-serif';
-      el.innerHTML = '<form style="width:min(420px,100%);background:#fff;border:1px solid #e3e5e8;border-radius:20px;padding:28px;display:flex;flex-direction:column;gap:14px">'
-        + '<div style="font:700 24px/32px Merriweather,serif;letter-spacing:-.02em">Hợp đồng &amp; Bảng kê</div>'
-        + '<p style="margin:0;color:#5d6470;font-size:14px;line-height:22px">Nhập email để nhận đường link đăng nhập. Lần đầu dùng, điền thêm họ tên để đồng nghiệp nhận ra bạn.</p>'
-        + '<label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px">Email<input name="email" type="email" required autocomplete="email" style="min-height:40px;padding:8px 12px;border:1px solid #cfd3d9;border-radius:10px;font:inherit;font-weight:400"></label>'
-        + '<label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px">Họ tên <span style="font-weight:400;color:#5d6470;font-size:12px">(chỉ cần lần đầu)</span><input name="name" type="text" autocomplete="name" style="min-height:40px;padding:8px 12px;border:1px solid #cfd3d9;border-radius:10px;font:inherit;font-weight:400"></label>'
-        + '<button type="submit" style="min-height:42px;border:0;border-radius:10px;background:#0f766e;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Gửi link đăng nhập</button>'
-        + '<div data-msg style="font-size:13px;line-height:20px;color:#5d6470"></div></form>';
       document.body.appendChild(el);
-      const form = el.querySelector('form');
-      const msg = el.querySelector('[data-msg]');
-      const hp = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
-      if (hp.get('error_description') || hp.get('error_code')) {
-        msg.innerHTML = '<span style="color:#b42318">' + (hp.get('error_code') === 'otp_expired' ? 'Link đăng nhập đã hết hạn hoặc đã dùng rồi. Nhập email để nhận link mới.' : 'Đăng nhập chưa được: ' + esc(hp.get('error_description') || hp.get('error_code'))) + '</span>';
+      let mode = 'password'; // password | link | forgot
+      let note = '';
+      if (AUTH_HASH.get('error_description') || AUTH_HASH.get('error_code')) {
+        note = red(AUTH_HASH.get('error_code') === 'otp_expired' ? 'Link đã hết hạn hoặc đã dùng rồi. Đăng nhập bằng mật khẩu, hoặc nhận link mới.' : 'Đăng nhập chưa được: ' + (AUTH_HASH.get('error_description') || AUTH_HASH.get('error_code')));
         try { history.replaceState(null, '', location.pathname); } catch (e) { /* bỏ qua */ }
       }
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const email = form.email.value.trim();
-        const name = form.name.value.trim();
-        form.querySelector('button').disabled = true;
-        msg.textContent = 'Đang gửi…';
-        const { error } = await sb.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: location.origin + location.pathname, data: name ? { name } : undefined }
-        });
-        form.querySelector('button').disabled = false;
-        msg.innerHTML = error
-          ? '<span style="color:#b42318">Chưa gửi được: ' + esc(error.message) + '</span>'
-          : 'Đã gửi link tới <b>' + esc(email) + '</b>. Mở email và bấm link để vào trang (có thể nằm trong thư rác).';
+      const paint = () => {
+        const email = (el.querySelector('[name=email]') || {}).value || '';
+        const intro = mode === 'password' ? 'Đăng nhập bằng email và mật khẩu.'
+          : mode === 'link' ? 'Lần đầu vào trang hoặc chưa đặt mật khẩu: nhập email để nhận link đăng nhập. Vào xong bạn đặt mật khẩu cho lần sau.'
+          : 'Nhập email, chúng tôi gửi link để bạn đặt mật khẩu mới.';
+        el.innerHTML = '<form style="' + UI.card + '">'
+          + '<div style="font:700 24px/32px Merriweather,serif;letter-spacing:-.02em">Hợp đồng &amp; Bảng kê</div>'
+          + '<p style="margin:0;color:#5d6470;font-size:14px;line-height:22px">' + intro + '</p>'
+          + '<label style="' + UI.label + '">Email<input name="email" type="email" required autocomplete="email" value="' + esc(email) + '" style="' + UI.input + '"></label>'
+          + (mode === 'password' ? '<label style="' + UI.label + '">Mật khẩu<input name="password" type="password" required autocomplete="current-password" style="' + UI.input + '"></label>' : '')
+          + (mode === 'link' ? '<label style="' + UI.label + '">Họ tên <span style="font-weight:400;color:#5d6470;font-size:12px">(chỉ cần lần đầu)</span><input name="name" type="text" autocomplete="name" style="' + UI.input + '"></label>' : '')
+          + '<button type="submit" style="' + UI.btn + '">' + (mode === 'password' ? 'Đăng nhập' : mode === 'link' ? 'Gửi link đăng nhập' : 'Gửi link đặt lại mật khẩu') + '</button>'
+          + '<div data-msg style="font-size:13px;line-height:20px;color:#5d6470">' + note + '</div>'
+          + '<div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid #eceef1;padding-top:12px">'
+          + (mode !== 'password' ? '<button type="button" data-mode="password" style="' + UI.link + '">Đăng nhập bằng mật khẩu</button>' : '')
+          + (mode !== 'link' ? '<button type="button" data-mode="link" style="' + UI.link + '">Lần đầu vào / chưa có mật khẩu? Nhận link đăng nhập qua email</button>' : '')
+          + (mode !== 'forgot' ? '<button type="button" data-mode="forgot" style="' + UI.link + '">Quên mật khẩu?</button>' : '')
+          + '</div></form>';
+        const form = el.querySelector('form');
+        const msg = el.querySelector('[data-msg]');
+        el.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; note = ''; paint(); }; });
+        (form.querySelector(mode === 'password' && email ? '[name=password]' : '[name=email]') || {}).focus && form.querySelector(mode === 'password' && email ? '[name=password]' : '[name=email]').focus();
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const em = form.email.value.trim();
+          const btn = form.querySelector('[type=submit]');
+          btn.disabled = true; msg.textContent = mode === 'password' ? 'Đang đăng nhập…' : 'Đang gửi…';
+          let error = null;
+          if (mode === 'password') {
+            ({ error } = await sb.auth.signInWithPassword({ email: em, password: form.password.value }));
+            if (!error) return; // onAuthStateChange xử lý tiếp
+          } else if (mode === 'link') {
+            const name = form.name.value.trim();
+            ({ error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin + '/', data: name ? { name } : undefined } }));
+          } else {
+            ({ error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + '/' }));
+          }
+          btn.disabled = false;
+          note = error ? red(viErr(error)) : 'Đã gửi link tới <b>' + esc(em) + '</b>. Mở email và bấm link (có thể nằm trong thư rác).';
+          msg.innerHTML = note;
+        };
       };
+      paint();
       const { data: sub } = sb.auth.onAuthStateChange((_ev, s) => {
         if (s) { sub.subscription.unsubscribe(); el.remove(); resolve(s); }
       });
     });
   }
 
-  function logoutButton() {
-    const b = document.createElement('button');
-    b.textContent = 'Đăng xuất';
-    b.title = session && session.user ? session.user.email : '';
-    b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:30;padding:6px 12px;border:1px solid #e3e5e8;border-radius:999px;background:#fff;font:500 12px Inter,system-ui,sans-serif;color:#5d6470;cursor:pointer';
-    b.onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
-    document.body.appendChild(b);
+  // Hộp đặt / đổi mật khẩu. required: không có nút "Để sau" (dùng sau khi bấm link quên mật khẩu)
+  function passwordDialog(opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const el = document.createElement('div');
+      el.id = 'hdbk-pw';
+      el.style.cssText = 'position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:16px;background:#0000005c;font-family:Inter,system-ui,sans-serif';
+      el.innerHTML = '<form style="' + UI.card + '">'
+        + '<div style="font:700 20px/28px Merriweather,serif;letter-spacing:-.02em">' + esc(opts.title || 'Đặt mật khẩu') + '</div>'
+        + '<p style="margin:0;color:#5d6470;font-size:14px;line-height:22px">' + (opts.intro || 'Đặt mật khẩu để lần sau đăng nhập bằng email và mật khẩu, không cần chờ email.') + '</p>'
+        + '<label style="' + UI.label + '">Mật khẩu mới<input name="p1" type="password" required minlength="8" autocomplete="new-password" style="' + UI.input + '"></label>'
+        + '<label style="' + UI.label + '">Nhập lại mật khẩu<input name="p2" type="password" required minlength="8" autocomplete="new-password" style="' + UI.input + '"></label>'
+        + '<p style="margin:0;color:#5d6470;font-size:12px">Ít nhất 8 ký tự.</p>'
+        + '<button type="submit" style="' + UI.btn + '">Lưu mật khẩu</button>'
+        + (opts.required ? '' : '<button type="button" data-skip style="' + UI.link + ';text-align:center">Để sau</button>')
+        + '<div data-msg style="font-size:13px;line-height:20px;color:#5d6470"></div></form>';
+      document.body.appendChild(el);
+      const form = el.querySelector('form'), msg = el.querySelector('[data-msg]');
+      const done = (v) => { el.remove(); resolve(v); };
+      const skip = el.querySelector('[data-skip]'); if (skip) skip.onclick = () => done(false);
+      form.p1.focus();
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (form.p1.value.length < 8) { msg.innerHTML = red('Mật khẩu cần ít nhất 8 ký tự.'); return; }
+        if (form.p1.value !== form.p2.value) { msg.innerHTML = red('Hai lần nhập chưa khớp.'); return; }
+        const btn = form.querySelector('[type=submit]'); btn.disabled = true; msg.textContent = 'Đang lưu…';
+        const { error } = await sb.auth.updateUser({ password: form.p1.value, data: { password_set: true } });
+        btn.disabled = false;
+        if (error) { msg.innerHTML = red(viErr(error)); return; }
+        msg.innerHTML = '<span style="color:#0f766e">Đã lưu. Lần sau đăng nhập bằng email và mật khẩu này.</span>';
+        setTimeout(() => done(true), 900);
+      };
+    });
+  }
+
+  function accountButtons() {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:30;display:flex;gap:6px';
+    const st = 'padding:6px 12px;border:1px solid #e3e5e8;border-radius:999px;background:#fff;font:500 12px Inter,system-ui,sans-serif;color:#5d6470;cursor:pointer';
+    const pw = document.createElement('button'); pw.textContent = 'Đổi mật khẩu'; pw.style.cssText = st;
+    pw.onclick = () => passwordDialog({ title: 'Đổi mật khẩu', intro: 'Nhập mật khẩu mới cho ' + esc(session && session.user ? session.user.email : '') + '.' });
+    const out = document.createElement('button'); out.textContent = 'Đăng xuất'; out.style.cssText = st;
+    out.title = session && session.user ? session.user.email : '';
+    out.onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
+    wrap.append(pw, out);
+    document.body.appendChild(wrap);
   }
 
   const ready = (async () => {
@@ -81,8 +162,16 @@
     const { data: p, error } = await sb.rpc('my_profile');
     if (error) console.warn('my_profile', error);
     profile = p || { id: session.user.id, email: session.user.email, name: (session.user.user_metadata || {}).name || session.user.email.split('@')[0], is_admin: false };
-    sb.auth.onAuthStateChange((ev, s) => { session = s; if (ev === 'SIGNED_OUT') location.reload(); });
-    logoutButton();
+    sb.auth.onAuthStateChange((ev, s) => {
+      session = s;
+      if (ev === 'SIGNED_OUT') location.reload();
+      if (ev === 'PASSWORD_RECOVERY') passwordDialog({ title: 'Đặt mật khẩu mới', required: true });
+    });
+    accountButtons();
+    // Vào bằng link quên mật khẩu: bắt đặt mật khẩu mới. Vào bằng link lần đầu: mời đặt mật khẩu.
+    const meta = (session.user && session.user.user_metadata) || {};
+    if (IS_RECOVERY) passwordDialog({ title: 'Đặt mật khẩu mới', required: true });
+    else if (!meta.password_set) passwordDialog({ title: 'Đặt mật khẩu cho lần sau', intro: 'Bạn vừa vào bằng link email. Đặt mật khẩu để lần sau chỉ cần nhập email và mật khẩu, không phải chờ email.' });
     return session;
   })();
 
@@ -329,7 +418,7 @@
       if (admin && !me) acts.push('<button class="btn sm ghost" data-inv="admin" data-id="' + esc(p.id) + '" data-on="' + (p.is_admin ? '0' : '1') + '">' + (p.is_admin ? 'Gỡ quản trị' : 'Cấp quản trị') + '</button>');
       return '<tr><td><b>' + esc(p.name || (p.email ? p.email.split('@')[0] : 'Thành viên')) + '</b>' + (me ? ' <span class="small muted">(bạn)</span>' : '') + '</td><td class="small">' + esc(p.email || '—') + '</td><td>' + st + '</td><td>' + role + '</td><td><div class="row" style="gap:6px;justify-content:flex-end">' + acts.join('') + '</div></td></tr>';
     }).join('');
-    return '<div class="row" style="align-items:flex-start"><div class="col" style="gap:4px"><h2>Mời người tham gia trang</h2><p class="sub">Người được mời nhận email có link đăng nhập, bấm vào là vào trang, không cần mật khẩu. Ai có email cũng tự đăng ký được ở màn hình đăng nhập.</p></div>'
+    return '<div class="row" style="align-items:flex-start"><div class="col" style="gap:4px"><h2>Mời người tham gia trang</h2><p class="sub">Người được mời nhận email có link đăng nhập. Bấm vào là vào trang và đặt mật khẩu, lần sau chỉ cần email và mật khẩu. Ai có email cũng tự đăng ký được ở màn hình đăng nhập.</p></div>'
       + '<button class="btn sm sp" data-inv="copy">Sao chép link trang</button></div>'
       + '<div class="row" style="align-items:flex-end;gap:12px">'
       + '<label class="f" style="flex:2 1 240px">Email<input type="email" id="inv-email" placeholder="ten@congty.vn" value="' + esc(INV.email) + '"></label>'
