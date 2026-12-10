@@ -107,7 +107,9 @@ async function callOpenAI({ model, system, messages, tools, userId }) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Chỉ nhận POST' });
+  // GET: cho trang biết đang chạy nhà cung cấp và model nào (để hiện đúng nhãn). Không có thông tin bí mật.
+  if (req.method === 'GET') return res.status(200).json({ provider: PROVIDER || null, models: PROVIDER ? MODELS[PROVIDER] : null });
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Chỉ nhận POST hoặc GET' });
   if (!PROVIDER || (PROVIDER === 'anthropic' && !process.env.ANTHROPIC_API_KEY) || (PROVIDER === 'openai' && !process.env.OPENAI_API_KEY)) {
     return res.status(500).json({ code: 'not_configured', error: 'Máy chủ chưa có khoá AI (ANTHROPIC_API_KEY hoặc OPENAI_API_KEY)' });
   }

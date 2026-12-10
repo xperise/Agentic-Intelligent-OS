@@ -530,6 +530,36 @@
   });
 
 
+
+  /* ================= nhãn mô hình AI: hiện đúng model máy chủ đang chạy ================= */
+  // artifact ghi cứng Claude Opus / Sonnet / Haiku (3 mức complex / default / quick). Máy chủ báo model thật qua GET /api/sample.
+  const prettyModel = (id) => {
+    const m = String(id || '');
+    if (/^claude-/i.test(m)) { const n = m.split('-')[1] || ''; return 'Claude ' + n.charAt(0).toUpperCase() + n.slice(1); }
+    const g = /^gpt-([\d.]+)(?:-(.+))?$/i.exec(m);
+    if (g) return 'GPT-' + g[1] + (g[2] ? ' ' + g[2].split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : '');
+    return m;
+  };
+  const LABEL_FIX = [];
+  const modelInfo = _fetch('/api/sample', { method: 'GET' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // nhãn cố định trong artifact theo 3 mức: complex / default / quick
+  const ART_LABELS = { complex: 'Claude Opus', default: 'Claude Sonnet', quick: 'Claude Haiku' };
+  let HIDE_NA = false;
+  function applyModelLabels(info) {
+    if (!info || !info.models || !info.provider || info.provider === 'anthropic') return false;
+    const nm = { complex: prettyModel(info.models.complex), default: prettyModel(info.models.default), quick: prettyModel(info.models.quick) };
+    const short = (n) => String(n || '').replace(/^(Claude|GPT-[\d.]+) /, '');
+    const vendor = info.provider === 'openai' ? 'OpenAI' : info.provider;
+    LABEL_FIX.length = 0;
+    Object.keys(ART_LABELS).forEach((t) => LABEL_FIX.push([ART_LABELS[t], nm[t]]));
+    LABEL_FIX.push(['Haiku 0,3 · Sonnet 1 · Opus 3', short(nm.quick) + ' 0,3 · ' + short(nm.default) + ' 1 · ' + short(nm.complex) + ' 3']);
+    LABEL_FIX.push(['hoá đơn Claude của tổ chức', 'hoá đơn ' + vendor + ' của tổ chức']);
+    LABEL_FIX.push(['cho Claude, hãy', 'cho AI, hãy']);
+    LABEL_FIX.push(['được phép gọi Claude', 'được phép gọi AI']);
+    HIDE_NA = true; // ẩn lựa chọn "GPT-4o · Chưa hỗ trợ" của artifact
+    return true;
+  }
+
   /* ================= trang Cấu hình email gửi đi (#mailcfg, chỉ quản trị) ================= */
   const PRESETS = {
     google: { label: 'Google Workspace / Gmail', provider: 'smtp', smtp_host: 'smtp.gmail.com', smtp_port: 465, smtp_secure: true },
@@ -650,13 +680,22 @@
     [' qua Gmail', ' qua email hệ thống']
   ];
   function fixTexts(root) {
+    if (!root) return;
+    const rules = TEXT_FIX.concat(LABEL_FIX);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let n; while ((n = w.nextNode())) { const t = n.nodeValue; if (t && t.indexOf('Gmail') >= 0) { let v = t; TEXT_FIX.forEach(([a, b]) => { v = v.split(a).join(b); }); if (v !== t) n.nodeValue = v; } }
+    let n; while ((n = w.nextNode())) { const t = n.nodeValue; if (t && (t.indexOf('Gmail') >= 0 || t.indexOf('Claude') >= 0 || t.indexOf('Haiku') >= 0)) { let v = t; rules.forEach(([a, b]) => { v = v.split(a).join(b); }); if (v !== t) n.nodeValue = v; } }
+    if (HIDE_NA && root.querySelectorAll) root.querySelectorAll('option[value="gpt4o"]').forEach((o) => o.remove());
   }
 
   ready.then(() => {
-    const side = document.getElementById('side'), view = document.getElementById('view');
-    const tick = () => { placeAccount(); mcMount(); if (view) fixTexts(view); };
+    const side = document.getElementById('side'), view = document.getElementById('view'), topBar = document.getElementById('top'), layer = document.getElementById('layer');
+    const tick = () => { placeAccount(); mcMount(); fixTexts(view); fixTexts(topBar); fixTexts(layer); };
+    // app đôi khi chỉ vẽ lại một phần trong trang: theo dõi cả cây con, gom lại mỗi khung hình
+    let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fixTexts(view); fixTexts(topBar); fixTexts(layer); }); };
+    if (view) new MutationObserver(soon).observe(view, { childList: true, subtree: true });
+    if (topBar) new MutationObserver(tick).observe(topBar, { childList: true });
+    if (layer) new MutationObserver(tick).observe(layer, { childList: true, subtree: true });
+    modelInfo.then((info) => { if (applyModelLabels(info)) tick(); });
     if (side) new MutationObserver(tick).observe(side, { childList: true, subtree: true });
     if (view) new MutationObserver(tick).observe(view, { childList: true });
     const appEl = document.getElementById('app'); if (appEl) new MutationObserver(tick).observe(appEl, { attributes: true, attributeFilter: ['class'] });
