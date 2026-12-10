@@ -210,6 +210,15 @@
       if (ev === 'PASSWORD_RECOVERY') passwordDialog({ title: 'Đặt mật khẩu mới', required: true });
     });
     accountButtons();
+    // quyền quản trị đổi trong lúc đang mở trang (ví dụ vừa được "Cấp quản trị"): tự tải lại để có đủ vai trò
+    const recheckAdmin = async () => {
+      try {
+        const { data: p2 } = await sb.rpc('my_profile');
+        if (p2 && !!p2.is_admin !== !!(profile && profile.is_admin)) location.reload();
+      } catch (e) { /* bỏ qua */ }
+    };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckAdmin(); });
+    setInterval(() => { if (document.visibilityState === 'visible') recheckAdmin(); }, 60000);
     // Vào bằng link quên mật khẩu: bắt đặt mật khẩu mới. Vào bằng link lần đầu: mời đặt mật khẩu.
     const meta = (session.user && session.user.user_metadata) || {};
     if (IS_RECOVERY) passwordDialog({ title: 'Đặt mật khẩu mới', required: true });
