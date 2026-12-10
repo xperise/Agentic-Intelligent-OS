@@ -225,7 +225,7 @@ function render() {
 }
 const WIZ = [['Vấn đề'], ['Chọn workflow'], ['Tuỳ biến', 1], ['Vai trò'], ['Thiết lập'], ['Kích hoạt']];
 function wizBar(wf, step) {
-  return '<header class="wiz"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Workflows · Thiết lập workflow</span><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(wf ? wf.name : 'Workflow mới') + '</span></div><span class="sp small muted row" style="gap:6px">' + (wf ? ic('check', 's') + 'Đã lưu nháp' : '') + '</span><a class="btn" href="#workflows">Lưu &amp; thoát</a></div>'
+  return '<header class="wiz"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Workflows · Thiết lập workflow</span><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(wf ? wf.name : 'Workflow mới') + '</span></div><span class="sp small muted row" style="gap:6px">' + (wf ? ic('check', 's') + 'Đã lưu nháp' : '') + '</span>' + (wf && wf.status === 'draft' && isAdmin(wf) ? '<button class="btn ghost dan" data-a="wf-del" data-id="' + wf.id + '">Xoá workflow</button>' : '') + '<a class="btn" href="#workflows">Lưu &amp; thoát</a></div>'
     + '<ol aria-label="Các bước thiết lập">' + WIZ.map(([l, opt], i) => { const n = i + 1; const done = wf && (n < step || (wf.status === 'active' && n !== step)); const cur = n === step; const href = wf ? '#setup-' + wf.id + '-' + n : '#new'; return '<li><a href="' + href + '" class="' + (cur ? 'cur' : done ? 'done' : '') + '"' + (cur ? ' aria-current="step"' : '') + '><span class="c">' + (done ? ic('check', 's') : n) + '</span>' + l + (opt ? '<span class="opt">tuỳ chọn</span>' : '') + '</a>' + (n < WIZ.length ? ic('right', 's muted') : '') + '</li>'; }).join('') + '</ol></header>';
 }
 function roleBar(wf, rid) {
@@ -240,7 +240,7 @@ function renderSide() {
   const nTask = tasks().length;
   const opts = roles.map((r) => '<option value="' + r + '"' + (S.acting === r ? ' selected' : '') + '>' + esc(RNAME[r]) + '</option>').join('');
   const anyAdmin = S.wfs.some(isAdmin) || S.owner; const o = S.org || {};
-  $('#side').innerHTML = '<div class="logo"><i>' + ic('compass') + '</i><b>xperise</b></div>'
+  $('#side').innerHTML = '<div class="logo"><img src="img/xperise-logo.png" alt="xperise" style="height:28px;width:auto;display:block"></div>'
     + '<div class="orgsw"><span class="ab">' + esc((o.short || 'UTS').slice(0, 3).toUpperCase()) + '</span><span style="flex:1;display:flex;flex-direction:column"><b style="font-size:14px;line-height:20px">' + esc(o.short || 'Công ty của bạn') + '</b><span class="small muted">Bản chạy thử (POC)</span></span>' + ic('updown', 's muted') + '</div>'
     + '<nav class="navl" aria-label="Điều hướng chính">' + SNAV.map(([h, i, l]) => '<a class="nav' + (cur === h ? ' on' : '') + '" href="' + h + '">' + ic(i) + '<span style="flex:1">' + l + '</span>' + (h === '#home' && nTask ? '<span class="n">' + nTask + '</span>' : '') + '</a>').join('') + '</nav>'
     + '<div class="sidefoot"><div class="sep"></div>'
@@ -376,7 +376,7 @@ function vWorkflows() {
     + (S.wfs.length ? S.wfs.map((w) => { const sts = S.sts.filter((s) => s.wf === w.id && s.status !== 'superseded'); const ppl = [w.createdBy].concat(ROLES.flatMap((r) => (((w.roles || {})[r.id] || {}).people || []).map((p) => p.uid))).filter((v, i, a) => v && a.indexOf(v) === i);
       return '<article class="card big" style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) auto;gap:20px;align-items:center;' + (w.status === 'active' ? 'border:2px solid var(--color-border-primary,var(--color-action-theme-primary))' : '') + '"><div class="col" style="gap:4px"><div class="row" style="gap:8px"><span style="font-size:17px;line-height:24px;font-weight:700">' + esc(w.name) + '</span>' + tag(w.status === 'active' ? 'Đang chạy' : w.status === 'paused' ? 'Tạm dừng' : 'Đang thiết lập', w.status === 'active' ? 'ok' : w.status === 'paused' ? '' : 'warn') + '</div><span class="small muted">Từ mẫu xperise · ' + (w.status === 'draft' ? 'dừng ở bước ' + (w.step || 1) + '/6' : 'kích hoạt ' + dshow(w.activatedAt)) + '</span><div class="row" style="gap:4px;margin-top:4px">' + ppl.slice(0, 6).map((u) => avatar(u, 'sm')).join('') + '<span class="small muted">' + ppl.length + ' người</span></div></div>'
         + '<div class="g4" style="gap:8px">' + [['Hợp đồng', S.cts.filter((c) => c.wf === w.id).length], ['Bảng kê đang chạy', sts.filter((s) => ['draft', 'returned', 'review', 'submitted', 'cao_ok', 'hod_ok', 'approved'].includes(s.status)).length], ['Đã gửi khách', sts.filter((s) => ['sent', 'confirmed', 'silent', 'disputed'].includes(s.status)).length], ['Lượt gọi AI', ((w.usage || {}).calls || 0)]].map(([l, n]) => '<span class="col" style="gap:0;padding:8px 10px;border-radius:10px;background:var(--color-surface-secondary)"><b style="font-size:18px;line-height:24px">' + n + '</b><span class="small muted">' + l + '</span></span>').join('') + '</div>'
-        + (w.status === 'draft' ? '<a class="btn" href="#setup-' + w.id + '-' + (w.step || 1) + '">Tiếp tục thiết lập</a>' : '<a class="btn pri" href="#wf-' + w.id + '-tongquan">Mở workflow</a>') + '</article>'; }).join('')
+        + (w.status === 'draft' ? '<div class="row" style="gap:6px;flex-wrap:nowrap">' + (isAdmin(w) ? '<button class="btn ghost sm dan" data-a="wf-del" data-id="' + w.id + '">Xoá</button>' : '') + '<a class="btn" href="#setup-' + w.id + '-' + (w.step || 1) + '">Tiếp tục thiết lập</a></div>' : '<a class="btn pri" href="#wf-' + w.id + '-tongquan">Mở workflow</a>') + '</article>'; }).join('')
       : '<div class="empty">Chưa có workflow. <a class="btn pri" href="#new">Tạo workflow đầu tiên</a></div>')
     + '<p class="small muted" style="margin:0">Workflow, skill và agent đều là tài sản của công ty. Người tạo nghỉ thì workflow vẫn chạy, chỉ cần giao lại vai trò.</p>';
 }
@@ -646,14 +646,32 @@ function stSend(s, X) {
   const can = ['approved', 'sent', 'confirmed', 'silent', 'disputed'].includes(s.status);
   const due = s.due ? fromIso(s.due) : null; const late = due && due < today();
   return '<div class="g2"><section class="card"><h2>Xuất file và email</h2>' + (can ? '' : '<div class="alert warn">Chỉ gửi khách sau khi đã duyệt đủ chuỗi.</div>')
-    + '<div class="row"><button class="btn" data-a="mail-prev" data-id="' + s.id + '">' + ic('mail', 's') + 'Xem trước email</button><button class="btn" data-a="export" data-id="' + s.id + '">' + ic('down', 's') + 'Tải file Excel bảng kê</button>' + (can && kt ? '<button class="btn" data-a="email" data-id="' + s.id + '">' + ic('mail', 's') + 'Soạn email</button>' : '') + '</div>'
+    + '<div class="row"><button class="btn" data-a="export" data-id="' + s.id + '">' + ic('down', 's') + 'Tải file Excel bảng kê</button>' + (can && kt ? '<button class="btn" data-a="email" data-id="' + s.id + '">' + ic('mail', 's') + 'Soạn email</button>' : '') + '</div>'
     + (s.status === 'approved' && kt ? '<label class="f">Gửi tới (email khách)<input type="text" id="sendto" value="' + esc(dv('sendto', s.sendTo || ctContacts(X.ct).to.join(', '))) + '"></label><button class="btn pri" data-a="mark-sent" data-id="' + s.id + '">Đã gửi cho khách</button><span class="small muted">Gửi email là thao tác chạm khách: bản chạy thử không tự gửi, bạn gửi từ hộp thư rồi bấm xác nhận.</span>' : '')
     + (s.sent ? '<div class="small">Đã gửi ' + tshow(s.sent.at) + ' bởi ' + esc(pname(s.sent.by)) + (s.sent.to ? ' tới ' + esc(s.sent.to) : '') + '</div>' : '') + '</section>'
     + '<section class="card"><h2>Phản hồi của khách</h2>' + (s.due ? '<div class="' + (late ? 'alert warn' : 'small') + '">Hạn phản hồi ' + dshow(s.due) + ' (' + (p.phanhoi || 10) + ' ngày làm việc theo hợp đồng). ' + (late ? 'Đã quá hạn: theo hợp đồng, im lặng được hiểu là chấp nhận.' : '') + '</div>' : '<span class="small muted">Chưa gửi.</span>')
     + (s.response ? '<div class="alert ' + (s.response.kind === 'disputed' ? 'warn' : 'ok') + '">' + esc(ST_NAME[s.response.kind] || s.response.kind) + (s.response.note ? ': ' + esc(s.response.note) : '') + ' · ' + esc(pname(s.response.by)) + ' ' + tshow(s.response.at) + '</div>' : '')
     + (kt && s.status === 'sent' ? '<div class="row"><button class="btn pri" data-a="resp" data-id="' + s.id + '" data-v="confirmed">Khách xác nhận</button><button class="btn" data-a="resp" data-id="' + s.id + '" data-v="disputed">Khách báo lệch</button>' + (late ? '<button class="btn" data-a="resp" data-id="' + s.id + '" data-v="silent">Ghi nhận chấp nhận do quá hạn</button>' : '') + '</div>' : '')
-    + (kt && s.status === 'disputed' ? '<button class="btn pri" data-a="adjust" data-id="' + s.id + '">Mở lượt điều chỉnh (bản ' + ((s.version || 1) + 1) + ')</button><span class="small muted">Bản đã gửi giữ nguyên, chỉ đọc. Bản mới chạy lại chuỗi duyệt.</span>' : '') + '</section></div>';
+    + (kt && s.status === 'disputed' ? '<button class="btn pri" data-a="adjust" data-id="' + s.id + '">Mở lượt điều chỉnh (bản ' + ((s.version || 1) + 1) + ')</button><span class="small muted">Bản đã gửi giữ nguyên, chỉ đọc. Bản mới chạy lại chuỗi duyệt.</span>' : '') + '</section></div>' + mailInline(s, X);
 }
+/* khung xem trước email luôn hiện trong tab Gửi khách */
+function mailInline(s, X) {
+  const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] };
+  const line = (l, v) => '<div class="row small" style="gap:8px;align-items:flex-start"><b style="min-width:72px">' + l + '</b><span style="flex:1">' + v + '</span></div>';
+  const need = !cts.to.length;
+  return '<section class="card"><div class="row"><h2>' + ic('mail', 's') + ' Email gửi khách</h2><span class="small muted">Theo mẫu thư gửi bảng kê của Tuân thủ</span><span class="sp"></span><button class="btn sm" data-a="mail-copy" data-id="' + s.id + '">Chép tiêu đề và nội dung</button></div>'
+    + '<div class="col" style="gap:6px">' + (need ? '' : line('Gửi tới', esc(cts.to.join(', ')))) + (need ? '' : line('CC', cts.cc.length ? esc(cts.cc.join(', ')) : '<span class="muted">không có</span>')) + line('Tiêu đề', esc(mailSubj(s))) + line('Đính kèm', esc(fileName(s))) + '</div>'
+    + (need ? '<div class="alert warn small col" style="gap:8px"><span>Hợp đồng chưa có email nhận. Nhập ở đây để lưu vào hợp đồng (Dataroom).</span><div class="g2"><label class="f">Gửi tới<input type="text" id="pv-to" placeholder="email1@khach.vn, email2@khach.vn" value="' + esc(dv('pv-to', '')) + '"></label><label class="f">CC<input type="text" id="pv-cc" value="' + esc(dv('pv-cc', cts.cc.join(', '))) + '"></label></div><div class="row"><button class="btn sm pri" data-a="mail-save" data-id="' + s.id + '">Lưu vào hợp đồng</button></div></div>' : '')
+    + '<iframe title="Xem trước email gửi khách" style="width:100%;height:600px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
+}
+const mailCopy = async (d) => { const s = stOf(d.id); try { await navigator.clipboard.writeText(mailSubj(s) + '\n\n' + mailPlain(s)); toast('Đã chép'); } catch (e) { toast('Không chép được'); } };
+const mailSave = async (d) => {
+  const s = stOf(d.id); const X = stState(s); if (!X.ct) return toast('Bảng kê chưa gắn hợp đồng');
+  const list = (id) => String(($(id) || {}).value || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+  const to = list('#pv-to'), cc = list('#pv-cc'); if (!to.length) return toast('Nhập email người nhận');
+  const bad = to.concat(cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', '));
+  await saveMailContacts(X.ct, to, cc); delete S.draft['pv-to']; delete S.draft['pv-cc']; render();
+};
 
 /* ================= thành viên, nhật ký ================= */
 function vMembers() {
@@ -967,7 +985,9 @@ function rawTools(sid, s) {
 }
 const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), contractNo: s.contractNo || '' }; };
 async function planRun(raw, plan, from, to, info, tmpls) {
-  const sel = C.select(raw, (plan || {}).select, from, to);
+  /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
+  const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
+  const sel = C.select(raw, selIn, from, to);
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows };
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
   try {
@@ -1013,7 +1033,7 @@ async function agentBuild(sid) {
     if (why) { const sm = (run && run.summary) || {}; const d = ['flight', 'hotel'].map((kk) => { const x = sm[kk]; if (!x || !x.used) return ''; return (kk === 'flight' ? 'Vé: ' : 'Khách sạn: ') + (x.companyRows ? x.companyRows + ' dòng của khách, ngày ' + (x.dateMin || '?') + '–' + (x.dateMax || '?') + (x.dateUnparsed ? ', ' + x.dateUnparsed + ' dòng không đọc được ngày (ví dụ ' + (x.dateSample || []).join(', ') + ')' : '') : 'không có dòng nào khớp tên công ty'); }).filter(Boolean).join(' · '); throw new Error(why + (d ? ' ' + d + '. Kỳ đang dựng: ' + dshow(s.from) + '–' + dshow(s.to) + '.' : '')); }
     const pickC = (o, cols) => cols.map((k) => { const v = o[k]; return v == null ? '' : (v instanceof Date ? C.dstr(v) : v); });
     const plain = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v instanceof Date ? C.dstr(v) : v]));
-    const sel = (j.plan || {}).select || {}; const withAmt = (o, kind) => { const col = (sel[kind] || {}).amountColumn; const v = o['Tổng thành tiền']; if ((col && col !== 'Tổng thành tiền') || v == null || v === '' || C.num(v) === 0) return Object.assign({}, o, { 'Tổng thành tiền': C.amountOf(o, col && col !== 'Tổng thành tiền' ? col : 'Thành tiền (đã VAT)') }); return o; };
+    const sel = (j.plan || {}).select || {}; const withAmt = (o, kind) => { if (kind === 'hotel') return o; const col = (sel[kind] || {}).amountColumn; const v = o['Tổng thành tiền']; if ((col && col !== 'Tổng thành tiền') || v == null || v === '' || C.num(v) === 0) return Object.assign({}, o, { 'Tổng thành tiền': C.amountOf(o, col && col !== 'Tổng thành tiền' ? col : 'Thành tiền (đã VAT)') }); return o; };
     const st = { flights: run.data.flight.map((o) => pickC(withAmt(o, 'flight'), C.FLIGHT_COLS)), hotels: run.data.hotel.map((o) => pickC(withAmt(o, 'hotel'), C.HOTEL_COLS)), fullF: run.data.flight.map(plain), fullH: run.data.hotel.map(plain) };
     S.busy['build' + sid] = 'Đang lưu ' + (st.flights.length + st.hotels.length) + ' dòng…'; render();
     await saveLines(sid, st);
@@ -1131,9 +1151,10 @@ const b64u = (str) => { const b = new TextEncoder().encode(str); let s2 = ''; fo
 const b64buf = async (blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let s2 = ''; for (let i = 0; i < b.length; i += 0x8000) s2 += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s2); };
 const wrap76 = (t) => t.replace(/(.{76})/g, '$1\r\n');
 async function makeEml(to, cc, subj, body, file, html) {
+  const lg = html ? await mailLogoB64() : null; if (lg) html = html.split('src="' + MAIL_LOGO + '"').join('src="cid:xperise-logo"');
   const bd = 'xp' + rid() + rid(); const enc = (t) => '=?UTF-8?B?' + b64u(t) + '?=';
   return ['To: ' + to.join(', '), cc.length ? 'Cc: ' + cc.join(', ') : '', 'Subject: ' + enc(subj), 'X-Unsent: 1', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="' + bd + '"', '',
-    ...(html ? (() => { const ab = 'alt' + rid() + rid(); return ['--' + bd, 'Content-Type: multipart/alternative; boundary="' + ab + '"', '', '--' + ab, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(body)), '--' + ab, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(html)), '--' + ab + '--']; })() : ['--' + bd, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(body))]),
+    ...(html ? (() => { const ab = 'alt' + rid() + rid(); return ['--' + bd, 'Content-Type: multipart/alternative; boundary="' + ab + '"', '', '--' + ab, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(body)), ...(lg ? (() => { const rb = 'rel' + rid() + rid(); return ['--' + ab, 'Content-Type: multipart/related; boundary="' + rb + '"', '', '--' + rb, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(html)), '--' + rb, 'Content-Type: image/png; name="xperise-logo.png"', 'Content-Transfer-Encoding: base64', 'Content-ID: <xperise-logo>', 'Content-Disposition: inline; filename="xperise-logo.png"', '', wrap76(lg), '--' + rb + '--']; })() : ['--' + ab, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(html))]), '--' + ab + '--']; })() : ['--' + bd, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64u(body))]),
     '--' + bd, 'Content-Type: ' + XLSX_MIME + '; name="' + enc(file.name) + '"', 'Content-Disposition: attachment; filename="' + enc(file.name) + '"', 'Content-Transfer-Encoding: base64', '', wrap76(await b64buf(file.blob)),
     '--' + bd + '--', ''].filter((x, i) => !(i === 1 && !x)).join('\r\n');
 }
@@ -1721,8 +1742,24 @@ A['mail-prev'] = (d) => {
     + '<div class="row"><button class="btn" data-m="copy">Chép tiêu đề và nội dung</button><button class="btn pri sp" data-m="close">Đóng</button></div>',
     async (a, m, close) => { if (a === 'save') { const list = (id) => String((m.querySelector(id) || {}).value || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean); const to = list('#pv-to'), cc = list('#pv-cc'); if (!to.length) return toast('Nhập email người nhận'); const bad = to.concat(cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!X.ct) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(X.ct, to, cc); close(); setTimeout(() => A['mail-prev'](d), 400); return; } if (a === 'copy') { try { await navigator.clipboard.writeText(mailSubj(s) + '\n\n' + mailPlain(s)); toast('Đã chép'); } catch (e) { toast('Không chép được'); } } });
 };
+A['mail-copy'] = mailCopy; A['mail-save'] = mailSave;
+/* xoá workflow đang thiết lập (chưa kích hoạt) */
+A['wf-del'] = async (d) => {
+  const wf = wfOf(d.id); if (!wf) return;
+  if (wf.status !== 'draft') return toast('Chỉ xoá được workflow đang thiết lập. Workflow đang chạy thì tạm dừng ở Cài đặt.');
+  if (!isAdmin(wf)) return toast('Chỉ người thiết lập mới xoá được workflow');
+  const nCt = S.cts.filter((c) => c.wf === wf.id).length, nSt = S.sts.filter((s) => s.wf === wf.id).length;
+  if (nCt || nSt) return toast('Workflow đã có ' + nCt + ' hợp đồng, ' + nSt + ' bảng kê: không xoá được');
+  const note = await ask('Xoá workflow "' + (wf.name || '') + '"?', 'Lý do (không bắt buộc). Xoá rồi không khôi phục được.', { btn: 'Xoá workflow', optional: true });
+  if (note == null) return;
+  try { await db.doc('workflows/' + wf.id).delete(); } catch (e) { return toast('Không xoá được (' + ((e && e.code) || 'lỗi') + ')'); }
+  logEv('', 'xoá workflow đang thiết lập', (wf.name || wf.id) + (note ? ': ' + note : ''));
+  toast('Đã xoá workflow'); if (location.hash !== '#workflows') location.hash = '#workflows'; else render();
+};
 const MAIL_TEAL = '#03A695';
-const MAIL_LOGO = 'https://files.uts.network/email_assets/xperise_alt_fulllogo%402x.png';
+const MAIL_LOGO = 'img/xperise-logo.png';
+let mailLogoP = null;
+const mailLogoB64 = () => mailLogoP || (mailLogoP = fetch(MAIL_LOGO).then((r) => { if (!r.ok) throw new Error('logo'); return r.blob(); }).then(b64buf).catch(() => { mailLogoP = null; return null; }));
 const mailKy = (s) => { const d = fromIso(s.from); return d ? 'T' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() : ''; };
 const mailPhamVi = (s) => { if (!s.dot) return null; const a = fromIso(s.from), b = fromIso(s.to); const dm = (x) => String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'); return 'Đợt ' + s.dot + (a && b ? ': ' + dm(a) + '–' + dm(b) : ''); };
 const mailNhom = (s) => s.customerName || s.code || 'Quý khách hàng';
@@ -1732,7 +1769,7 @@ const periodFullM = (ky, pv, dot) => [ky].concat(pv ? [pv] : dot && dot > 1 ? ['
 const mailSubj = (s) => '[REF: ' + mailNhom(s) + ' - ' + periodFullM(mailKy(s), mailPhamVi(s), s.dot) + '] Bảng kê đối soát';
 function mailShell(title, bodyHtml) {
   return '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;"><tr><td align="center"><table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.08);">'
-    + '<tr><td style="padding:24px 32px 16px;text-align:center;border-bottom:1px solid #C8E6FF;"><img src="' + MAIL_LOGO + '" alt="xperise" width="130" style="display:block;margin:0 auto;"></td></tr>'
+    + '<tr><td style="padding:24px 32px 16px;text-align:center;border-bottom:1px solid #C8E6FF;"><img src="' + MAIL_LOGO + '" alt="xperise" width="160" style="display:block;margin:0 auto;"></td></tr>'
     + '<tr><td style="background:' + MAIL_TEAL + ';padding:20px 32px;text-align:center;"><p style="margin:0;color:#ffffff;font-size:19px;font-weight:700;line-height:1.4;">' + title + '</p></td></tr>'
     + '<tr><td style="padding:32px;font-size:14px;color:#505050;line-height:1.7;">' + bodyHtml + '</td></tr>'
     + '<tr><td style="padding:0 32px 28px;font-size:12px;color:#8a8a8a;line-height:1.6;border-top:1px solid #eee;padding-top:16px;">Email này được gửi từ hệ thống đối soát xperise. Vui lòng trả lời trực tiếp email này để phản hồi.</td></tr>'
