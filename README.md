@@ -57,6 +57,8 @@ Nếu bản mới dùng thêm khả năng runtime khác (ví dụ một `window.
 
 ## Quản trị
 
+- Trang chi tiết bảng kê có nút **Xoá bảng kê** (chỉ quản trị thấy): xoá bảng kê cùng mọi bản điều chỉnh, các dòng, chat với agent, nhật ký của nó; ghi một dòng nhật ký "xoá bảng kê" kèm lý do. Hàm `public.delete_statement`.
+
 Người có `profiles.is_admin = true` có quyền như chủ artifact (quản trị mọi workflow). Đặt trong Supabase:
 
 ```sql

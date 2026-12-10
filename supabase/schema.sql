@@ -179,3 +179,7 @@ alter table public.mail_log enable row level security;
 revoke all on public.mail_log from anon, authenticated;
 -- Hàm get_mail_settings(), save_mail_settings(jsonb), recent_mail_log(int): xem migration "mail_settings_and_log"
 -- (chỉ quản trị gọi được; không bao giờ trả mật khẩu / API key về trình duyệt).
+
+-- ========== xoá bảng kê (chỉ quản trị) ==========
+-- public.delete_statement(p_id text, p_reason text): xoá bảng kê cùng mọi bản điều chỉnh (parent/child),
+-- stlines, chats, events gắn với nó; ghi một dòng nhật ký "xoá bảng kê". Xem migration "delete_statement_rpc_fix_event_id".
