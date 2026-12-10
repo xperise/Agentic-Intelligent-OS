@@ -63,7 +63,7 @@
     const b = document.createElement('button');
     b.textContent = 'Đăng xuất';
     b.title = session && session.user ? session.user.email : '';
-    b.style.cssText = 'position:fixed;right:12px;top:12px;z-index:30;padding:6px 12px;border:1px solid #e3e5e8;border-radius:999px;background:#fff;font:500 12px Inter,system-ui,sans-serif;color:#5d6470;cursor:pointer';
+    b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:30;padding:6px 12px;border:1px solid #e3e5e8;border-radius:999px;background:#fff;font:500 12px Inter,system-ui,sans-serif;color:#5d6470;cursor:pointer';
     b.onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
     document.body.appendChild(b);
   }
@@ -88,6 +88,8 @@
   // một kênh realtime chung, báo cho các listener theo collection
   const listeners = new Set();
   let channel = null;
+  // sau mỗi lần ghi, tải lại ngay các listener của collection đó (không chờ realtime)
+  const pokeCol = (col) => listeners.forEach((l) => { if (l.col === col && l.poke) l.poke(0); });
   function ensureChannel() {
     if (channel) return;
     channel = sb.channel('docs-all')
@@ -110,16 +112,19 @@
       await ready;
       const { error } = await sb.from('docs').upsert({ path: this.path, collection: this.col, id: this.id, data: value || {} });
       if (error) throw mapErr(error);
+      pokeCol(this.col);
     }
     async update(patch) {
       await ready;
       const { error } = await sb.rpc('doc_merge', { p_path: this.path, p_patch: patch || {} });
       if (error) throw mapErr(error);
+      pokeCol(this.col);
     }
     async delete() {
       await ready;
       const { error } = await sb.from('docs').delete().eq('path', this.path);
       if (error) throw mapErr(error);
+      pokeCol(this.col);
     }
     onSnapshot(next, onError) {
       const l = { col: this.col, run: () => this.get().then(next, (e) => onError && onError(e)) };
@@ -162,7 +167,7 @@
 
   function listen(l) {
     let t = 0, alive = true;
-    l.poke = () => { clearTimeout(t); t = setTimeout(() => alive && l.run(), 250); };
+    l.poke = (ms) => { clearTimeout(t); t = setTimeout(() => alive && l.run(), ms == null ? 250 : ms); };
     listeners.add(l);
     ready.then(() => { ensureChannel(); if (alive) l.run(); });
     return () => { alive = false; clearTimeout(t); listeners.delete(l); };
