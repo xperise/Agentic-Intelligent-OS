@@ -14,7 +14,7 @@ create index if not exists docs_collection_idx on public.docs (collection);
 create index if not exists docs_sid_idx on public.docs (collection, (data->>'sid'));
 create index if not exists docs_at_idx on public.docs (collection, (data->>'at'));
 
-create or replace function public.docs_touch() returns trigger language plpgsql as $$
+create or replace function public.docs_touch() returns trigger language plpgsql set search_path = public as $$
 begin
   new.updated_at := now();
   new.updated_by := auth.uid();
@@ -59,8 +59,8 @@ drop policy if exists profiles_read on public.profiles;
 create policy profiles_read on public.profiles for select to authenticated using (true);
 drop policy if exists profiles_update_own on public.profiles;
 create policy profiles_update_own on public.profiles for update to authenticated
-  using (auth_id = auth.uid()) with check (auth_id = auth.uid());
-revoke update on public.profiles from authenticated;
+  using (auth_id = (select auth.uid())) with check (auth_id = (select auth.uid()));
+revoke insert, update, delete on public.profiles from authenticated, anon;
 grant update (name) on public.profiles to authenticated;
 
 -- khi có người đăng ký: nối với hồ sơ cũ cùng email (nếu có), không thì tạo mới
@@ -82,13 +82,16 @@ end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
 
 create or replace function public.my_profile() returns json
-language sql stable security definer set search_path = public as $$
+language sql stable security invoker set search_path = public as $$
   select json_build_object('id', id, 'email', email, 'name', name, 'is_admin', is_admin)
-    from public.profiles where auth_id = auth.uid() limit 1;
+    from public.profiles where auth_id = (select auth.uid()) limit 1;
 $$;
+revoke execute on function public.my_profile() from public, anon;
 grant execute on function public.my_profile() to authenticated;
+revoke execute on function public.doc_merge(text, jsonb) from public, anon;
 grant execute on function public.doc_merge(text, jsonb) to authenticated;
 
 -- ========== file (PDF hợp đồng, ảnh gửi Claude) ==========
