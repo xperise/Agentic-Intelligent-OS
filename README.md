@@ -68,3 +68,17 @@ Người có `profiles.is_admin = true` có quyền như chủ artifact (quản 
 ```sql
 update public.profiles set is_admin = true where lower(email) = 'ten@congty.vn';
 ```
+
+## Agent sàng lọc chạy ở máy chủ (`api/gate-worker.js`)
+
+Logic sàng lọc vẫn nằm trong artifact (`gateTick` trong `artifact/app.js`). Bản web thêm một worker để nó chạy cả khi không ai mở trang:
+
+- Supabase `pg_cron` (job `gate-worker`) gọi `POST /api/gate-worker` mỗi phút, kèm header `x-worker-secret` (khoá nằm trong Supabase Vault `gate_worker_secret` và Vercel env `GATE_WORKER_SECRET`).
+- Worker tìm hồ sơ đang chờ agent sàng lọc (`lib/gate.js`, cùng điều kiện với `gateTick`). Không có thì trả về ngay.
+- Có việc thì mở chính trang web trong Chromium chạy ngầm (`@sparticuz/chromium` + `puppeteer-core`) bằng tài khoản máy `gate-bot@agentic-intelligent-os.vercel.app` ("Agent sàng lọc (máy chủ)", quản trị toàn trang), chờ `gateTick` xử lý xong hoặc tối đa ~250 giây.
+- Bảng `worker_state` giữ khoá chống chạy chồng và kết quả lần chạy gần nhất; nếu cùng danh sách việc mà lần trước không tiến triển thì chờ 10 phút mới thử lại.
+- Kiểm tra nhanh: `POST /api/gate-worker?probe=1` (kèm khoá) mở trang bằng tài khoản máy rồi báo lại, không chờ việc.
+
+## Trò chuyện nhóm chỉ thành viên xem được
+
+Quyền RLS trên `docs`: collection `threads` chỉ đọc/ghi được khi hồ sơ của người dùng nằm trong `data.members` (hoặc là `data.createdBy`). Các collection khác giữ như cũ. `doc_merge` cập nhật trước rồi mới chèn, để bản vá một phần của threads qua được RLS.

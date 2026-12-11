@@ -9,6 +9,8 @@
     "node": "22.x"
   },
   "dependencies": {
-    "nodemailer": "^10.6.6"
+    "nodemailer": "^10.6.6",
+    "@sparticuz/chromium": "158.0.1",
+    "puppeteer-core": "26.1.0"
   }
 }

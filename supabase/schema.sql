@@ -26,15 +26,20 @@ create trigger docs_touch before insert or update on public.docs
 
 -- cập nhật một phần (giống update() của Firestore: gộp các trường cấp 1)
 create or replace function public.doc_merge(p_path text, p_patch jsonb)
-returns void language sql security invoker set search_path = public as $$
-  insert into public.docs (path, collection, id, data)
-  values (p_path, split_part(p_path, '/', 1), substr(p_path, length(split_part(p_path, '/', 1)) + 2), p_patch)
-  on conflict (path) do update set data = public.docs.data || excluded.data;
-$$;
+returns void language plpgsql security invoker set search_path = public as $$
+begin
+  -- cập nhật trước, chỉ chèn khi chưa có: để bản vá một phần (không kèm members) của threads qua được quyền RLS
+  update public.docs set data = data || p_patch where path = p_path;
+  if not found then
+    insert into public.docs (path, collection, id, data)
+    values (p_path, split_part(p_path, '/', 1), substr(p_path, length(split_part(p_path, '/', 1)) + 2), p_patch)
+    on conflict (path) do update set data = public.docs.data || excluded.data;
+  end if;
+end $$;
 
 alter table public.docs enable row level security;
 drop policy if exists docs_rw on public.docs;
-create policy docs_rw on public.docs for all to authenticated using (true) with check (true);
+-- quyền đọc/ghi: xem mục "Trò chuyện nhóm" ở cuối tệp (threads chỉ thành viên)
 
 -- realtime cho bảng docs
 alter table public.docs replica identity full;
@@ -184,3 +189,46 @@ revoke all on public.mail_log from anon, authenticated;
 -- public.delete_statement(p_id text, p_reason text): xoá bảng kê cùng mọi bản điều chỉnh (parent/child),
 -- stlines, chats, events gắn với nó; ghi một dòng nhật ký "xoá bảng kê". Xem migration "delete_statement_rpc_fix_event_id".
 -- (2026-12-11) Giao diện đã chuyển sang dùng A['st-del'] trong artifact/app.js; hàm này giữ lại để dự phòng.
+
+-- ========== (2026-12-11) Trò chuyện nhóm: chỉ thành viên mới đọc/ghi được ==========
+-- collection 'threads' có data.members = [id hồ sơ]; các collection khác giữ nguyên: ai đăng nhập cũng đọc/ghi.
+create or replace function public.current_profile_id() returns text
+language sql stable security definer set search_path = public as $$
+  select id from public.profiles where auth_id = (select auth.uid()) limit 1;
+$$;
+create or replace function public.thread_visible(d jsonb) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce(d->'members' ? public.current_profile_id(), false) or coalesce(d->>'createdBy' = public.current_profile_id(), false);
+$$;
+drop policy if exists docs_rw on public.docs;
+drop policy if exists docs_sel on public.docs;
+drop policy if exists docs_ins on public.docs;
+drop policy if exists docs_upd on public.docs;
+drop policy if exists docs_del on public.docs;
+create policy docs_sel on public.docs for select to authenticated using (collection <> 'threads' or public.thread_visible(data));
+create policy docs_ins on public.docs for insert to authenticated with check (collection <> 'threads' or public.thread_visible(data));
+create policy docs_upd on public.docs for update to authenticated using (collection <> 'threads' or public.thread_visible(data)) with check (collection <> 'threads' or public.thread_visible(data));
+create policy docs_del on public.docs for delete to authenticated using (collection <> 'threads' or public.thread_visible(data));
+
+-- ========== (2026-12-11) worker máy chủ: agent sàng lọc ở bước duyệt ==========
+-- chỉ máy chủ (service role) dùng; khoá chống chạy chồng và ghi kết quả lần chạy gần nhất.
+create table if not exists public.worker_state (
+  name text primary key,
+  lease_until timestamptz,
+  last_sig text,
+  last_run timestamptz,
+  last_result jsonb
+);
+alter table public.worker_state enable row level security;
+create or replace function public.worker_lease(p_name text, p_secs int) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare ok boolean;
+begin
+  insert into public.worker_state (name) values (p_name) on conflict (name) do nothing;
+  update public.worker_state set lease_until = now() + make_interval(secs => p_secs)
+   where name = p_name and (lease_until is null or lease_until < now());
+  get diagnostics ok = row_count;
+  return ok;
+end $$;
+revoke all on function public.worker_lease(text, int) from public, anon, authenticated;
+grant execute on function public.worker_lease(text, int) to service_role;

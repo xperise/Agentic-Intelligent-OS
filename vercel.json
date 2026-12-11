@@ -12,6 +12,11 @@
     },
     "api/mail.js": {
       "maxDuration": 60
+    },
+    "api/gate-worker.js": {
+      "maxDuration": 300,
+      "memory": 2048,
+      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
     }
   },
   "headers": [
