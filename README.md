@@ -57,7 +57,11 @@ Nếu bản mới dùng thêm khả năng runtime khác (ví dụ một `window.
 
 ## Quản trị
 
-- Trang chi tiết bảng kê có nút **Xoá bảng kê** (chỉ quản trị thấy): xoá bảng kê cùng mọi bản điều chỉnh, các dòng, chat với agent, nhật ký của nó; ghi một dòng nhật ký "xoá bảng kê" kèm lý do. Hàm `public.delete_statement`.
+- **Xoá bảng kê** nay nằm sẵn trong artifact (`A['st-del']` trong `artifact/app.js`), chạy giống nhau trên claude.ai và bản web. Hàm SQL `public.delete_statement` vẫn còn trong database nhưng giao diện không dùng nữa.
+
+## Hai chiều đồng bộ
+
+`artifact/WEB-DEPLOY.md` là file ghi chú nằm trong cả artifact lẫn repo: địa chỉ web, cách đồng bộ, quy ước (tính năng nghiệp vụ sửa ở artifact, hạ tầng ở bản web) và nhật ký thay đổi. Khi thêm tính năng nghiệp vụ trên web, viết nó vào artifact rồi đồng bộ về, đồng thời ghi vào nhật ký trong file này.
 
 Người có `profiles.is_admin = true` có quyền như chủ artifact (quản trị mọi workflow). Đặt trong Supabase:
 

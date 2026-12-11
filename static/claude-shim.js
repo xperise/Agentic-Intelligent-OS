@@ -698,9 +698,9 @@
 
   ready.then(() => {
     const side = document.getElementById('side'), view = document.getElementById('view'), topBar = document.getElementById('top'), layer = document.getElementById('layer');
-    const tick = () => { placeAccount(); mcMount(); delMount(); fixTexts(view); fixTexts(topBar); fixTexts(layer); };
+    const tick = () => { placeAccount(); mcMount(); fixTexts(view); fixTexts(topBar); fixTexts(layer); };
     // app đôi khi chỉ vẽ lại một phần trong trang: theo dõi cả cây con, gom lại mỗi khung hình
-    let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; delMount(); fixTexts(view); fixTexts(topBar); fixTexts(layer); }); };
+    let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fixTexts(view); fixTexts(topBar); fixTexts(layer); }); };
     if (view) new MutationObserver(soon).observe(view, { childList: true, subtree: true });
     if (topBar) new MutationObserver(tick).observe(topBar, { childList: true });
     if (layer) new MutationObserver(tick).observe(layer, { childList: true, subtree: true });
@@ -712,62 +712,6 @@
     tick();
   });
 
-
-  /* ================= Xoá bảng kê (chỉ quản trị, chỉ có ở bản web) ================= */
-  const stIdFromHash = () => { const m = /^#st-([A-Za-z0-9_]+)/.exec(location.hash || ''); return m ? m[1] : null; };
-  function deleteDialog(label, sub) {
-    return new Promise((resolve) => {
-      const el = document.createElement('div');
-      el.style.cssText = 'position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:16px;background:#0000005c;font-family:Inter,system-ui,sans-serif';
-      el.innerHTML = '<form style="' + UI.card + ';width:min(480px,100%)">'
-        + '<div style="font:700 20px/28px Merriweather,serif;letter-spacing:-.02em">Xoá bảng kê?</div>'
-        + '<div style="font-size:14px;line-height:22px"><b>' + esc(label) + '</b>' + (sub ? '<br><span style="color:#5d6470">' + esc(sub) + '</span>' : '') + '</div>'
-        + '<div style="background:#fdecea;border-radius:12px;padding:12px 14px;font-size:13px;line-height:20px;color:#7a1f16">Sẽ xoá hẳn bảng kê này cùng <b>mọi bản điều chỉnh</b>, các dòng, đoạn chat với agent và nhật ký của nó. <b>Không khôi phục được.</b> Email đã gửi cho khách (nếu có) không thu hồi được.</div>'
-        + '<label style="' + UI.label + '">Lý do <span style="font-weight:400;color:#5d6470;font-size:12px">(không bắt buộc, ghi vào nhật ký)</span><input name="reason" type="text" placeholder="Ví dụ: xoá để chạy thử lại" style="' + UI.input + '"></label>'
-        + '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-cancel style="min-height:40px;padding:0 16px;border:1px solid #e3e5e8;border-radius:10px;background:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Huỷ</button>'
-        + '<button type="submit" style="min-height:40px;padding:0 16px;border:0;border-radius:10px;background:#b42318;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Xoá bảng kê</button></div>'
-        + '<div data-msg style="font-size:13px;color:#5d6470"></div></form>';
-      document.body.appendChild(el);
-      const form = el.querySelector('form');
-      const done = (v) => { el.remove(); resolve(v); };
-      el.querySelector('[data-cancel]').onclick = () => done(null);
-      el.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); });
-      form.reason.focus();
-      form.onsubmit = (e) => { e.preventDefault(); done({ reason: form.reason.value.trim(), form: el }); };
-    });
-  }
-  async function deleteStatement(id) {
-    const view = document.getElementById('view');
-    const h1 = view && view.querySelector('h1');
-    const label = h1 ? h1.textContent.trim() : 'Bảng kê';
-    const subEl = h1 && h1.closest('div') && h1.closest('div').parentElement && h1.closest('div').parentElement.querySelector('.sub');
-    const ans = await deleteDialog(label, subEl ? subEl.textContent.trim() : '');
-    if (!ans) return;
-    const { data, error } = await sb.rpc('delete_statement', { p_id: id, p_reason: ans.reason || null });
-    if (error) { alertBox('Chưa xoá được: ' + error.message, true); return; }
-    ['statements', 'stlines', 'events', 'chats'].forEach((c) => pokeCol(c));
-    location.hash = data && data.wf ? '#wf-' + data.wf + '-bangke' : '#workflows';
-    alertBox('Đã xoá ' + label + (data && data.statements > 1 ? ' (' + data.statements + ' bản)' : '') + '.');
-  }
-  function alertBox(text, bad) {
-    const t = document.createElement('div');
-    t.className = 'toast'; t.textContent = text;
-    if (bad) t.style.background = '#b42318';
-    document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
-  }
-  function delMount() {
-    const id = stIdFromHash();
-    const view = document.getElementById('view');
-    if (!id || !view || !(profile && profile.is_admin)) return;
-    if (view.querySelector('[data-hdbk-del]')) return;
-    const h1 = view.querySelector('h1'); if (!h1) return;
-    const b = document.createElement('button');
-    b.className = 'btn sm dan'; b.dataset.hdbkDel = id; b.textContent = 'Xoá bảng kê';
-    b.title = 'Chỉ quản trị thấy nút này';
-    b.onclick = (e) => { e.preventDefault(); deleteStatement(id); };
-    const row = h1.parentElement && h1.parentElement.classList.contains('row') ? h1.parentElement : null;
-    if (row) row.appendChild(b); else h1.insertAdjacentElement('afterend', b);
-  }
 
   /* ================= gửi email bảng kê: thay connector Gmail của claude.ai ================= */
   const mcp = {

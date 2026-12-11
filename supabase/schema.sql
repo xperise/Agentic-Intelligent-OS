@@ -183,3 +183,4 @@ revoke all on public.mail_log from anon, authenticated;
 -- ========== xoá bảng kê (chỉ quản trị) ==========
 -- public.delete_statement(p_id text, p_reason text): xoá bảng kê cùng mọi bản điều chỉnh (parent/child),
 -- stlines, chats, events gắn với nó; ghi một dòng nhật ký "xoá bảng kê". Xem migration "delete_statement_rpc_fix_event_id".
+-- (2026-12-11) Giao diện đã chuyển sang dùng A['st-del'] trong artifact/app.js; hàm này giữ lại để dự phòng.
