@@ -1923,12 +1923,35 @@ const periodInWordsM = (ky) => { const m = String(ky).match(/^T(\d{2})\.(\d{4})$
 const periodWordsFullM = (ky, pv) => periodInWordsM(ky) + (pv ? ' (' + pv + ')' : '');
 const periodFullM = (ky, pv, dot) => [ky].concat(pv ? [pv] : dot && dot > 1 ? ['Đợt ' + dot] : []).join(' · ');
 const mailSubj = (s) => '[REF: ' + mailNhom(s) + ' - ' + periodFullM(mailKy(s), mailPhamVi(s), s.dot) + '] Bảng kê đối soát';
+/* chân thư chung của xperise (theo mẫu email đặt phòng) */
+const MAIL_FT = {
+  links: [['Điều khoản', 'https://app.xperise.com/terms'], ['Chính sách', 'https://app.xperise.com/privacy'], ['Liên hệ', 'https://app.xperise.com/contact']],
+  ios: 'https://apps.apple.com/vn/app/xperise/id6749258241',
+  android: 'https://play.google.com/store/apps/details?id=com.xperise.app',
+  addr: 'Tầng 8, Tòa nhà SATRA Đồng Khởi, Số 58 đường Đồng Khởi, Phường Sài Gòn, Thành phố Hồ Chí Minh, Việt Nam',
+  hotline: '(+84) 19002183', tel: '19002183', email: 'cs@xperise.com'
+};
+const mailBadge = (href, small, big) => '<a href="' + href + '" target="_blank" style="display:inline-block;background:#000000;border:1px solid #a6a6a6;border-radius:8px;padding:6px 16px 7px;text-decoration:none;min-width:118px;"><span style="display:block;color:#ffffff;font-size:10px;line-height:13px;letter-spacing:.2px;">' + small + '</span><span style="display:block;color:#ffffff;font-size:18px;line-height:22px;font-weight:700;">' + big + '</span></a>';
+function mailFooter() {
+  const a = 'color:#1f2937;text-decoration:none;';
+  const sep = '<span style="color:#c9ced6;padding:0 10px;">|</span>';
+  return '<tr><td style="background:#F6F7F9;padding:24px 32px 28px;font-family:Arial,Helvetica,sans-serif;">'
+    + '<table width="100%" cellpadding="0" cellspacing="0">'
+    + '<tr><td style="padding:0 0 14px;border-bottom:1px solid #e3e6ea;"><img src="' + MAIL_LOGO + '" alt="xperise" width="110" style="display:block;"></td></tr>'
+    + '<tr><td style="padding:14px 0;border-bottom:1px solid #e3e6ea;font-size:14px;">' + MAIL_FT.links.map(([t, u]) => '<a href="' + u + '" target="_blank" style="' + a + '">' + t + '</a>').join(sep) + '</td></tr>'
+    + '<tr><td style="padding:18px 0 10px;font-size:14px;font-weight:700;color:#1f2937;">Tải ứng dụng xperise</td></tr>'
+    + '<tr><td style="padding:0 0 18px;"><table cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;">' + mailBadge(MAIL_FT.ios, 'Download on the', 'App Store') + '</td><td>' + mailBadge(MAIL_FT.android, 'GET IT ON', 'Google Play') + '</td></tr></table></td></tr>'
+    + '<tr><td style="font-size:12px;color:#8a93a0;line-height:1.7;">' + MAIL_FT.addr + '<br>Hotline: <a href="tel:' + MAIL_FT.tel + '" style="color:#8a93a0;text-decoration:none;">' + MAIL_FT.hotline + '</a><br>Email: <a href="mailto:' + MAIL_FT.email + '" style="color:#8a93a0;text-decoration:none;">' + MAIL_FT.email + '</a><br>Bản quyền © ' + new Date().getFullYear() + ' xperise. Tất cả quyền được bảo lưu.</td></tr>'
+    + '</table></td></tr>';
+}
+const mailFooterText = () => '—\nxperise\n' + MAIL_FT.links.map(([t, u]) => t + ': ' + u).join('\n') + '\nTải ứng dụng xperise: App Store ' + MAIL_FT.ios + ' · Google Play ' + MAIL_FT.android + '\n' + MAIL_FT.addr + '\nHotline: ' + MAIL_FT.hotline + ' · Email: ' + MAIL_FT.email + '\nBản quyền © ' + new Date().getFullYear() + ' xperise. Tất cả quyền được bảo lưu.';
 function mailShell(title, bodyHtml) {
   return '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;"><tr><td align="center"><table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.08);">'
     + '<tr><td style="padding:24px 32px 16px;text-align:center;border-bottom:1px solid #C8E6FF;"><img src="' + MAIL_LOGO + '" alt="xperise" width="160" style="display:block;margin:0 auto;"></td></tr>'
     + '<tr><td style="background:' + MAIL_TEAL + ';padding:20px 32px;text-align:center;"><p style="margin:0;color:#ffffff;font-size:19px;font-weight:700;line-height:1.4;">' + title + '</p></td></tr>'
     + '<tr><td style="padding:32px;font-size:14px;color:#505050;line-height:1.7;">' + bodyHtml + '</td></tr>'
     + '<tr><td style="padding:0 32px 28px;font-size:12px;color:#8a8a8a;line-height:1.6;border-top:1px solid #eee;padding-top:16px;">Email này được gửi từ hệ thống đối soát xperise. Vui lòng trả lời trực tiếp email này để phản hồi.</td></tr>'
+    + mailFooter()
     + '</table></td></tr></table></body></html>';
 }
 function mailHtml(s) {
@@ -1944,7 +1967,7 @@ function mailHtml(s) {
 }
 function mailPlain(s) {
   const kw = periodWordsFullM(mailKy(s), mailPhamVi(s));
-  return 'Thân gửi ' + mailNhom(s) + ',\n\nxperise xin gửi lời cảm ơn chân thành đến Quý doanh nghiệp đã lựa chọn sử dụng dịch vụ của chúng tôi. Dưới đây là bảng kê dịch vụ mà Quý doanh nghiệp đã sử dụng trong kỳ ' + kw + '.\n\nBảng kê dịch vụ được đính kèm trong email này.\n\nLưu ý quan trọng\n• Quý khách vui lòng xác nhận bảng kê bằng cách trả lời trực tiếp email này.\n• Vui lòng thanh toán theo thời gian đã thỏa thuận trong hợp đồng.\n• Chúng tôi có chiết khấu cho việc thanh toán sớm căn cứ theo thỏa thuận trong hợp đồng.\n\nEmail này được gửi từ hệ thống đối soát xperise. Vui lòng trả lời trực tiếp email này để phản hồi.';
+  return 'Thân gửi ' + mailNhom(s) + ',\n\nxperise xin gửi lời cảm ơn chân thành đến Quý doanh nghiệp đã lựa chọn sử dụng dịch vụ của chúng tôi. Dưới đây là bảng kê dịch vụ mà Quý doanh nghiệp đã sử dụng trong kỳ ' + kw + '.\n\nBảng kê dịch vụ được đính kèm trong email này.\n\nLưu ý quan trọng\n• Quý khách vui lòng xác nhận bảng kê bằng cách trả lời trực tiếp email này.\n• Vui lòng thanh toán theo thời gian đã thỏa thuận trong hợp đồng.\n• Chúng tôi có chiết khấu cho việc thanh toán sớm căn cứ theo thỏa thuận trong hợp đồng.\n\nEmail này được gửi từ hệ thống đối soát xperise. Vui lòng trả lời trực tiếp email này để phản hồi.\n\n' + mailFooterText();
 }
 
 start();

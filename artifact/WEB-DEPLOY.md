@@ -34,6 +34,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-11 — Email gửi khách có **chân thư xperise** (`MAIL_FT`, `mailFooter()`, `mailFooterText()` trong `app.js`): logo, Điều khoản | Chính sách | Liên hệ, nút App Store / Google Play, địa chỉ, hotline, email, bản quyền. Có ở bản HTML lẫn bản chữ thường. Sửa link/địa chỉ thì chỉ cần sửa `MAIL_FT`.
 - 2026-12-11 — Thêm **Xoá bảng kê** vào artifact (`A['st-del']`, nút ở đầu trang bảng kê, chỉ người thiết lập/quản trị): xoá cả chuỗi bản điều chỉnh (parent/child), `stlines` theo `sid`, `chats` và `events` theo `target`, ghi nhật ký "xoá bảng kê". Bản web bỏ phiên bản riêng của mình và dùng bản này.
 - 2026-12-11 — Đồng bộ: Xoá workflow ở mọi trạng thái (khi chưa có hợp đồng/bảng kê).
 - 2026-12-10 — Bản web: gửi email qua SMTP, trang cấu hình email, đăng nhập bằng mật khẩu, mời thành viên, chuyển AI sang OpenAI (Responses API).
