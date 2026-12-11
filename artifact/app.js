@@ -1928,10 +1928,12 @@ const MAIL_FT = {
   links: [['Điều khoản', 'https://app.xperise.com/terms'], ['Chính sách', 'https://app.xperise.com/privacy'], ['Liên hệ', 'https://app.xperise.com/contact']],
   ios: 'https://apps.apple.com/vn/app/xperise/id6749258241',
   android: 'https://play.google.com/store/apps/details?id=com.xperise.app',
+  iosImg: 'https://files.uts.network/email_assets/appstore_badge.png',
+  androidImg: 'https://files.uts.network/email_assets/google_store_badge.png',
   addr: 'Tầng 8, Tòa nhà SATRA Đồng Khởi, Số 58 đường Đồng Khởi, Phường Sài Gòn, Thành phố Hồ Chí Minh, Việt Nam',
   hotline: '(+84) 19002183', tel: '19002183', email: 'cs@xperise.com'
 };
-const mailBadge = (href, small, big) => '<a href="' + href + '" target="_blank" style="display:inline-block;background:#000000;border:1px solid #a6a6a6;border-radius:8px;padding:6px 16px 7px;text-decoration:none;min-width:118px;"><span style="display:block;color:#ffffff;font-size:10px;line-height:13px;letter-spacing:.2px;">' + small + '</span><span style="display:block;color:#ffffff;font-size:18px;line-height:22px;font-weight:700;">' + big + '</span></a>';
+const mailBadge = (href, src, alt, w) => '<a href="' + href + '" target="_blank" style="display:inline-block;text-decoration:none;"><img src="' + src + '" alt="' + alt + '" width="' + w + '" height="40" style="display:block;border:0;width:' + w + 'px;height:40px;"></a>';
 function mailFooter() {
   const a = 'color:#1f2937;text-decoration:none;';
   const sep = '<span style="color:#c9ced6;padding:0 10px;">|</span>';
@@ -1940,7 +1942,7 @@ function mailFooter() {
     + '<tr><td style="padding:0 0 14px;border-bottom:1px solid #e3e6ea;"><img src="' + MAIL_LOGO + '" alt="xperise" width="110" style="display:block;"></td></tr>'
     + '<tr><td style="padding:14px 0;border-bottom:1px solid #e3e6ea;font-size:14px;">' + MAIL_FT.links.map(([t, u]) => '<a href="' + u + '" target="_blank" style="' + a + '">' + t + '</a>').join(sep) + '</td></tr>'
     + '<tr><td style="padding:18px 0 10px;font-size:14px;font-weight:700;color:#1f2937;">Tải ứng dụng xperise</td></tr>'
-    + '<tr><td style="padding:0 0 18px;"><table cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;">' + mailBadge(MAIL_FT.ios, 'Download on the', 'App Store') + '</td><td>' + mailBadge(MAIL_FT.android, 'GET IT ON', 'Google Play') + '</td></tr></table></td></tr>'
+    + '<tr><td style="padding:0 0 18px;"><table cellpadding="0" cellspacing="0"><tr><td style="padding-right:10px;">' + mailBadge(MAIL_FT.ios, MAIL_FT.iosImg, 'Tải trên App Store', 120) + '</td><td>' + mailBadge(MAIL_FT.android, MAIL_FT.androidImg, 'Tải trên Google Play', 135) + '</td></tr></table></td></tr>'
     + '<tr><td style="font-size:12px;color:#8a93a0;line-height:1.7;">' + MAIL_FT.addr + '<br>Hotline: <a href="tel:' + MAIL_FT.tel + '" style="color:#8a93a0;text-decoration:none;">' + MAIL_FT.hotline + '</a><br>Email: <a href="mailto:' + MAIL_FT.email + '" style="color:#8a93a0;text-decoration:none;">' + MAIL_FT.email + '</a><br>Bản quyền © ' + new Date().getFullYear() + ' xperise. Tất cả quyền được bảo lưu.</td></tr>'
     + '</table></td></tr>';
 }
