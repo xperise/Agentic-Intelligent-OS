@@ -565,6 +565,12 @@
     LABEL_FIX.push(['hoá đơn Claude của tổ chức', 'hoá đơn ' + vendor + ' của tổ chức']);
     LABEL_FIX.push(['cho Claude, hãy', 'cho AI, hãy']);
     LABEL_FIX.push(['được phép gọi Claude', 'được phép gọi AI']);
+    // trang agent: ô Nhà cung cấp và thẻ nhà cung cấp; các model của lựa chọn này thực ra chạy bằng nhà cung cấp của bản web
+    LABEL_FIX.push(['Anthropic (Claude)', vendor]);
+    LABEL_FIX.push(['Anthropic', vendor]);
+    // thẻ nhỏ dạng mã ở đầu trang agent: "anthropic" · "claude-sonnet"
+    Object.keys(ART_LABELS).forEach((t) => LABEL_FIX.push([ART_LABELS[t].toLowerCase().replace(/ /g, '-'), String(info.models[t] || '')]));
+    LABEL_FIX.push(['anthropic', String(info.provider)]);
     HIDE_NA = true; // ẩn lựa chọn "GPT-4o · Chưa hỗ trợ" của artifact
     return true;
   }
@@ -692,8 +698,8 @@
     if (!root) return;
     const rules = TEXT_FIX.concat(LABEL_FIX);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let n; while ((n = w.nextNode())) { const t = n.nodeValue; if (t && (t.indexOf('Gmail') >= 0 || t.indexOf('Claude') >= 0 || t.indexOf('Haiku') >= 0)) { let v = t; rules.forEach(([a, b]) => { v = v.split(a).join(b); }); if (v !== t) n.nodeValue = v; } }
-    if (HIDE_NA && root.querySelectorAll) root.querySelectorAll('option[value="gpt4o"]').forEach((o) => o.remove());
+    let n; while ((n = w.nextNode())) { const t = n.nodeValue; if (t && (t.indexOf('Gmail') >= 0 || t.indexOf('Claude') >= 0 || t.indexOf('Haiku') >= 0 || t.indexOf('Anthropic') >= 0 || t.indexOf('anthropic') >= 0 || t.indexOf('claude-') >= 0)) { let v = t; rules.forEach(([a, b]) => { v = v.split(a).join(b); }); if (v !== t) n.nodeValue = v; } }
+    if (HIDE_NA && root.querySelectorAll) root.querySelectorAll('option[value="gpt4o"], option[value="openai"]').forEach((o) => o.remove());
   }
 
   ready.then(() => {

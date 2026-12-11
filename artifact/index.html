@@ -180,6 +180,14 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--color-surface-hover)}
 .chatfoot textarea{flex:1;min-height:44px;max-height:160px}
 body.chat-on main{padding-right:452px}
 @media(max-width:1000px){body.chat-on main{padding-right:16px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.kpi{all:unset;box-sizing:border-box;cursor:pointer;background:var(--color-surface-default);border:1px solid var(--color-border-secondary);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.kpi b{font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi:hover{border-color:var(--color-border-default)}.kpi:focus-visible{outline:2px solid var(--color-action-theme-primary);outline-offset:2px}
+.kpi.on{border:2px solid var(--color-action-theme-primary);padding:13px 15px;background:var(--color-surface-primary)}
+tr.click.on td{background:var(--color-surface-primary)}
+tr.click:focus-visible{outline:2px solid var(--color-action-theme-primary);outline-offset:-2px}
+.lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;line-height:20px;color:var(--color-action-theme-primary-active);cursor:pointer;text-decoration:none}.lnk:hover{text-decoration:underline}.lnk:focus-visible{outline:2px solid var(--color-border-primary);outline-offset:2px;border-radius:4px}
 </style>
 </head>
 <body>
