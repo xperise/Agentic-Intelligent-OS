@@ -188,6 +188,12 @@ body.chat-on main{padding-right:452px}
 tr.click.on td{background:var(--color-surface-primary)}
 tr.click:focus-visible{outline:2px solid var(--color-action-theme-primary);outline-offset:-2px}
 .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;line-height:20px;color:var(--color-action-theme-primary-active);cursor:pointer;text-decoration:none}.lnk:hover{text-decoration:underline}.lnk:focus-visible{outline:2px solid var(--color-border-primary);outline-offset:2px;border-radius:4px}
+.mwrap{position:relative;flex:1;display:flex;min-width:0}.mwrap textarea{flex:1;width:100%}
+.mention{position:absolute;left:0;bottom:calc(100% + 6px);width:min(380px,100%);max-height:320px;overflow:auto;background:var(--color-surface-primary,#fff);border:1px solid var(--color-border-secondary);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px;z-index:30}
+.mention .mh{font-size:11px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--color-text-subtle);padding:6px 8px 2px}
+.mention .mi{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer}
+.mention .mi:hover,.mention .mi.on{background:var(--color-surface-hover)}
+.at{color:var(--color-action-theme-primary-active);font-weight:600}
 </style>
 </head>
 <body>
