@@ -14,7 +14,7 @@ const dshow = (s) => { const d = typeof s === 'string' && s.length > 10 ? new Da
 const tshow = (s) => { const d = new Date(s); return isNaN(d) ? '' : C.dstr(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-const S = { ready: false, org: null, wfs: [], cts: [], sts: [], evs: [], skills: [], agents: [], me: null, owner: false, prof: {}, acting: null, draft: {}, lines: {}, raw: {}, pdf: {}, busy: {}, loadNote: '' };
+const S = { ready: false, org: null, wfs: [], cts: [], sts: [], evs: [], skills: [], agents: [], me: null, owner: false, prof: {}, acting: null, draft: {}, lines: {}, raw: {}, pdf: {}, pdfBufs: {}, busy: {}, loadNote: '' };
 let db = null, user = null, sample = null, assets = null, downloads = null;
 
 const TEMPLATES = [
@@ -131,7 +131,13 @@ const acts = (wf, r) => S.acting === r && canAct(wf, r);
 const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (isAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
 const roleAgent = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x || x.mode === 'khong' || !x.agentId) return null; const a = S.agents.find((g) => g.id === x.agentId); return a && a.status !== 'archived' && a.status !== 'paused' ? a : null; };
 const agentOf = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x) return null; if (x.mode === 'khong') return null; const ag = roleAgent(wf, r); if (ag) return MODELS.find((m) => m.id === ag.model) || MODELS[1]; if (x.mode === 'nguoi_chon') return null; return MODELS.find((m) => m.id === (x.model || 'sonnet')) || MODELS[1]; };
-const pnum = (ct) => { const p = {}; const P = (ct && ct.params) || {}; C.PARAM_LIST.forEach((d) => { const x = P[d.id]; if (!x) return; p[d.id] = (d.t === 'money' || d.t === 'int' || d.t === 'pct') ? (x.num != null && x.num !== '' ? +x.num : C.num(x.v)) : x.v; }); if (!p.vat) p.vat = 8; return p; };
+/* tham số hợp đồng: 2 nhóm cố định + nhóm "Giá và chính sách công tác" riêng từng hợp đồng (agent đề xuất, người thêm/xoá) */
+const POLICY_STD = C.PARAMS[2][1];
+const ctPolicy = (ct) => { if (ct && Array.isArray(ct.policy)) return ct.policy.map((x) => [x.id, x.k, x.t || 'text', x.src]); const P = (ct && ct.params) || {}; return POLICY_STD.some(([id]) => P[id] && P[id].v) ? POLICY_STD.map((x) => x.concat(['mau'])) : []; };
+const ctGroups = (ct) => [C.PARAMS[0], C.PARAMS[1], [C.PARAMS[2][0], ctPolicy(ct), true]];
+const ctList = (ct) => ctGroups(ct).flatMap(([g, items]) => items.map(([id, k, t]) => ({ id, k, t, g })));
+const NUMT = ['money', 'int', 'pct'];
+const pnum = (ct) => { const p = {}; const P = (ct && ct.params) || {}; ctList(ct).forEach((d) => { const x = P[d.id]; if (!x) return; p[d.id] = (d.t === 'money' || d.t === 'int' || d.t === 'pct') ? (x.num != null && x.num !== '' ? +x.num : C.num(x.v)) : x.v; }); if (!p.vat) p.vat = 8; return p; };
 const linesKey = (sid) => sid;
 
 async function start() {
@@ -579,24 +585,32 @@ function vContract(id) {
   const chain = '<div class="chain">' + [['1.1 Kế toán kiểm tham số', ['draft', 'returned', 'new', 'extracting'], 'ketoan'], [ctCode(wf) + ' ' + RNAME[CR] + ' duyệt', ['submitted'], CR], ['2 Đặt cấu hình hệ thống', ['approved'], 'admin'], ['Đang hiệu lực', ['active'], '']].map(([t, ss, r], i, arr) => { const cur = ss.includes(ct.status); const idx = arr.findIndex((a) => a[1].includes(ct.status)); return '<div class="st ' + (cur ? 'cur' : i < idx ? 'done' : '') + '"><b>' + t + '</b><span class="small muted">' + (r ? esc(holders(wf, r)) : '') + '</span></div>'; }).join('') + '</div>';
   let left = '', right = '';
   if (!ct.fileName || ct.status === 'new') {
-    left = '<section class="card"><h2>Tải hợp đồng đã ký</h2><label class="drop" for="ctfile">' + ic('file') + '<div><b>Chọn tệp PDF</b> (bản scan được)</div><div class="small muted">Agent đọc từng trang, trích tham số kèm số trang và câu trích. Kết quả chỉ là bản nháp.</div></label><input type="file" id="ctfile" accept="application/pdf" hidden data-ctfile="' + id + '"></section>' + relBox(ct, wf, kt);
+    left = '<section class="card"><h2>Tải hợp đồng đã ký</h2><label class="drop" for="ctfile">' + ic('file') + '<div><b>Chọn hợp đồng và phụ lục</b> (PDF, chọn nhiều tệp cùng lúc)</div><div class="small muted">Tệp đầu là hợp đồng gốc, các tệp sau là phụ lục theo thứ tự. Agent đọc hết, phụ lục sửa đổi thì lấy theo phụ lục. Kết quả chỉ là bản nháp.</div></label><input type="file" id="ctfile" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></section>' + relBox(ct, wf, kt);
   } else {
     const FL = ((ct.review || {}).flags || []).reduce((a, f) => { a[f.id] = f; return a; }, {}); const PD = ct.pdec || {}; const showAg = hod || Object.keys(FL).length;
-    const groups = C.PARAMS.map(([g, items]) => '<tr><th colspan="' + (showAg ? (hod ? 6 : 5) : 4) + '">' + esc(g) + '</th></tr>' + items.map(([pid, k, t]) => {
+    const ncol = showAg ? (hod ? 6 : 5) : 4; const canPol = kt || hod; const rm = (ct.policyRemoved || []);
+    const groups = ctGroups(ct).map(([g, items, dyn]) => '<tr><th colspan="' + ncol + '">' + esc(g) + '</th></tr>' + (dyn ? '<tr><td colspan="' + ncol + '" class="small muted" style="white-space:normal">Riêng hợp đồng này: agent đề xuất trường từ hợp đồng và phụ lục, ' + (canPol ? 'bạn thêm hoặc xoá được.' : 'người tải hợp đồng thêm hoặc xoá.') + '</td></tr>' : '')
+      + (dyn && !items.length ? '<tr><td colspan="' + ncol + '" class="small muted">Chưa có trường nào. Bấm "Cho agent đọc hợp đồng": agent tự tìm các điều khoản giá, phí, chiết khấu, định mức, hạng vé… và đề xuất trường. Hoặc thêm tay ở dưới.</td></tr>' : '')
+      + items.map(([pid, k, t, src]) => {
       const x = P[pid] || {}; const c = x.c != null ? Math.round(x.c * 100) : null; const low = c != null && c < 80 && !x.ok;
       const inp = (kt || hod) ? '<input type="text" id="pv-' + pid + '" value="' + esc(dv('pv-' + pid, x.v || '')) + '" data-pv="' + pid + '">' : '<b>' + esc(x.v || '—') + '</b>';
-      return '<tr style="' + (low || (FL[pid] && FL[pid].level === 'block' && !PD[pid]) ? 'background:var(--color-surface-warning)' : '') + '"><td style="width:28%">' + esc(k) + '</td><td>' + inp + (x.quote ? '<div class="small muted">“' + esc(String(x.quote).slice(0, 180)) + '”</div>' : '') + (x.editedFrom != null ? '<div class="small">' + tag('Đã sửa', 'warn') + ' agent đọc: ' + esc(x.editedFrom) + '</div>' : '') + '</td><td class="small">' + (x.page ? '<button class="btn sm" data-a="pg" data-id="' + id + '" data-p="' + x.page + '">Trang ' + x.page + '</button>' : '') + '</td><td class="small" style="width:110px">' + (c != null ? '<div class="meter"><i style="width:' + c + '%;background:' + (c < 80 ? 'var(--color-action-warning-primary)' : 'var(--color-action-accent-primary)') + '"></i></div>' + c + '%' : (x.v ? 'Người nhập' : '')) + (low && kt ? '<br><button class="btn sm" data-a="pok" data-id="' + id + '" data-p="' + pid + '">Xác nhận</button>' : '') + (x.ok && c != null && c < 80 ? '<br>' + tag('Đã xác nhận', 'ok') : '') + '</td>' + (showAg ? '<td class="small" style="width:22%">' + pflag(FL[pid]) + '</td>' : '') + (hod ? '<td style="width:150px">' + pdecCell(id, pid, PD[pid], x, FL[pid]) + '</td>' : '') + '</tr>';
-    }).join('')).join('');
+      return '<tr style="' + (low || (FL[pid] && FL[pid].level === 'block' && !PD[pid]) ? 'background:var(--color-surface-warning)' : '') + '"><td style="width:28%">' + esc(k) + (dyn && src === 'ai' ? '<div>' + tag('Agent đề xuất', 'ai') + '</div>' : '') + (dyn && canPol ? '<div><button class="btn ghost sm" data-a="pol-del" data-id="' + id + '" data-p="' + esc(pid) + '" title="Xoá trường này khỏi hợp đồng">' + ic('x', 's') + ' Xoá trường</button></div>' : '') + '</td><td>' + inp + (x.quote ? '<div class="small muted">“' + esc(String(x.quote).slice(0, 180)) + '”</div>' : '') + (x.editedFrom != null ? '<div class="small">' + tag('Đã sửa', 'warn') + ' agent đọc: ' + esc(x.editedFrom) + '</div>' : '') + '</td><td class="small">' + (x.page ? '<button class="btn sm" data-a="pg" data-id="' + id + '" data-p="' + x.page + '"' + (x.file ? ' title="' + esc(x.file) + '"' : '') + '>' + esc(pageRef(pdf, x.page)) + '</button>' : '') + '</td><td class="small" style="width:110px">' + (c != null ? '<div class="meter"><i style="width:' + c + '%;background:' + (c < 80 ? 'var(--color-action-warning-primary)' : 'var(--color-action-accent-primary)') + '"></i></div>' + c + '%' : (x.v ? 'Người nhập' : '')) + (low && kt ? '<br><button class="btn sm" data-a="pok" data-id="' + id + '" data-p="' + pid + '">Xác nhận</button>' : '') + (x.ok && c != null && c < 80 ? '<br>' + tag('Đã xác nhận', 'ok') : '') + '</td>' + (showAg ? '<td class="small" style="width:22%">' + pflag(FL[pid]) + '</td>' : '') + (hod ? '<td style="width:150px">' + pdecCell(id, pid, PD[pid], x, FL[pid]) + '</td>' : '') + '</tr>';
+    }).join('')
+      + (dyn && canPol ? '<tr><td colspan="' + ncol + '"><div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" id="pol-k" placeholder="Tên trường mới, ví dụ Phí đổi vé quốc tế" value="' + esc(dv('pol-k', '')) + '" style="flex:1;min-width:220px"><select id="pol-t" aria-label="Kiểu giá trị"><option value="text">Chữ</option><option value="money">Số tiền (đ)</option><option value="pct">Phần trăm</option><option value="int">Số</option></select><button class="btn sm" data-a="pol-add" data-id="' + id + '">' + ic('plus', 's') + 'Thêm trường</button>' + (rm.length ? '<button class="btn ghost sm" data-a="pol-restore" data-id="' + id + '" title="Cho agent đề xuất lại các trường đã xoá">Khôi phục ' + rm.length + ' trường đã xoá</button>' : '') + '</div></td></tr>' : '')).join('');
     left = '<section class="card"><div class="row"><h2>Tham số hợp đồng</h2>' + (kt ? '<button class="btn ai sp" data-a="extract" data-id="' + id + '"' + (S.busy['ex' + id] || !pdf ? ' disabled' : '') + '>' + ic('spark', 's') + '' + (S.busy['ex' + id] ? esc(S.busy['ex' + id]) : (Object.keys(P).length ? 'Cho agent đọc lại' : 'Cho agent đọc hợp đồng')) + '</button>' : '') + '</div>'
-      + (!pdf && kt ? '<div class="alert">Tệp PDF chưa mở trong phiên này. <button class="btn sm" data-a="reopen" data-id="' + id + '">Mở lại tệp đã lưu</button> hoặc <label class="btn sm" for="ctfile2">chọn lại tệp</label><input type="file" id="ctfile2" accept="application/pdf" hidden data-ctfile="' + id + '"></div>' : '')
+      + (!pdf && kt ? '<div class="alert">Tệp PDF chưa mở trong phiên này. <button class="btn sm" data-a="reopen" data-id="' + id + '">Mở lại tệp đã lưu</button> hoặc <label class="btn sm" for="ctfile2">chọn lại tệp</label><input type="file" id="ctfile2" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></div>' : '')
       + '<div class="tw"><table>' + (showAg ? '<thead><tr><th>Tham số</th><th>Giá trị</th><th>Trang</th><th>Tin cậy</th><th>Agent</th>' + (hod ? '<th>Quyết định</th>' : '') + '</tr></thead>' : '') + '<tbody>' + groups + '</tbody></table></div></section>'
       + '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file raw<small>Dùng để lọc dòng của khách</small>' + ((kt || hod) ? '<input type="text" id="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '">' : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
       + '<label class="f">Kỳ bảng kê thực tế<small>Hợp đồng ghi: ' + esc((P.kybangke || {}).v || '—') + '</small><select id="cf-split"' + ((kt || hod) ? '' : ' disabled') + '><option value="2"' + (cfg.split !== 1 ? ' selected' : '') + '>2 đợt/tháng (1–15, 16–cuối tháng)</option><option value="1"' + (cfg.split === 1 ? ' selected' : '') + '>1 đợt/tháng</option></select></label>'
       + '<label class="f">Vé máy bay lấy theo<select id="cf-fby"' + ((kt || hod) ? '' : ' disabled') + '><option' + (cfg.flightBy !== 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày giao dịch</option><option' + (cfg.flightBy === 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày checkin/Ngày đi</option></select></label>'
       + '<label class="f">Phòng khách sạn lấy theo<select id="cf-hby"' + ((kt || hod) ? '' : ' disabled') + '><option' + (cfg.hotelBy !== 'Ngày giao dịch' ? ' selected' : '') + '>Ngày checkout/Ngày về</option><option' + (cfg.hotelBy === 'Ngày giao dịch' ? ' selected' : '') + '>Ngày giao dịch</option></select></label></div>'
       + ((P.kybangke || {}).v && cfg.split !== 1 ? '<div class="alert warn small">Hợp đồng ghi "' + esc(P.kybangke.v) + '" nhưng đang chạy 2 đợt/tháng. ' + esc(RNAME[ctRole(wf)] || 'Người duyệt') + ' quyết định khi duyệt.</div>' : '') + '</section>';
-    if (pdf) right = '<section class="card"><div class="row"><h2>Bản gốc</h2><span class="sp small muted">' + esc(ct.fileName) + ' · ' + pdf.pages.length + ' trang</span></div>' + (S.draft['pg-' + id] ? '<div class="preview"><img alt="Trang ' + S.draft['pg-' + id] + '" src="' + pdf.pages[S.draft['pg-' + id] - 1].thumbFull + '"></div>' : '') + '<div class="pages">' + pdf.pages.map((p) => '<img alt="Trang ' + p.n + '" src="' + p.thumb + '" class="' + (S.draft['pg-' + id] === p.n ? 'on' : '') + '" data-a="pg" data-id="' + id + '" data-p="' + p.n + '">').join('') + '</div></section>';
-    else right = '<section class="card"><h2>Bản gốc</h2><div class="small muted">' + esc(ct.fileName) + (ct.pages ? ' · ' + ct.pages + ' trang' : '') + '</div>' + (ct.assetId ? '<a class="btn" href="/_blob/' + esc(ct.assetId) + '" target="_blank" rel="noopener">Mở PDF</a>' : '') + '</section>';
+    const CF = ctFiles(ct);
+    const fileList = '<div class="list">' + CF.map((f, k) => '<div class="row small" style="gap:8px"><b style="min-width:84px">' + fileLabel(k) + '</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span class="muted">' + (f.pages ? f.pages + ' tr' : '') + '</span>' + (f.assetId ? '<a class="btn ghost sm" href="/_blob/' + esc(f.assetId) + '" target="_blank" rel="noopener">Mở</a>' : '') + (kt && k > 0 ? '<button class="btn ghost sm" data-a="ct-rmfile" data-id="' + id + '" data-k="' + k + '" title="Bỏ tệp này">Bỏ</button>' : '') + '</div>').join('') + '</div>'
+      + (kt ? '<label class="btn sm" for="ctadd">' + ic('plus', 's') + 'Thêm phụ lục</label><input type="file" id="ctadd" accept="application/pdf" multiple hidden data-ctadd="' + id + '"><span class="small muted">Thêm hoặc bỏ tệp xong thì cho agent đọc lại.</span>' : '');
+    if (pdf) right = '<section class="card"><div class="row"><h2>Bản gốc</h2><span class="sp small muted">' + CF.length + ' tệp · ' + pdf.pages.length + ' trang</span></div>' + fileList + (S.draft['pg-' + id] && pdf.pages[S.draft['pg-' + id] - 1] ? '<div class="small muted">' + esc(pageRef(pdf, S.draft['pg-' + id])) + '</div><div class="preview"><img alt="Trang ' + S.draft['pg-' + id] + '" src="' + pdf.pages[S.draft['pg-' + id] - 1].thumbFull + '"></div>' : '')
+      + (pdf.files || [{ name: ct.fileName, from: 1, to: pdf.pages.length }]).map((f, k) => ((pdf.files || []).length > 1 ? '<span class="eyebrow">' + fileLabel(k) + '</span>' : '') + '<div class="pages">' + pdf.pages.slice(f.from - 1, f.to).map((p) => '<img alt="' + esc(pageRef(pdf, p.n)) + '" src="' + p.thumb + '" class="' + (S.draft['pg-' + id] === p.n ? 'on' : '') + '" data-a="pg" data-id="' + id + '" data-p="' + p.n + '">').join('') + '</div>').join('') + '</section>';
+    else right = '<section class="card"><h2>Bản gốc</h2>' + fileList + '</section>';
     right += '<section class="card"><h2>Lịch sử</h2><div class="list">' + ((ct.history || []).slice().reverse().map((h) => '<div class="small"><b>' + esc(pname(h.uid)) + '</b> (' + esc(RNAME[h.role] || '') + ') ' + esc(h.act) + (h.note ? ': ' + esc(h.note) : '') + '<div class="muted">' + tshow(h.at) + '</div></div>').join('') || '<span class="small muted">Chưa có.</span>') + '</div></section>';
   }
   let actions = '';
@@ -751,7 +765,12 @@ function stActions(s, X, needCeo) {
   if (ap && acts(wf, ap)) {
     const m = agentOf(wf, ap); const rv = (s.reviews || {})[ap];
     const apStep = chainOf(wf, s).find((x) => x.role === ap) || {};
-    const block = (H.agent_first !== false && m && !rv && apStep.mode !== 'nguoi') ? 'Agent của ' + RNAME[ap] + ' chưa rà soát (tab Kiểm tra & agent)' : (rv && (rv.findings || []).some((f) => !f.decision) ? 'Còn đề xuất của agent chưa quyết định' : '');
+    const spl = splitStep(wf, ap); const fresh = rvFresh(s, ap);
+    const block = spl ? (m && !fresh ? 'Agent của ' + RNAME[ap] + ' chưa duyệt (bước agent duyệt)' : (fresh && rv && (rv.findings || []).some((f) => !f.decision) ? 'Còn lưu ý của agent chưa xem' : '')) : (H.agent_first !== false && m && !rv && apStep.mode !== 'nguoi') ? 'Agent của ' + RNAME[ap] + ' chưa rà soát (tab Kiểm tra & agent)' : (rv && (rv.findings || []).some((f) => !f.decision) ? 'Còn đề xuất của agent chưa quyết định' : '');
+    if (spl) { const vd = fresh ? verdictOf(rv) : null; const pn = priorNotes(s, ap).filter((x) => !(x.act === 'agent duyệt' && x.who.indexOf(RNAME[ap]) >= 0));
+      out.push('<section class="card" style="gap:10px"><div class="row"><h2>' + ic('spark', 's') + ' Kết quả agent duyệt · ' + esc(RNAME[ap]) + '</h2><span class="sp"></span>' + (vd ? tag(VERDICT[vd][0], VERDICT[vd][1]) : tag('Chưa duyệt', 'warn')) + (m ? '<button class="btn sm ai" data-a="review" data-id="' + s.id + '" data-r="' + ap + '"' + (S.busy['rv' + s.id] ? ' disabled' : '') + '>' + (S.busy['rv' + s.id] ? 'Agent đang duyệt…' : fresh ? 'Cho agent duyệt lại' : 'Cho agent duyệt') + '</button>' : '') + '</div>'
+        + (fresh ? '<div class="small"><b>' + esc(rv.agentName || 'Agent') + ':</b> ' + esc(rv.summary || '') + (rv.verdict ? '' : ' <span class="muted">(kết quả rà trước khi tách bước, dùng lại)</span>') + '</div>' + ((rv.findings || []).length ? '<div class="small">' + rv.findings.length + ' lưu ý · đã xem ' + rv.findings.filter((f) => f.decision).length + '. Xem và quyết từng lưu ý ở tab Kiểm tra &amp; agent.</div>' : '') : '<div class="small muted">Bảng kê tới bước này thì agent của ' + esc(RNAME[ap]) + ' tự duyệt trước. Chưa có kết quả thì bấm Cho agent duyệt.</div>')
+        + (pn.length ? '<div class="col" style="gap:4px"><span class="eyebrow">Ghi chú các cấp trước</span>' + pn.map((x) => '<div class="small"><b>' + esc(x.who) + '</b> · ' + esc(x.act) + (x.verdict && VERDICT[x.verdict] ? ' ' + tag(VERDICT[x.verdict][0].replace('Agent: ', ''), VERDICT[x.verdict][1]) : '') + (x.note ? ': ' + esc(x.note) : '') + ' <span class="muted">' + tshow(x.at) + '</span></div>').join('') + '</div>' : '') + '</section>'); }
     out.push('<section class="card"><div class="row"><span class="small" style="flex:1">' + (block ? '<b>Chưa duyệt được:</b> ' + esc(block) : 'Bạn duyệt với vai trò ' + RNAME[ap] + '.' + (ap === 'hod' && needCeo ? ' Tổng vượt ngưỡng nên chuyển CEO duyệt tiếp.' : '')) + '</span><button class="btn dan" data-a="st-return" data-id="' + s.id + '" data-r="' + ap + '">Trả về Kế toán</button><button class="btn pri" data-a="st-approve" data-id="' + s.id + '" data-r="' + ap + '"' + (block ? ' disabled' : '') + '>Duyệt</button>' + (block ? '<button class="btn" data-a="st-skip" data-id="' + s.id + '" data-r="' + ap + '" data-items="' + esc(block) + '">Bỏ qua, duyệt tiếp</button>' : '') + '</div></section>');
   }
   return out.join('');
@@ -836,7 +855,8 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.dk) { S.draft[t.dataset.dk] = t.value; render(); return; }
   if (t.dataset.ctrel) { const ct = ctOf(t.dataset.ctrel); if (ct) save('contracts/' + ct.id, { [t.dataset.k]: t.value || null }, true); return; }
-  if (t.dataset.ctfile) onPdf(t.dataset.ctfile, t.files && t.files[0]);
+  if (t.dataset.ctfile) onPdf(t.dataset.ctfile, t.files, false);
+  if (t.dataset.ctadd) onPdf(t.dataset.ctadd, t.files, true);
   if (t.dataset.raw) onRaw(t.dataset.raw, t.files);
   if (t.dataset.a === 'agentpick') { const wf = wfOf(t.dataset.id); const roles = JSON.parse(JSON.stringify(wf.roles || {})); roles[t.dataset.r] = Object.assign({}, roles[t.dataset.r], { agentId: t.value || null }); save('workflows/' + wf.id, { roles }, true); }
   if (t.dataset.a === 'test-st') S.draft['test-st'] = t.value;
@@ -932,37 +952,70 @@ A['ct-new'] = async (d) => {
   await ref2.set({ wf: d.id, status: 'new', createdAt: nowISO(), createdBy: S.me && S.me.id, params: {}, cfg: { split: 2, flightBy: 'Ngày giao dịch', hotelBy: 'Ngày checkout/Ngày về' }, history: [] });
   location.hash = '#ct-' + ref2.id;
 };
-async function onPdf(id, file) {
-  if (!file) return; const ct = ctOf(id);
+const ctFiles = (ct) => (ct && Array.isArray(ct.files) && ct.files.length ? ct.files : (ct && ct.fileName ? [{ name: ct.fileName, assetId: ct.assetId || null, pages: ct.pages || 0 }] : []));
+const fileLabel = (i) => (i === 0 ? 'Hợp đồng' : 'Phụ lục ' + i);
+async function onPdf(id, list, append) {
+  const files = [...(list || [])].filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (!files.length) return; const ct = ctOf(id);
   if (!window.pdfjsLib) return toast('Không tải được bộ đọc PDF');
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
   S.busy['ex' + id] = 'Đang mở tệp…'; render();
   try {
-    const buf = await file.arrayBuffer();
-    await renderPdf(id, buf);
-    let assetId = ct.assetId || null;
-    if (assets) { try { const a = await assets.upload(new Blob([buf], { type: 'application/pdf' })); assetId = a.id; } catch (e) { toast('Không lưu được bản PDF vào kho, vẫn đọc được trong phiên này'); } }
-    await save('contracts/' + id, { fileName: file.name, pages: S.pdf[id].pages.length, assetId, status: 'draft', history: pushHist(ct.history, 'tải hợp đồng', file.name) }, true);
-    logEv(ct.wf, 'tải hợp đồng', file.name, id);
+    const add = []; for (const f of files) add.push({ name: f.name, buf: await f.arrayBuffer() });
+    let bufs = add; let meta = [];
+    if (append) { if (!S.pdfBufs[id]) await loadCtBufs(id); bufs = (S.pdfBufs[id] || []).concat(add); meta = ctFiles(ct).slice(0, (S.pdfBufs[id] || []).length); }
+    await renderPdfs(id, bufs);
+    for (const x of add) { let assetId = null; if (assets) { try { const a = await assets.upload(new Blob([x.buf], { type: 'application/pdf' })); assetId = a.id; } catch (e) { toast('Không lưu được ' + x.name + ' vào kho, vẫn đọc được trong phiên này'); } } meta.push({ name: x.name, assetId, pages: 0 }); }
+    S.pdf[id].files.forEach((f, i) => { if (meta[i]) meta[i].pages = f.to - f.from + 1; });
+    const names = meta.map((f) => f.name).join(' + ');
+    await save('contracts/' + id, { files: meta, fileName: meta[0].name, assetId: meta[0].assetId, pages: S.pdf[id].pages.length, status: ct.status === 'new' || !ct.status ? 'draft' : ct.status, history: pushHist(ct.history, append ? 'thêm phụ lục' : 'tải hợp đồng', add.map((x) => x.name).join(', ')) }, true);
+    logEv(ct.wf, append ? 'thêm phụ lục hợp đồng' : 'tải hợp đồng', names, id);
   } catch (e) { toast('Không đọc được PDF: ' + e.message); } finally { S.busy['ex' + id] = 0; render(); }
 }
-async function renderPdf(id, buf) {
-  const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-  const pages = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    S.busy['ex' + id] = 'Đang dựng trang ' + n + '/' + doc.numPages + '…'; schedule();
-    const page = await doc.getPage(n); const v0 = page.getViewport({ scale: 1 });
-    const mk = async (w, q) => { const vp = page.getViewport({ scale: w / v0.width }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return { url: c.toDataURL('image/jpeg', q), blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', q)) }; };
-    const big = await mk(1100, 0.72); const small = await mk(120, 0.6);
-    pages.push({ n, thumb: small.url, thumbFull: big.url, blob: big.blob });
-  }
-  S.pdf[id] = { pages };
+async function loadCtBufs(id) {
+  const ct = ctOf(id); const out = [];
+  for (const f of ctFiles(ct)) { if (!f.assetId) throw new Error('Tệp ' + f.name + ' chưa lưu vào kho, hãy chọn lại tệp'); const r = await fetch('/_blob/' + f.assetId); if (!r.ok) throw new Error('Không mở được ' + f.name); out.push({ name: f.name, buf: await r.arrayBuffer() }); }
+  S.pdfBufs[id] = out; return out;
 }
+async function renderPdfs(id, bufs) {
+  const pages = []; const files = [];
+  for (let k = 0; k < bufs.length; k++) {
+    const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(bufs[k].buf.slice(0)) }).promise; const from = pages.length + 1;
+    for (let n = 1; n <= doc.numPages; n++) {
+      S.busy['ex' + id] = 'Đang dựng ' + fileLabel(k).toLowerCase() + ' · trang ' + n + '/' + doc.numPages + '…'; schedule();
+      const page = await doc.getPage(n); const v0 = page.getViewport({ scale: 1 });
+      const mk = async (w, q) => { const vp = page.getViewport({ scale: w / v0.width }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return { url: c.toDataURL('image/jpeg', q), blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', q)) }; };
+      const big = await mk(1100, 0.72); const small = await mk(120, 0.6);
+      pages.push({ n: pages.length + 1, f: k, fn: n, thumb: small.url, thumbFull: big.url, blob: big.blob });
+    }
+    files.push({ name: bufs[k].name, from, to: pages.length });
+  }
+  S.pdf[id] = { pages, files }; S.pdfBufs[id] = bufs;
+}
+const pageRef = (pdf, n) => { const p = pdf && pdf.pages[n - 1]; if (!p || !pdf.files || pdf.files.length < 2) return 'Trang ' + n; return fileLabel(p.f) + ' · tr ' + p.fn; };
 A.reopen = async (d) => {
-  const ct = ctOf(d.id); if (!ct.assetId) return toast('Chưa có bản lưu, hãy chọn lại tệp');
   S.busy['ex' + d.id] = 'Đang mở bản đã lưu…'; render();
-  try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; const r = await fetch('/_blob/' + ct.assetId); await renderPdf(d.id, await r.arrayBuffer()); } catch (e) { toast('Không mở được bản đã lưu, hãy chọn lại tệp'); } finally { S.busy['ex' + d.id] = 0; render(); }
+  try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; await renderPdfs(d.id, await loadCtBufs(d.id)); } catch (e) { toast(e.message || 'Không mở được bản đã lưu, hãy chọn lại tệp'); } finally { S.busy['ex' + d.id] = 0; render(); }
 };
+A['ct-rmfile'] = async (d) => {
+  const ct = ctOf(d.id); const files = ctFiles(ct); const k = +d.k; if (k === 0) return toast('Không xoá hợp đồng gốc. Muốn thay thì chọn lại toàn bộ tệp');
+  if (!(await ask('Bỏ ' + fileLabel(k).toLowerCase() + ' "' + files[k].name + '"', 'Lý do', { btn: 'Bỏ tệp' }))) return;
+  S.busy['ex' + d.id] = 'Đang dựng lại…'; render();
+  try { if (!S.pdfBufs[d.id]) await loadCtBufs(d.id); const bufs = S.pdfBufs[d.id].filter((x, i) => i !== k); await renderPdfs(d.id, bufs); const meta = files.filter((x, i) => i !== k); S.pdf[d.id].files.forEach((f, i) => { meta[i].pages = f.to - f.from + 1; }); await save('contracts/' + d.id, { files: meta, pages: S.pdf[d.id].pages.length, history: pushHist(ct.history, 'bỏ phụ lục', files[k].name) }, true); toast('Đã bỏ tệp. Số trang trích dẫn cũ có thể lệch: cho agent đọc lại'); }
+  catch (e) { toast(e.message); } finally { S.busy['ex' + d.id] = 0; render(); }
+};
+A['pol-add'] = async (d) => {
+  const ct = ctOf(d.id); const k = String(($('#pol-k') || {}).value || '').trim(); const t = ($('#pol-t') || {}).value || 'text'; if (!k) return toast('Nhập tên trường');
+  const pol = ctPolicy(ct).map(([id, kk, tt, src]) => ({ id, k: kk, t: tt, src: src || 'mau' })); let id = 'p_' + C.norm(k).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); if (!id || id === 'p_') id = 'p_' + Date.now().toString(36); while (pol.some((x) => x.id === id) || C.PARAM_LIST.some((x) => x.id === id)) id += '_2';
+  pol.push({ id, k, t, src: 'nguoi' }); delete S.draft['pol-k'];
+  await save('contracts/' + d.id, { policy: pol, history: pushHist(ct.history, 'thêm trường chính sách', k) }, true);
+};
+A['pol-del'] = async (d) => {
+  const ct = ctOf(d.id); const all = ctPolicy(ct); const row = all.find((x) => x[0] === d.p); if (!row) return;
+  const P = Object.assign({}, ct.params || {}); const had = P[d.p] && P[d.p].v; if (had && !(await ask('Xoá trường "' + row[1] + '"', 'Giá trị "' + String(P[d.p].v).slice(0, 80) + '" sẽ bị xoá. Lý do', { btn: 'Xoá trường' }))) return;
+  delete P[d.p]; const pol = all.filter((x) => x[0] !== d.p).map(([id, k, t, src]) => ({ id, k, t, src: src || 'mau' }));
+  await save('contracts/' + d.id, { policy: pol, params: P, policyRemoved: [...new Set((ct.policyRemoved || []).concat([d.p]))], history: pushHist(ct.history, 'xoá trường chính sách', row[1]) }, true);
+};
+A['pol-restore'] = async (d) => { const ct = ctOf(d.id); await save('contracts/' + d.id, { policyRemoved: [] }, true); toast('Lần đọc sau agent được đề xuất lại các trường đã xoá'); };
 A.extract = async (d) => {
   const ct = ctOf(d.id); const wf = wfOf(ct.wf); const pdf = S.pdf[d.id]; if (!pdf) return;
   const m = agentOf(wf, 'ketoan') || MODELS[1]; const SK = skillBlockStep(roleAgent(wf, 'ketoan'), ['extract', 'general'], stepSkills(wf, (x) => x.kind === 'extract'), ctName(ct));
@@ -970,32 +1023,42 @@ A.extract = async (d) => {
   if (lim && lim.images === false) return toast('Phiên này chưa cho gửi ảnh cho Claude, hãy nhập tham số bằng tay');
   const limN = lim && [lim.maxImages, lim.maxImagesPerCall, lim.images].find((x) => typeof x === 'number' && x > 0);
   let per = Math.max(1, Math.min(4, limN || 4));
-  const spec = C.PARAM_LIST.map((p) => '- ' + p.id + ': ' + p.k + (p.t === 'money' ? ' (số tiền VND, điền thêm "number")' : p.t === 'int' || p.t === 'pct' ? ' (số, điền thêm "number")' : '')).join('\n');
-  const found = Object.assign({}, ct.params || {});
+  const fl = (p) => '- ' + p.id + ': ' + p.k + (p.t === 'money' ? ' (số tiền VND, điền thêm "number")' : p.t === 'int' || p.t === 'pct' ? ' (số, điền thêm "number")' : '');
+  const spec = C.PARAMS[0][1].concat(C.PARAMS[1][1]).map(([id, k, t]) => fl({ id, k, t })).join('\n');
+  const removed = new Set(ct.policyRemoved || []);
+  const pol = ctPolicy(ct).map(([id, k, t, src]) => ({ id, k, t, src: src || 'mau' }));
+  const std = POLICY_STD.filter(([id]) => !removed.has(id)).map(([id, k, t]) => '- ' + id + ': ' + k + ' (' + t + ')').join('\n');
+  const polSpec = () => (pol.length ? 'Trường đã có của hợp đồng này:\n' + pol.map(fl).join('\n') + '\n' : '') + 'Mã chuẩn (dùng đúng mã này nếu điều khoản cùng nghĩa):\n' + std + (removed.size ? '\nKHÔNG đề xuất lại các mã người đã xoá: ' + [...removed].join(', ') : '');
+  const found = Object.assign({}, ct.params || {}); const fromFile = {};
   await save('contracts/' + ct.id, { status: 'extracting' }, true);
   try {
     for (let i = 0; i < pdf.pages.length;) {
       const B = pdf.pages.slice(i, i + per);
       S.busy['ex' + d.id] = 'Agent đang đọc trang ' + B[0].n + '–' + B[B.length - 1].n + ' / ' + pdf.pages.length; render();
-      const prompt = SK.text + 'Bạn là agent đọc hợp đồng cung cấp dịch vụ (vé máy bay, khách sạn) giữa công ty du lịch và khách doanh nghiệp. Các ảnh đính kèm là trang ' + B.map((p) => p.n).join(', ') + ' (theo đúng thứ tự) của bản scan hợp đồng.\n'
-        + 'Tìm các tham số sau nếu chúng xuất hiện trên những trang này:\n' + spec + '\n\nQuy tắc: chỉ ghi điều thực sự đọc thấy, không suy đoán; "quote" là câu trích nguyên văn ngắn (dưới 200 ký tự); "page" là số trang chứa câu trích; "confidence" từ 0 đến 1. Với định mức phòng, ghi mức cho từng nhóm chức danh như văn bản. Nếu không thấy tham số nào thì trả mảng rỗng.\n'
-        + 'Trả đúng một đối tượng JSON: {"params":[{"id":"...","value":"giá trị ngắn tiếng Việt","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}]}';
+      const multi = (pdf.files || []).length > 1;
+      const prompt = SK.text + 'Bạn là agent đọc hợp đồng cung cấp dịch vụ (vé máy bay, khách sạn) giữa công ty du lịch và khách doanh nghiệp. Bộ hồ sơ gồm ' + (multi ? pdf.files.map((f, k) => fileLabel(k) + ' "' + f.name + '" (trang ' + f.from + '–' + f.to + ')').join(', ') : 'một tệp hợp đồng') + '. Các ảnh đính kèm là trang ' + B.map((p) => p.n + (multi ? ' (' + fileLabel(p.f) + ', trang ' + p.fn + ' của tệp)' : '')).join(', ') + ' theo đúng thứ tự.\n'
+        + (multi ? 'Phụ lục sửa đổi, bổ sung hay thay thế điều khoản nào thì điều khoản đó lấy theo phụ lục (phụ lục số lớn hơn mới hơn). Ghi trích dẫn từ đúng tệp đã dùng.\n' : '')
+        + 'A) Tìm các tham số sau nếu chúng xuất hiện trên những trang này:\n' + spec + '\n\nB) Phần GIÁ VÀ CHÍNH SÁCH CÔNG TÁC khác nhau theo từng khách: tự tìm mọi điều khoản về giá và chính sách trên các trang này (thuế suất, phí dịch vụ theo loại vé/phòng, chiết khấu, trần giá, định mức phòng theo nhóm chức danh hoặc địa bàn, hạng vé, ghép phòng, phụ thu, đổi/hoàn/huỷ…). Mỗi mức riêng là một trường. ' + polSpec() + '\nĐiều khoản không khớp mã nào thì đặt mã mới dạng p_ten_khong_dau và một nhãn ngắn tiếng Việt. Chỉ đề xuất điều thật sự có trong văn bản.\n\n'
+        + 'Quy tắc: chỉ ghi điều thực sự đọc thấy, không suy đoán; "quote" là câu trích nguyên văn ngắn (dưới 200 ký tự); "page" là số trang (đánh số chung như trên) chứa câu trích; "confidence" từ 0 đến 1. Không thấy gì thì trả mảng rỗng.\n'
+        + 'Trả đúng một đối tượng JSON: {"params":[{"id":"...","value":"giá trị ngắn tiếng Việt","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}],"policy":[{"id":"mã chuẩn hoặc p_...","label":"nhãn ngắn","type":"money|pct|int|text","value":"...","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}]}';
       let t; try { t = await ai(wf, m, prompt, { images: B.map((p) => p.blob) }); } catch (e) { const mm = /at most (\d+) images?/i.exec(String((e && e.message) || '')); if (mm && +mm[1] < B.length && +mm[1] > 0) { per = +mm[1]; continue; } toast(e.message); break; }
       i += B.length;
       let j; try { j = parseJSON(t); } catch (e) { continue; }
-      (j.params || []).forEach((x) => { if (!x || !C.PARAM_LIST.some((p) => p.id === x.id)) return; const cur = found[x.id]; const c = +x.confidence || 0.5; if (cur && cur.src === 'nguoi') return; if (!cur || (cur.c || 0) < c) found[x.id] = { v: String(x.value == null ? '' : x.value), num: x.number == null ? null : +x.number, page: +x.page || B[0].n, quote: String(x.quote || ''), c, src: 'ai' }; });
-      await save('contracts/' + ct.id, { params: found }, true);
+      const put = (x) => { const cur = found[x.id]; const c = +x.confidence || 0.5; if (cur && cur.src === 'nguoi') return; const pg = +x.page || B[0].n; const fi = ((pdf.pages[pg - 1] || {}).f) || 0; const newer = cur && fromFile[x.id] != null && fi > fromFile[x.id] && c >= 0.6; if (!cur || newer || (cur.c || 0) < c) { found[x.id] = { v: String(x.value == null ? '' : x.value), num: x.number == null ? null : +x.number, page: pg, quote: String(x.quote || ''), c, src: 'ai', file: (pdf.files || [])[fi] ? pdf.files[fi].name : '' }; fromFile[x.id] = fi; } };
+      (j.params || []).forEach((x) => { if (x && C.PARAM_LIST.some((p) => p.id === x.id) && !POLICY_STD.some(([id]) => id === x.id)) put(x); else if (x && POLICY_STD.some(([id]) => id === x.id)) (j.policy = j.policy || []).push(x); });
+      (j.policy || []).forEach((x) => { if (!x || !x.id) return; let pid = String(x.id).trim(); const sd = POLICY_STD.find(([id]) => id === pid); if (!sd && !/^p_[a-z0-9_]{2,48}$/.test(pid)) pid = 'p_' + C.norm(String(x.label || pid)).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); if (removed.has(pid) || pid === 'p_') return; if (!pol.some((q) => q.id === pid)) pol.push({ id: pid, k: sd ? sd[1] : String(x.label || pid).slice(0, 80), t: sd ? sd[2] : (['money', 'pct', 'int', 'text'].includes(x.type) ? x.type : 'text'), src: 'ai' }); put(Object.assign({}, x, { id: pid })); });
+      await save('contracts/' + ct.id, { params: found, policy: pol }, true);
     }
     const code = (S.draft['cf-code'] || (ct.cfg || {}).code || '');
     const cfg = Object.assign({}, ct.cfg || {}); if (!code && found.ten) cfg.code = guessCode(found.ten.v);
-    await save('contracts/' + ct.id, { params: found, status: 'draft', cfg, custName: found.ten ? found.ten.v : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số · ' + m.name) }, true);
+    await save('contracts/' + ct.id, { params: found, policy: pol, status: 'draft', cfg, custName: found.ten ? found.ten.v : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số · ' + m.name) }, true);
     logEv(ct.wf, 'agent đọc hợp đồng', Object.keys(found).length + ' tham số', ct.id);
   } finally { S.busy['ex' + d.id] = 0; const c2 = ctOf(d.id); if (c2 && c2.status === 'extracting') save('contracts/' + ct.id, { status: 'draft' }, true).catch(() => {}); render(); }
 };
 const guessCode = (ten) => { const n = C.norm(ten); if (/ngoai thuong/.test(n)) return 'VIETCOMBANK'; if (/tien phong/.test(n)) return 'TPBANK'; return String(ten || '').toUpperCase().split(/\s+/).slice(-1)[0] || ''; };
 const collectParams = (ct) => {
   const P = JSON.parse(JSON.stringify(ct.params || {}));
-  C.PARAM_LIST.forEach((d) => { const el = $('#pv-' + d.id); if (!el) return; const v = el.value.trim(); const cur = P[d.id]; if (!cur && !v) return; if (!cur) { P[d.id] = { v, num: ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null, src: 'nguoi', ok: true }; return; } if (cur.v !== v) { if (cur.editedFrom == null && cur.src === 'ai') cur.editedFrom = cur.v; cur.v = v; cur.num = ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null; cur.ok = true; } });
+  ctList(ct).forEach((d) => { const el = $('#pv-' + d.id); if (!el) return; const v = el.value.trim(); const cur = P[d.id]; if (!cur && !v) return; if (!cur) { P[d.id] = { v, num: ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null, src: 'nguoi', ok: true }; return; } if (cur.v !== v) { if (cur.editedFrom == null && cur.src === 'ai') cur.editedFrom = cur.v; cur.v = v; cur.num = ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null; cur.ok = true; } });
   const cfg = Object.assign({}, ct.cfg || {}); const g = (id) => $('#' + id);
   if (g('cf-code')) cfg.code = g('cf-code').value.trim(); if (g('cf-split')) cfg.split = +g('cf-split').value; if (g('cf-fby')) cfg.flightBy = g('cf-fby').value; if (g('cf-hby')) cfg.hotelBy = g('cf-hby').value;
   return { P, cfg };
@@ -1034,7 +1097,7 @@ A['ct-review'] = async (d) => {
   try {
     const SK = skillBlockStep(roleAgent(wf, CR), ['review', 'config', 'general'], stepSkills(wf, (x) => x.kind === 'ctreview'), ctName(ct));
     const t = await ai(wf, m, SK.text + 'Bạn là agent hỗ trợ ' + RNAME[CR] + ' duyệt tham số hợp đồng trước khi đặt cấu hình. Tham số Kế toán nộp (JSON): ' + JSON.stringify(Object.fromEntries(Object.entries(ct.params || {}).map(([k, x]) => [k, { v: x.v, trang: x.page, tincay: x.c, suaTu: x.editedFrom }]))) + '\nCách dựng bảng kê: ' + JSON.stringify(ct.cfg || {}) + '\nNguyên tắc công ty: ' + ((wf.rules || {}).soft || []).join('; ') + '\nViết 3–5 câu tiếng Việt: điều cần ' + RNAME[CR] + ' quyết định (ví dụ kỳ bảng kê thực tế khác hợp đồng), giá trị đáng ngờ, điểm cần đối chiếu. Không bịa số. Gắn cờ cho từng tham số đã có giá trị: level "block" khi người duyệt phải quyết định trước khi duyệt (giá trị khác cách đang làm thực tế hoặc mâu thuẫn), "warn" khi cần lưu ý, "ok" khi khớp; note dưới 15 từ. Trả JSON {"text":"...","flags":[{"id":"<mã tham số>","level":"block|warn|ok","note":"..."}]}');
-    const j = parseJSON(t); const flags = (Array.isArray(j.flags) ? j.flags : []).filter((f) => f && C.PARAM_LIST.some((p) => p.id === f.id) && ['block', 'warn', 'ok'].includes(f.level)).map((f) => ({ id: f.id, level: f.level, note: String(f.note || '').slice(0, 160) }));
+    const j = parseJSON(t); const flags = (Array.isArray(j.flags) ? j.flags : []).filter((f) => f && ctList(ct).some((p) => p.id === f.id) && ['block', 'warn', 'ok'].includes(f.level)).map((f) => ({ id: f.id, level: f.level, note: String(f.note || '').slice(0, 160) }));
     await save('contracts/' + d.id, { review: { text: j.text || '', flags, agent: (roleAgent(wf, CR) || {}).name || '', model: m.name, at: nowISO() } }, true);
   } catch (e) { toast(e.message); } finally { S.busy['cr' + d.id] = 0; render(); }
 };
@@ -1048,7 +1111,7 @@ A['ct-approve'] = async (d) => {
   await save('contracts/' + d.id, { params: P, cfg, status: (wf.options && wf.options.stage2 === false) || !findStep(wf, (x) => x.kind === 'config' || x.kind === 'activate') ? 'active' : 'approved', approvedBy: S.me.id, history: pushHist(ct.history, 'duyệt tham số', note) }, true);
   clearDrafts(['pv-', 'cf-']); logEv(ct.wf, 'duyệt tham số hợp đồng', ctName(ct), ct.id); toast('Đã duyệt, chuyển người thiết lập đặt cấu hình');
 };
-A['ct-return'] = async (d) => { const ct = ctOf(d.id); const PD = ct.pdec || {}; const pre = Object.keys(PD).filter((k) => PD[k].v === 'ret').map((k) => ((C.PARAM_LIST.find((p) => p.id === k) || {}).k || k) + (PD[k].note ? ': ' + PD[k].note : '')).join('; '); const n = await ask('Trả về Kế toán', 'Lý do trả về', { btn: 'Trả về', value: pre }); if (!n) return; await save('contracts/' + d.id, { status: 'returned', returnNote: n, pdec: {}, history: pushHist(ct.history, 'trả về', n) }, true); logEv(ct.wf, 'trả về hợp đồng', n, ct.id); };
+A['ct-return'] = async (d) => { const ct = ctOf(d.id); const PD = ct.pdec || {}; const pre = Object.keys(PD).filter((k) => PD[k].v === 'ret').map((k) => ((ctList(ct).find((p) => p.id === k) || {}).k || k) + (PD[k].note ? ': ' + PD[k].note : '')).join('; '); const n = await ask('Trả về Kế toán', 'Lý do trả về', { btn: 'Trả về', value: pre }); if (!n) return; await save('contracts/' + d.id, { status: 'returned', returnNote: n, pdec: {}, history: pushHist(ct.history, 'trả về', n) }, true); logEv(ct.wf, 'trả về hợp đồng', n, ct.id); };
 A['cfg-tick'] = async (d, el) => { const ct = ctOf(d.id); const items = JSON.parse(JSON.stringify((ct.config || {}).items || {})); const old = $('#old-' + d.k); items[d.k] = { done: el.checked, old: old ? old.value.trim() : '', at: nowISO(), by: S.me.id }; await save('contracts/' + d.id, { config: Object.assign({}, ct.config || {}, { items, started: true }) }, true); };
 A['cfg-done'] = async (d) => {
   const ct = ctOf(d.id); const items = (ct.config || {}).items || {}; const miss = CONFIG_ITEMS.filter(([k]) => !(items[k] || {}).done);
@@ -1271,9 +1334,13 @@ A.review = async (d) => {
     const AG = roleAgent(wf, d.r); const SK = skillBlockStep(AG, d.r === 'ketoan' ? ['build', 'review', 'general'] : ['review', 'general'], stepSkills(wf, d.r === 'ketoan' ? (x) => x.kind === 'build' : (x, g) => x.approval && x.role === d.r && g.num === 3), [s.customerName, s.customerCode].filter(Boolean).join(' '));
     const prompt = SK.text + 'Bạn là ' + (AG ? AG.name : ((ROLES.find((r) => r.id === d.r) || {}).agent)) + ', agent hỗ trợ vai trò ' + RNAME[d.r] + ' rà bảng kê dịch vụ gửi khách. Trọng tâm: ' + lens.f + '.\nKhách: ' + s.customerName + '. Kỳ ' + dshow(s.from) + '–' + dshow(s.to) + '.\nTham số hợp đồng: ' + JSON.stringify(X.p) + '\nTổng: ' + JSON.stringify(X.T) + '\nĐã tự xử lý khi dựng: ' + JSON.stringify(s.notes || {}) + '\nKết quả máy kiểm:\n' + (ck || 'không có') + '\n15 dòng giá trị lớn nhất:\n' + top + '\nXử lý dòng của người:\n' + (notesT || 'chưa có') + '\nNguyên tắc mềm của công ty: ' + ((wf.rules || {}).soft || []).join('; ')
       + '\n\nViết bằng tiếng Việt. Chỉ dựa trên dữ liệu trên, không bịa. Tối đa 5 phát hiện, xếp theo mức quan trọng. Dùng đúng mã dòng (f12, h3) đã cho. action "exclude" chỉ khi chắc dòng không được tính cho khách.\nVIẾT NGẮN, DỄ HIỂU như nhắn cho đồng nghiệp kế toán: câu đơn, không thuật ngữ kỹ thuật, không nhắc tên cột gốc, mã máy kiểm hay JSON, không lặp lại điều máy kiểm đã báo. Không chắc thì bỏ, đừng viết dè dắt. summary: 1 câu, tối đa 20 chữ. title: tối đa 10 chữ, nêu vấn đề. detail: 1 câu, tối đa 25 chữ, nêu số tiền hoặc số dòng và việc cần làm.\nTrả đúng một JSON: {"summary":"1 câu ngắn","findings":[{"severity":"high|medium|low","title":"tối đa 10 chữ","detail":"1 câu ngắn, có số trước → sau nếu có","rowIds":["f12"],"action":"exclude|review|none"}]}';
-    const j = parseJSON(await ai(wf, m, tailor(prompt))); j.findings = dedup(j.findings || []);
+    const spl = splitStep(wf, d.r); const pn = priorNotes(s, d.r);
+    const splitTxt = spl ? '\n\nBẠN LÀ BƯỚC "AGENT DUYỆT" CỦA ' + RNAME[d.r].toUpperCase() + ': bạn duyệt trước, rồi người giữ vai trò ' + RNAME[d.r] + ' quyết định dựa trên kết luận và lưu ý của bạn. Xem cả ghi chú và kết luận của các cấp trước:\n' + (pn.map((x) => '- ' + x.who + ' (' + x.act + (x.verdict ? ', ' + x.verdict : '') + '): ' + (x.note || 'không ghi chú')).join('\n') || '- chưa có') + '\nThêm vào JSON trường "verdict": "dat" (không có gì cần sửa), "dat_luu_y" (duyệt được nhưng người cần xem các lưu ý trong findings), "tra_ve" (có lỗi phải sửa trước khi đi tiếp, nêu rõ trong findings).' : '';
+    const j = parseJSON(await ai(wf, m, tailor(prompt) + splitTxt)); j.findings = dedup(j.findings || []);
     const reviews = Object.assign({}, s.reviews || {}); reviews[d.r] = { at: nowISO(), model: m.name, agentId: AG ? AG.id : null, agentName: AG ? AG.name : '', skills: SK.used, summary: String(j.summary || '') + (nDup ? ' (Đã bỏ ' + nDup + ' điểm trùng với bước khác.)' : ''), focus: lens.f, findings: (j.findings || []).slice(0, 5).map((f) => ({ severity: f.severity, title: String(f.title || ''), detail: String(f.detail || ''), rowIds: (f.rowIds || []).filter((x) => /^[fh]\d+$/.test(x)), action: f.action })) };
-    await save('statements/' + d.id, { reviews }, true); logEv(s.wf, 'agent rà bảng kê (' + RNAME[d.r] + ')', (j.findings || []).length + ' phát hiện', d.id);
+    const up = { reviews };
+    if (spl) { const vd = VERDICT[j.verdict] ? j.verdict : (reviews[d.r].findings.length ? 'dat_luu_y' : 'dat'); reviews[d.r].verdict = vd; reviews[d.r].split = true; const s2 = stOf(d.id) || s; up.approvals = (s2.approvals || []).concat([{ role: d.r, uid: S.me.id, act: 'agent duyệt', viaAgent: AG ? AG.id : null, agentName: AG ? AG.name : '', verdict: vd, note: reviews[d.r].summary, at: nowISO() }]); }
+    await save('statements/' + d.id, up, true); logEv(s.wf, spl ? 'agent duyệt bảng kê (' + RNAME[d.r] + ')' : 'agent rà bảng kê (' + RNAME[d.r] + ')', (spl ? (VERDICT[reviews[d.r].verdict] || [''])[0] + ' · ' : '') + (j.findings || []).length + ' phát hiện', d.id);
   } catch (e) { toast(e.message); } finally { S.busy['rv' + d.id] = 0; render(); }
 };
 A.dec = async (d) => {
@@ -1285,14 +1352,15 @@ A.dec = async (d) => {
   const agid = reviews[d.r].agentId; const ag = agid && S.agents.find((g) => g.id === agid); if (ag) { const st = Object.assign({ agree: 0, disagree: 0 }, ag.stats || {}); st[d.v === 'agree' ? 'agree' : 'disagree'] += 1; save('agents/' + agid, { stats: st }, true).catch(() => {}); }
   await save('statements/' + d.id, up, true); logEv(s.wf, (d.v === 'agree' ? 'đồng ý' : 'không đồng ý') + ' với agent', f.title + (note ? ' · ' + note : ''), d.id);
 };
-A['st-submit'] = async (d) => { const s = stOf(d.id); const X = stState(s); const ch = chainOf(wfOf(s.wf), Object.assign({}, s, { totals: X.T, openErr: X.openErr })); const first = ch[0]; await save('statements/' + d.id, { status: first ? 'review' : 'approved', at: first ? first.role : null, totals: X.T, returnNote: '', approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'nộp', at: nowISO() }]) }, true); logEv(s.wf, 'nộp bảng kê', stLabel(s) + ' · ' + vnd(X.T.total) + ' đ', d.id); toast(first ? 'Đã nộp cho ' + RNAME[first.role] : 'Đã nộp, không có bước duyệt nào'); };
+A['st-submit'] = async (d) => { const s = stOf(d.id); const X = stState(s); const ch = chainOf(wfOf(s.wf), Object.assign({}, s, { totals: X.T, openErr: X.openErr })); const first = ch[0]; await save('statements/' + d.id, { status: first ? 'review' : 'approved', at: first ? first.role : null, totals: X.T, returnNote: '', approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'nộp', at: nowISO() }]) }, true); logEv(s.wf, 'nộp bảng kê', stLabel(s) + ' · ' + vnd(X.T.total) + ' đ', d.id); toast(first ? 'Đã nộp cho ' + RNAME[first.role] : 'Đã nộp, không có bước duyệt nào'); if (first) autoAgentApprove(d.id, first.role); };
 A['st-approve'] = async (d) => {
   const s = stOf(d.id); const wf = wfOf(s.wf); const r = d.r;
   const rv = (s.reviews || {})[r]; const dis = rv && (rv.findings || []).some((f) => f.decision && f.decision.v === 'disagree');
-  const note = await ask('Duyệt bảng kê ' + stLabel(s), dis ? 'Ghi chú (bạn có ý khác agent)' : 'Ghi chú (không bắt buộc)', { btn: 'Duyệt', optional: true }); if (note == null) return;
+  const against = splitStep(wf, r) && rvFresh(s, r) && verdictOf(rv) === 'tra_ve';
+  const note = await ask('Duyệt bảng kê ' + stLabel(s), against ? 'Agent đề nghị trả về. Lý do bạn vẫn duyệt (bắt buộc)' : dis ? 'Ghi chú (bạn có ý khác agent)' : 'Ghi chú (không bắt buộc)', { btn: 'Duyệt', optional: !against }); if (note == null || (against && !note)) return;
   const ch = chainOf(wf, s); const i = ch.findIndex((x) => x.role === r); const nx = i >= 0 ? ch[i + 1] : ch.find((x) => x.role !== r && !(s.approvals || []).some((a) => a.role === x.role && a.act === 'duyệt'));
-  await save('statements/' + d.id, { status: nx ? 'review' : 'approved', at: nx ? nx.role : null, approvals: (s.approvals || []).concat([{ role: r, uid: S.me.id, act: 'duyệt', note, at: nowISO() }]) }, true);
-  logEv(s.wf, 'duyệt bảng kê (' + RNAME[r] + ')', stLabel(s), d.id); toast('Đã duyệt');
+  await save('statements/' + d.id, { status: nx ? 'review' : 'approved', at: nx ? nx.role : null, approvals: (s.approvals || []).concat([{ role: r, uid: S.me.id, act: 'duyệt', note, at: nowISO(), againstAgent: against || undefined }]) }, true);
+  logEv(s.wf, 'duyệt bảng kê (' + RNAME[r] + ')', stLabel(s), d.id); toast('Đã duyệt'); if (nx) autoAgentApprove(d.id, nx.role);
 };
 A['st-return'] = async (d) => { const s = stOf(d.id); const n = await ask('Trả bảng kê về Kế toán', 'Lý do trả về', { btn: 'Trả về' }); if (!n) return; await save('statements/' + d.id, { status: 'returned', returnNote: n, approvals: (s.approvals || []).concat([{ role: d.r, uid: S.me.id, act: 'trả về', note: n, at: nowISO() }]) }, true); logEv(s.wf, 'trả về bảng kê', n, d.id); };
 const fileName = (s) => (s.code || 'KH') + '_' + periodName(s).replace(/[ .]/g, '_') + (s.version > 1 ? '_v' + s.version : '') + '.xlsx';
@@ -1894,6 +1962,15 @@ const stagesOf = (wf) => (wf && wf.stages && wf.stages.length ? wf.stages : with
 const codeOf = (stg, i) => stg.num + '.' + (i + 1);
 const findStep = (wf, pred) => { for (const g of stagesOf(wf)) { const i = g.steps.findIndex((b) => pred(b, g)); if (i >= 0) return Object.assign({ code: codeOf(g, i), stage: g }, g.steps[i]); } return null; };
 /* chuỗi duyệt chặng 3 theo các bước đã tuỳ biến */
+/* bước duyệt tách 2: agent của vai trò duyệt trước (ghi kết luận), người duyệt sau dựa trên kết quả đó */
+const CZ_SPLIT = [['gop', 'Một bước: người duyệt, agent đề xuất'], ['tach', 'Hai bước: agent duyệt → người duyệt']];
+const splitStep = (wf, r) => (r && r !== 'ketoan' ? findStep(wf, (x, g) => g.num === 3 && x.approval && x.role === r && x.split === 'tach') : null);
+const lastSubmitAt = (s) => ((s.approvals || []).filter((a) => a.act === 'nộp').pop() || {}).at || '';
+const rvFresh = (s, r) => { const rv = (s.reviews || {})[r]; return !!(rv && String(rv.at || '') >= String(lastSubmitAt(s))); };
+const VERDICT = { dat: ['Agent: Đạt', 'ok'], dat_luu_y: ['Agent: Đạt, có lưu ý', 'warn'], tra_ve: ['Agent: Đề nghị trả về', 'err'] };
+const verdictOf = (rv) => (rv ? (VERDICT[rv.verdict] ? rv.verdict : ((rv.findings || []).length ? 'dat_luu_y' : 'dat')) : null);
+const autoAgentApprove = (sid, r) => { const s = stOf(sid); const wf = s && wfOf(s.wf); if (!s || !splitStep(wf, r) || !agentOf(wf, r) || rvFresh(s, r)) return; setTimeout(() => { Promise.resolve(A.review({ id: sid, r })).catch(() => {}); }, 600); };
+const priorNotes = (s, r) => (s.approvals || []).filter((a) => a.role !== r && (a.note || a.act === 'agent duyệt') && String(a.at || '') >= String(lastSubmitAt(s))).map((a) => ({ who: (a.act === 'agent duyệt' ? 'Agent ' + (a.agentName || '') + ' của ' : '') + (RNAME[a.role] || a.role), act: a.act, verdict: a.verdict, note: a.note || '', at: a.at }));
 function chainOf(wf, s) {
   const g = stagesOf(wf).find((x) => x.num === 3); if (!g) return [];
   const thr = (wf.options || {}).ceoThreshold || 2500000000; const tot = ((s && s.totals) || {}).total || 0;
@@ -1943,7 +2020,7 @@ function vCustomize(wf) {
   const agentHint = (b) => { const ag = roleAgent(wf, b.role); return ag ? ag.name : 'agent mặc định'; };
   const nav = '<nav aria-label="Chặng và bước" class="card" style="padding:12px;gap:4px">' + stages.map((g) => '<div class="col" style="gap:2px"><span class="eyebrow" style="padding:8px 8px 4px">Chặng ' + g.num + ' · ' + esc(g.name) + '</span>' + g.steps.map((b, i) => { const on = b.id === sel.id; return '<button type="button" class="czrow' + (on ? ' on' : '') + '" data-a="cz-sel" data-v="' + esc(b.id) + '" aria-pressed="' + on + '"><span class="mono">' + codeOf(g, i) + '</span><span style="flex:1;text-align:left">' + esc(b.name || 'Bước chưa đặt tên') + '</span>' + (errIds.has(b.id) ? '<span class="dot" style="background:var(--color-content-negative)" title="Có lỗi"></span>' : '') + (b.mode !== 'agent' ? '<span class="dot" style="background:var(--color-action-theme-primary)" title="Người"></span>' : '') + (b.mode !== 'nguoi' ? '<span class="dot" style="background:var(--color-action-accent-primary)" title="Agent"></span>' : '') + '</button>'; }).join('') + '<button type="button" class="czrow add" data-a="cz-add" data-v="' + g.num + '">' + ic('plus', 's') + 'Thêm bước</button></div>').join('') + '<div class="sep" style="margin:8px 0"></div><span class="eyebrow" style="padding:0 8px">Vai trò</span><div class="row" style="gap:4px;padding:0 8px 8px">' + ['admin'].concat(rolesOfWf(wf).map((r) => r.id)).map((r) => { const cr = (wf.customRoles || []).some((x) => x.id === r); return chip(rolesUsed.has(r) ? 'chip-p' : 'chip-n', (RNAME[r] || r) + (rolesUsed.has(r) ? '' : ' · chưa dùng')) + (cr && !rolesUsed.has(r) ? '<button type="button" class="btn ghost sm" style="min-height:20px;padding:0 4px;margin-left:-4px" data-a="cz-role-del" data-v="' + esc(r) + '" aria-label="Xoá vai trò ' + esc(RNAME[r]) + '">×</button>' : ''); }).join('') + '</div><button type="button" class="czrow add" data-a="cz-role-new">' + ic('plus', 's') + 'Thêm vai trò</button></nav>';
   const diagram = '<section class="card" aria-label="Sơ đồ chặng" style="gap:0;align-items:stretch"><span class="eyebrow">Chặng ' + cur.num + ' · ' + esc(cur.name) + '</span><span class="row small muted" style="margin:6px 0 4px">' + ic('right', 's') + 'Kích hoạt: ' + esc(cur.trigger) + '</span>'
-    + cur.steps.map((b, i) => { const on = b.id === sel.id; const er = errIds.has(b.id); const ss = sk(b); return '<span class="czline"></span><button type="button" class="czcard" data-a="cz-sel" data-v="' + esc(b.id) + '" style="' + (on ? 'border:2px solid var(--color-border-primary,var(--color-action-theme-primary))' : er ? 'border:1px solid var(--color-border-negative)' : '') + '"><span class="row" style="gap:8px"><span class="mono">' + codeOf(cur, i) + '</span><b style="flex:1;text-align:left">' + esc(b.name || 'Bước chưa đặt tên') + '</b>' + (/^n/.test(b.id) ? tag('Mới', 'ai') : '') + (b.locked ? ic('lock', 's muted') : '') + '</span><span class="row" style="gap:4px">' + (b.mode !== 'agent' ? chip('chip-p', CZ_ROLE[b.role] || 'Chưa có vai trò') : '') + (b.mode !== 'nguoi' ? (ss.length ? ss.map((k) => '<span class="chip-a">' + ic('spark', 's') + esc(k.name) + '</span>').join('') : '<span class="chip-a">' + ic('spark', 's') + esc(agentHint(b)) + '</span>') : '') + (er ? chip('chip-n', 'Chưa chọn skill') : '') + chip('chip-n', (CZ_COND.find((c) => c[0] === b.cond) || [, 'Luôn chạy'])[1] + ' · SLA ' + (b.sla || '–') + 'h') + '</span></button>'; }).join('')
+    + cur.steps.map((b, i) => { const on = b.id === sel.id; const er = errIds.has(b.id); const ss = sk(b); const SP = b.approval && b.split === 'tach' && b.role !== 'ketoan'; return (SP ? '<span class="czline"></span><button type="button" class="czcard" data-a="cz-sel" data-v="' + esc(b.id) + '" style="border-style:dashed"><span class="row" style="gap:8px"><span class="mono">' + codeOf(cur, i) + 'a</span><b style="flex:1;text-align:left">Agent của ' + esc(CZ_ROLE[b.role] || RNAME[b.role] || 'vai trò') + ' duyệt</b>' + tag('Agent', 'ai') + '</span><span class="row" style="gap:4px"><span class="chip-a">' + ic('spark', 's') + esc(agentHint(b)) + '</span>' + chip('chip-n', 'Kết luận: Đạt · Đạt có lưu ý · Đề nghị trả về') + '</span></button>' : '') + '<span class="czline"></span><button type="button" class="czcard" data-a="cz-sel" data-v="' + esc(b.id) + '" style="' + (on ? 'border:2px solid var(--color-border-primary,var(--color-action-theme-primary))' : er ? 'border:1px solid var(--color-border-negative)' : '') + '"><span class="row" style="gap:8px"><span class="mono">' + codeOf(cur, i) + (SP ? 'b' : '') + '</span><b style="flex:1;text-align:left">' + esc(b.name || 'Bước chưa đặt tên') + '' + (SP ? ' <span class="small muted" style="font-weight:400">· dựa trên kết quả agent</span>' : '') + '</b>' + (/^n/.test(b.id) ? tag('Mới', 'ai') : '') + (b.locked ? ic('lock', 's muted') : '') + '</span><span class="row" style="gap:4px">' + (b.mode !== 'agent' ? chip('chip-p', CZ_ROLE[b.role] || 'Chưa có vai trò') : '') + (b.mode !== 'nguoi' ? (ss.length ? ss.map((k) => '<span class="chip-a">' + ic('spark', 's') + esc(k.name) + '</span>').join('') : '<span class="chip-a">' + ic('spark', 's') + esc(agentHint(b)) + '</span>') : '') + (er ? chip('chip-n', 'Chưa chọn skill') : '') + chip('chip-n', (CZ_COND.find((c) => c[0] === b.cond) || [, 'Luôn chạy'])[1] + ' · SLA ' + (b.sla || '–') + 'h') + '</span></button>'; }).join('')
     + '<span class="czline"></span><span class="row small muted">' + ic('check', 's') + 'Đầu ra: ' + esc(cur.output) + '</span></section>';
   const roleOpts = [['admin', CZ_ROLE.admin]].concat(rolesOfWf(wf).map((r) => [r.id, r.name])).map(([k, l]) => '<option value="' + esc(k) + '"' + (sel.role === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '<option value="__new">+ Tạo vai trò mới…</option>';
   const sugg = SUGGEST[sel.code] || [];
@@ -1957,6 +2034,7 @@ function vCustomize(wf) {
     + '<div class="col" style="gap:8px"><span class="row"><span class="b">Skill của bước</span><span class="sp small muted">Đã chọn ' + (sel.skills || []).length + '</span></span>'
     + (sel.mode === 'nguoi' ? '<span class="small muted">Bước chỉ có người. Chọn một skill sẽ chuyển bước sang Người + agent.</span>' : '<span class="small muted">Cộng thêm vào skill sẵn có của ' + esc(roleAgent(wf, sel.role) ? roleAgent(wf, sel.role).name : 'agent mặc định của vai trò') + ' khi chạy bước này.</span>')
     + (live.length ? '<div class="col" style="gap:6px" role="group" aria-label="Chọn skill">' + pickable.map((k) => { const on = (sel.skills || []).includes(k.id); return '<button type="button" class="czsk' + (on ? ' on' : '') + '" data-a="cz-skill" data-id="' + esc(sel.id) + '" data-k="' + esc(k.id) + '" aria-pressed="' + on + '"><span class="box">' + (on ? ic('check', 's') : '') + '</span><span class="col" style="gap:2px;flex:1;text-align:left"><b>' + esc(k.name) + (sugg.includes(k.name) ? ' <span class="chip-p" style="font-weight:500">Mẫu gợi ý</span>' : '') + '</b><span class="small muted">' + esc(k.desc || '') + '</span><span class="small muted">v' + (k.current || 0) + ' · ' + esc(SK_KIND[k.kind] || 'Chung') + ' · Chỉ đọc</span></span></button>'; }).join('') + '</div><button type="button" class="btn ghost sm" data-a="tg" data-k="cz-all">' + (showAll ? 'Chỉ hiện skill hợp bước này' : 'Hiện tất cả skill') + '</button>' : '<div class="alert ai small">Công ty chưa có skill. <button class="btn sm ai" data-a="seed-starter">Tạo bộ khởi đầu</button></div>') + '</div>'
+    + (sel.approval && sel.role !== 'ketoan' ? '<label class="f">Cách duyệt<select data-czf="split" data-id="' + esc(sel.id) + '">' + CZ_SPLIT.map(([k, l]) => '<option value="' + k + '"' + ((sel.split || 'gop') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select><small>' + (sel.split === 'tach' ? 'Bảng kê tới bước này: agent của ' + esc(RNAME[sel.role] || 'vai trò') + ' tự duyệt và ghi kết luận (Đạt, Đạt có lưu ý, Đề nghị trả về). Người duyệt thấy kết luận, lưu ý và ghi chú các cấp trước rồi mới quyết. Áp dụng ngay cho bảng kê đang chờ ở bước này.' : 'Người duyệt bấm cho agent rà, quyết từng đề xuất rồi duyệt.') + '</small></label>' : '')
     + (sel.approval ? '<label class="f">Kiểu duyệt<select data-czf="duyet" data-id="' + esc(sel.id) + '">' + CZ_DUYET.map(([k, l]) => '<option value="' + k + '"' + ((sel.duyet || 'any') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' : '')
     + '<label class="f">Chạy khi<select data-czf="cond" data-id="' + esc(sel.id) + '">' + CZ_COND.map(([k, l]) => '<option value="' + k + '"' + ((sel.cond || 'luon') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>'
     + (sel.cond === 'vuot_nguong' ? '<label class="f">Ngưỡng tổng bảng kê (đ)<input type="text" inputmode="numeric" id="cz-thr" data-czthr="1" value="' + esc(dv('cz-thr', vnd((wf.options || {}).ceoThreshold || 2500000000))) + '"></label>' : '')
@@ -2097,7 +2175,7 @@ function stChatTools(c) {
 function ctChatContext(c) {
   const ct = ctOf(c.id); const P = ct.params || {};
   return 'Hợp đồng: ' + ctName(ct) + ', tệp ' + (ct.fileName || 'chưa tải') + (ct.pages ? ', ' + ct.pages + ' trang' : '') + '. Trạng thái: ' + (ctStName(ct) || ct.status) + '.\n'
-    + 'Tham số (giá trị, trang, câu trích, độ tin cậy 0–1, giá trị agent đọc trước khi người sửa): ' + JSON.stringify(Object.fromEntries(C.PARAM_LIST.map((p) => { const x = P[p.id]; return [p.k, x ? { v: x.v, trang: x.page, trich: x.quote, tinCay: x.c, suaTu: x.editedFrom, nguon: x.src } : 'chưa có']; }))) + '\n'
+    + 'Tham số (giá trị, trang, câu trích, độ tin cậy 0–1, giá trị agent đọc trước khi người sửa): ' + JSON.stringify(Object.fromEntries(ctList(ct).map((p) => { const x = P[p.id]; return [p.k, x ? { v: x.v, trang: x.page, trich: x.quote, tinCay: x.c, suaTu: x.editedFrom, nguon: x.src } : 'chưa có']; }))) + '\n'
     + 'Cách dựng bảng kê: ' + JSON.stringify(ct.cfg || {}) + (ct.review ? '\nAgent duyệt đã nhận xét: ' + ct.review.text : '') + (ct.returnNote ? '\nLý do bị trả về: ' + ct.returnNote : '')
     + '\nLịch sử: ' + ((ct.history || []).slice(-10).map((h) => (RNAME[h.role] || '') + ' ' + h.act + (h.note ? ': ' + h.note : '')).join('; ') || 'chưa có')
     + '\nBản PDF không gửi kèm trong chat: trả lời từ câu trích và số trang ở trên, cần đọc lại thì đề nghị người bấm "Cho agent đọc lại" hoặc mở trang đó.';
@@ -2258,7 +2336,7 @@ A['dm-act'] = async (d) => {
   const s = stOf(x.id); const w = s && wfOf(s.wf);
   if (!s || !REVIEWING.includes(s.status) || s.at !== x.r || !canAct(w, x.r)) return dmMark(a, d.m, d.i, 'Bảng kê không còn chờ bạn duyệt');
   const n = await ask((x.act === 'duyet' ? 'Duyệt' : 'Trả về') + ' bảng kê ' + stLabel(s), (x.act === 'duyet' ? 'Ghi chú' : 'Lý do trả về') + ' (agent soạn sẵn, sửa được)', { btn: x.act === 'duyet' ? 'Duyệt' : 'Trả về', value: x.note, optional: x.act === 'duyet' }); if (n == null || (x.act !== 'duyet' && !n)) return;
-  if (x.act === 'duyet') { const ch = chainOf(w, s); const i = ch.findIndex((y) => y.role === x.r); const nx = i >= 0 ? ch[i + 1] : null; await save('statements/' + s.id, { status: nx ? 'review' : 'approved', at: nx ? nx.role : null, approvals: (s.approvals || []).concat([{ role: x.r, uid: S.me.id, act: 'duyệt', note: n, at: nowISO(), viaAgent: a.id }]) }, true); logEv(s.wf, 'duyệt bảng kê (' + RNAME[x.r] + ')', stLabel(s) + ' · agent ' + a.name + ' soạn, người xác nhận', s.id); }
+  if (x.act === 'duyet') { const ch = chainOf(w, s); const i = ch.findIndex((y) => y.role === x.r); const nx = i >= 0 ? ch[i + 1] : ch.find((y) => y.role !== x.r && !(s.approvals || []).some((q) => q.role === y.role && q.act === 'duyệt')); setTimeout(() => { if (nx) autoAgentApprove(s.id, nx.role); }, 800); await save('statements/' + s.id, { status: nx ? 'review' : 'approved', at: nx ? nx.role : null, approvals: (s.approvals || []).concat([{ role: x.r, uid: S.me.id, act: 'duyệt', note: n, at: nowISO(), viaAgent: a.id }]) }, true); logEv(s.wf, 'duyệt bảng kê (' + RNAME[x.r] + ')', stLabel(s) + ' · agent ' + a.name + ' soạn, người xác nhận', s.id); }
   else { await save('statements/' + s.id, { status: 'returned', returnNote: n, approvals: (s.approvals || []).concat([{ role: x.r, uid: S.me.id, act: 'trả về', note: n, at: nowISO(), viaAgent: a.id }]) }, true); logEv(s.wf, 'trả về bảng kê', n + ' · agent ' + a.name + ' soạn, người xác nhận', s.id); }
   dmMark(a, d.m, d.i, 'Bạn đã xác nhận ' + (x.act === 'duyet' ? 'duyệt' : 'trả về') + ' · ' + tshow(nowISO()));
 };
@@ -2330,7 +2408,7 @@ async function runGateCt(id, rd) {
   await save('contracts/' + id, { gateLock: { r: '', round: rd, at: nowISO(), by: S.me.id } }, true);
   const t0 = Date.now(); await A['ct-review']({ id }); const c = ctOf(id); const w = wfOf(c.wf); const ag = roleAgent(w, ctRole(w));
   const rv = c.review; const okRv = rv && rv.at && Date.parse(rv.at) >= t0 - 5000; const blk = okRv ? (rv.flags || []).filter((f) => f.level === 'block') : []; const n = c.gateN || 0;
-  const pk = (f) => ((C.PARAM_LIST.find((p) => p.id === f.id) || {}).k || f.id) + (f.note ? ': ' + f.note : '');
+  const pk = (f) => ((ctList(c).find((p) => p.id === f.id) || {}).k || f.id) + (f.note ? ': ' + f.note : '');
   const base = { round: rd, at: nowISO(), agentId: ag ? ag.id : null, agentName: ag ? ag.name : '', from: { status: c.status } };
   if (blk.length && n < GATE_MAX) { const note = blk.map(pk).join('; '); await save('contracts/' + id, { status: 'returned', returnNote: 'Agent ' + base.agentName + ' trả về: ' + note, pdec: {}, gateN: n + 1, gate: Object.assign(base, { v: 'ret', note, round: String(+rd + 1) }), history: pushHist(c.history, 'agent trả về', note) }, true); logEv(c.wf, 'agent sàng lọc trả về hợp đồng', ctName(c) + ': ' + note, id); }
   else { await save('contracts/' + id, { gate: Object.assign(base, { v: 'fwd', note: !okRv ? 'Agent chưa rà được, chuyển thẳng cho người' : blk.length ? 'Agent đã trả về ' + n + ' lần; lần này chuyển cho người quyết' : 'Không có tham số cần chặn' }) }, true); logEv(c.wf, 'agent sàng lọc chuyển tiếp hợp đồng', ctName(c), id); }
