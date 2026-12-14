@@ -1,4 +1,4 @@
-// Worker máy chủ cho "Agent sàng lọc ở bước duyệt".
+// Worker máy chủ cho "Agent sàng lọc ở bước duyệt" và bước "Hai bước: agent duyệt → người duyệt".
 // Supabase (pg_cron) gọi mỗi phút. Không có việc thì trả về ngay; có việc thì mở chính trang web
 // trong Chromium chạy ngầm bằng tài khoản máy, để gateTick() của artifact tự rà soát như khi có người mở trang.
 // Nhờ vậy logic sàng lọc vẫn chỉ nằm ở một chỗ (artifact/app.js), không phải viết lại ở máy chủ.
@@ -30,6 +30,12 @@ export default async function handler(req, res) {
 
     const probe = /[?&]probe=1\b/.test(req.url || '');
     const before = probe ? [] : await findPending();
+    // trang có gateTick sẽ gọi AI lặp lại cho các bảng kê này (xem lib/gate.js): không mở trình duyệt, ghi lại để biết
+    if (!probe && before.conflicts && before.conflicts.length) {
+      const result = { pending: before.length, done: 0, conflict: before.conflicts, note: 'Bước bật cả Agent sàng lọc và Hai bước: tạm không chạy' };
+      await saveState({ lease_until: null, last_run: new Date().toISOString(), last_result: result });
+      return res.status(200).json(result);
+    }
     if (!before.length && !probe) { await saveState({ lease_until: null }); return res.status(200).json({ pending: 0 }); }
     sig = sigOf(before);
     const st = (await sb('/rest/v1/worker_state?select=*&name=eq.' + NAME))[0] || {};
@@ -43,7 +49,7 @@ export default async function handler(req, res) {
     const site = (process.env.SITE_URL || 'https://agentic-intelligent-os.vercel.app').replace(/\/$/, '');
     const chromium = (await import('@sparticuz/chromium')).default;
     const puppeteer = (await import('puppeteer-core')).default;
-    const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width: 1360, height: 900 } });
+    const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true, protocolTimeout: 240000, defaultViewport: { width: 1360, height: 900 } });
     const errors = [];
     let after = before;
     try {
@@ -60,9 +66,29 @@ export default async function handler(req, res) {
         await saveState({ lease_until: null });
         return res.status(200).json({ probe: true, ...info, errors: errors.slice(0, 5), ms: Date.now() - t0 });
       }
+      await page.waitForFunction(() => { const h = document.querySelector('#view h1'); return h && !/Đang tải/.test(h.textContent); }, { timeout: 60000 }).catch(() => {});
+      // "Hai bước: agent duyệt → người duyệt": làm như trình duyệt của người vừa duyệt (autoAgentApprove → A.review).
+      // Mở bảng kê (#st-<id>) để app tải dòng, rồi bấm nút thao tác "review" ẩn qua bộ xử lý data-a chung của app.
+      for (const x of before.filter((y) => y.kind === 'rv')) {
+        if (Date.now() - t0 > BUDGET_MS - 30000) break;
+        const lines = page.waitForResponse((r) => r.url().includes('collection=eq.stlines'), { timeout: 30000 }).catch(() => null);
+        await page.evaluate((id) => { location.hash = '#st-' + id; }, x.id);
+        await lines; await new Promise((r) => setTimeout(r, 1500));
+        const ai = page.waitForRequest((r) => r.url().includes('/api/sample') && r.method() === 'POST', { timeout: 15000 }).then(() => true).catch(() => false);
+        await page.evaluate((id, role) => {
+          const b = document.createElement('button'); b.hidden = true; b.dataset.a = 'review'; b.dataset.id = id; b.dataset.r = role;
+          document.body.appendChild(b); b.click(); b.remove();
+        }, x.id, x.role);
+        if (!(await ai)) { errors.push('rv ' + x.id + ': agent không bắt đầu duyệt'); continue; }
+        while (Date.now() - t0 < BUDGET_MS) { // chờ kết luận của agent được lưu
+          await new Promise((r) => setTimeout(r, 5000));
+          if (!(await findPending()).some((y) => y.kind === 'rv' && y.id === x.id && y.round === x.round)) break;
+        }
+      }
       // gateTick chạy khi dữ liệu đổi và mỗi 20 giây; chờ tới khi danh sách ban đầu xử lý xong hoặc hết giờ
-      const ids = new Set(before.map((x) => x.kind + ':' + x.id + ':' + x.round));
-      while (Date.now() - t0 < BUDGET_MS) {
+      const ids = new Set(before.filter((x) => x.kind !== 'rv').map((x) => x.kind + ':' + x.id + ':' + x.round));
+      if (!ids.size) after = await findPending();
+      while (ids.size && Date.now() - t0 < BUDGET_MS) {
         await new Promise((r) => setTimeout(r, 10000));
         after = await findPending();
         if (!after.some((x) => ids.has(x.kind + ':' + x.id + ':' + x.round))) break;

@@ -71,13 +71,15 @@ update public.profiles set is_admin = true where lower(email) = 'ten@congty.vn';
 
 ## Agent sàng lọc chạy ở máy chủ (`api/gate-worker.js`)
 
-Logic sàng lọc vẫn nằm trong artifact (`gateTick` trong `artifact/app.js`). Bản web thêm một worker để nó chạy cả khi không ai mở trang:
+Logic sàng lọc và agent duyệt vẫn nằm trong artifact (`gateTick`, `A.review` trong `artifact/app.js`). Bản web thêm một worker để chúng chạy cả khi không ai mở trang:
 
 - Supabase `pg_cron` (job `gate-worker`) gọi `POST /api/gate-worker` mỗi phút, kèm header `x-worker-secret` (khoá nằm trong Supabase Vault `gate_worker_secret` và Vercel env `GATE_WORKER_SECRET`).
 - Worker tìm hồ sơ đang chờ agent sàng lọc (`lib/gate.js`, cùng điều kiện với `gateTick`). Không có thì trả về ngay.
 - Có việc thì mở chính trang web trong Chromium chạy ngầm (`@sparticuz/chromium` + `puppeteer-core`) bằng tài khoản máy `gate-bot@agentic-intelligent-os.vercel.app` ("Agent sàng lọc (máy chủ)", quản trị toàn trang), chờ `gateTick` xử lý xong hoặc tối đa ~250 giây.
 - Bảng `worker_state` giữ khoá chống chạy chồng và kết quả lần chạy gần nhất; nếu cùng danh sách việc mà lần trước không tiến triển thì chờ 10 phút mới thử lại.
 - Kiểm tra nhanh: `POST /api/gate-worker?probe=1` (kèm khoá) mở trang bằng tài khoản máy rồi báo lại, không chờ việc.
+- **Bước "Hai bước: agent duyệt → người duyệt"** (`split: 'tach'`): artifact cho agent bước sau duyệt ngay trong trình duyệt của người vừa duyệt/nộp (`autoAgentApprove`). Nếu sau 3 phút kể từ lần duyệt/nộp gần nhất agent vẫn chưa duyệt (`rvFresh` sai, thường do người đó đóng trang), worker nhận việc (`kind: 'rv'`): mở `#st-<id>` để app tải dòng bảng kê rồi bấm thao tác `review` qua bộ xử lý `data-a` chung của app, chờ kết luận được lưu. Bước có bật Agent sàng lọc thì để `gateTick` lo.
+- **Chốt chặn**: bước bật cả Agent sàng lọc và "Hai bước" làm `gateTick` của artifact gọi agent lặp lại không dừng (mỗi lần agent duyệt thêm một dòng `approvals`, `stRound` đổi). Khi có bảng kê đang chờ ở bước như vậy, worker không mở trang và ghi `conflict` vào `worker_state.last_result`.
 
 ## Trò chuyện nhóm chỉ thành viên xem được
 
