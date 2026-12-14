@@ -234,8 +234,23 @@
   // một kênh realtime chung, báo cho các listener theo collection
   const listeners = new Set();
   let channel = null;
-  // sau mỗi lần ghi, tải lại ngay các listener của collection đó (không chờ realtime)
-  const pokeCol = (col) => listeners.forEach((l) => { if (l.col === col && l.poke) l.poke(0); });
+  // sau mỗi lần ghi, tải lại ngay các listener của collection đó (không chờ realtime) và chỉ báo ghi xong
+  // khi listener đã nhận dữ liệu mới, như runtime claude.ai: code ngay sau `await save()` đọc lại S.sts thấy bản mới
+  // (vd. runGateSt đọc kết quả A.review). Các lần ghi liên tiếp dùng chung một lần tải lại.
+  const REFRESH_CAP_MS = 8000;
+  const refresh = (l) => {
+    const want = (l.wseq = (l.wseq || 0) + 1);
+    l.chain = (l.chain || Promise.resolve()).then(() => {
+      if (!l.alive() || (l.done || 0) >= want) return;
+      const upTo = l.wseq; clearTimeout(l.t());
+      return Promise.resolve(l.run()).then(() => { l.done = upTo; });
+    }).catch(() => {});
+    return l.chain;
+  };
+  const pokeCol = (col) => {
+    const ps = []; listeners.forEach((l) => { if (l.col === col && l.run) ps.push(refresh(l)); });
+    return ps.length ? Promise.race([Promise.all(ps), new Promise((r) => setTimeout(r, REFRESH_CAP_MS))]) : Promise.resolve();
+  };
   function ensureChannel() {
     if (channel) return;
     channel = sb.channel('docs-all')
@@ -258,19 +273,19 @@
       await ready;
       const { error } = await sb.from('docs').upsert({ path: this.path, collection: this.col, id: this.id, data: value || {} });
       if (error) throw mapErr(error);
-      pokeCol(this.col);
+      await pokeCol(this.col);
     }
     async update(patch) {
       await ready;
       const { error } = await sb.rpc('doc_merge', { p_path: this.path, p_patch: patch || {} });
       if (error) throw mapErr(error);
-      pokeCol(this.col);
+      await pokeCol(this.col);
     }
     async delete() {
       await ready;
       const { error } = await sb.from('docs').delete().eq('path', this.path);
       if (error) throw mapErr(error);
-      pokeCol(this.col);
+      await pokeCol(this.col);
     }
     onSnapshot(next, onError) {
       const l = { col: this.col, run: () => this.get().then(next, (e) => onError && onError(e)) };
@@ -314,6 +329,7 @@
   function listen(l) {
     let t = 0, alive = true;
     l.poke = (ms) => { clearTimeout(t); t = setTimeout(() => alive && l.run(), ms == null ? 250 : ms); };
+    l.alive = () => alive; l.t = () => t;
     listeners.add(l);
     ready.then(() => { ensureChannel(); if (alive) l.run(); });
     return () => { alive = false; clearTimeout(t); listeners.delete(l); };

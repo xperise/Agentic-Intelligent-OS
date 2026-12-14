@@ -79,7 +79,8 @@ Logic sàng lọc và agent duyệt vẫn nằm trong artifact (`gateTick`, `A.r
 - Bảng `worker_state` giữ khoá chống chạy chồng và kết quả lần chạy gần nhất; nếu cùng danh sách việc mà lần trước không tiến triển thì chờ 10 phút mới thử lại.
 - Kiểm tra nhanh: `POST /api/gate-worker?probe=1` (kèm khoá) mở trang bằng tài khoản máy rồi báo lại, không chờ việc.
 - **Bước "Hai bước: agent duyệt → người duyệt"** (`split: 'tach'`): artifact cho agent bước sau duyệt ngay trong trình duyệt của người vừa duyệt/nộp (`autoAgentApprove`). Nếu sau 3 phút kể từ lần duyệt/nộp gần nhất agent vẫn chưa duyệt (`rvFresh` sai, thường do người đó đóng trang), worker nhận việc (`kind: 'rv'`): mở `#st-<id>` để app tải dòng bảng kê rồi bấm thao tác `review` qua bộ xử lý `data-a` chung của app, chờ kết luận được lưu. Bước có bật Agent sàng lọc thì để `gateTick` lo.
-- **Chốt chặn**: bước bật cả Agent sàng lọc và "Hai bước" làm `gateTick` của artifact gọi agent lặp lại không dừng (mỗi lần agent duyệt thêm một dòng `approvals`, `stRound` đổi). Khi có bảng kê đang chờ ở bước như vậy, worker không mở trang và ghi `conflict` vào `worker_state.last_result`.
+- `stRound` (vòng duyệt, dùng để biết agent sàng lọc đã chạy chưa) không tính dòng `approvals` "agent duyệt", giống `app.js` từ bản 2026-12-14; trước đó bước bật cả Agent sàng lọc và "Hai bước" làm agent chạy lặp lại không dừng.
+- Lớp giả lập `db` (`static/claude-shim.js`): `set` / `update` / `delete` chỉ xong khi các listener `onSnapshot` của collection đó đã nhận dữ liệu mới, như runtime claude.ai. Code ngay sau `await save()` (vd. `runGateSt` đọc kết quả `A.review`) thấy bản mới; trước đó agent sàng lọc luôn báo "chưa rà được" và không trả về.
 
 ## Trò chuyện nhóm chỉ thành viên xem được
 

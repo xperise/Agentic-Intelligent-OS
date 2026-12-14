@@ -2363,7 +2363,7 @@ A['skp-no'] = async (d) => { const k = S.skills.find((x) => x.id === d.id); cons
 /* ===== Agent sàng lọc ở bước duyệt: agent rà trước; chuyển tiếp tới người, hoặc trả về bước trước ===== */
 const GATE_MAX = 2;
 const apWho = (a) => a && a.agentId && !a.uid ? 'Agent ' + ((S.agents.find((g) => g.id === a.agentId) || {}).name || '') : pname(a && a.uid);
-const stRound = (s) => (s.approvals || []).length + '.' + (s.version || 1);
+const stRound = (s) => (s.approvals || []).filter((a) => a.act !== 'agent duyệt').length + '.' + (s.version || 1); // không tính dòng "agent duyệt" của bước Hai bước, để sàng lọc không chạy lại
 const ctRound = (c) => String((c.history || []).length);
 const gateOn = (w, r) => !!(w && ((w.gate || {}).st || {})[r]);
 const gateCtOn = (w) => !!(w && (w.gate || {}).ct);
@@ -2395,7 +2395,7 @@ async function runGateSt(id, r, rd) {
     const ch = chainOf(w, s); const i = ch.findIndex((x) => x.role === r); const prev = i > 0 ? ch[i - 1] : null;
     const note = blk.map((f) => f.title + ((f.rowIds || []).length ? ' [' + f.rowIds.slice(0, 6).join(', ') + ']' : '')).join('; ');
     G[r] = Object.assign(base, { v: 'ret', note, to: prev ? prev.role : 'ketoan' });
-    if (prev) G[prev.role] = { v: 'skip', round: ((s.approvals || []).length + 1) + '.' + (s.version || 1), at: nowISO(), note: 'Agent bước sau trả về: người quyết, agent không sàng lọc lại' };
+    if (prev) G[prev.role] = { v: 'skip', round: ((s.approvals || []).filter((a) => a.act !== 'agent duyệt').length + 1) + '.' + (s.version || 1), at: nowISO(), note: 'Agent bước sau trả về: người quyết, agent không sàng lọc lại' };
     const up = prev ? { status: 'review', at: prev.role } : { status: 'returned', returnNote: 'Agent ' + base.agentName + ' (' + RNAME[r] + ') trả về: ' + note };
     Object.assign(up, { gate: G, gateN: Object.assign({}, s.gateN || {}, { [r]: n + 1 }), approvals: (s.approvals || []).concat([{ role: r, uid: null, agentId: base.agentId, act: 'agent trả về', note, at: nowISO() }]) });
     await save('statements/' + id, up, true); logEv(s.wf, 'agent sàng lọc trả về (' + RNAME[r] + ')', stLabel(s) + ' → ' + (prev ? RNAME[prev.role] : 'Kế toán') + ': ' + note, id);

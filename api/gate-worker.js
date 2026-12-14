@@ -30,12 +30,6 @@ export default async function handler(req, res) {
 
     const probe = /[?&]probe=1\b/.test(req.url || '');
     const before = probe ? [] : await findPending();
-    // trang có gateTick sẽ gọi AI lặp lại cho các bảng kê này (xem lib/gate.js): không mở trình duyệt, ghi lại để biết
-    if (!probe && before.conflicts && before.conflicts.length) {
-      const result = { pending: before.length, done: 0, conflict: before.conflicts, note: 'Bước bật cả Agent sàng lọc và Hai bước: tạm không chạy' };
-      await saveState({ lease_until: null, last_run: new Date().toISOString(), last_result: result });
-      return res.status(200).json(result);
-    }
     if (!before.length && !probe) { await saveState({ lease_until: null }); return res.status(200).json({ pending: 0 }); }
     sig = sigOf(before);
     const st = (await sb('/rest/v1/worker_state?select=*&name=eq.' + NAME))[0] || {};
