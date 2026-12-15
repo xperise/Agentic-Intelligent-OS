@@ -187,10 +187,10 @@
         groups.forEach((g, gi) => {
           const name = safeSheet(fill(sh.sheetName || '{group}', { group: g }), used);
           const ws2 = wb.addWorksheet('tmp' + gi + '_' + (Date.now() % 100000)); const model = JSON.parse(JSON.stringify(proto.model)); model.name = ws2.name; model.id = ws2.id; ws2.model = model; ws2.orderNo = base + (gi + 1) / (groups.length + 1);
-          const maps = []; let rowsN = 0;
-          blocksOf(sh).forEach((blk) => { const r = fillBlock(ws2, blk, data, { filterG: { g, col } }); if (r) { maps.push(r.rowMap); rowsN += r.rows; } });
+          const maps = []; let rowsN = 0; const sums = {};
+          blocksOf(sh).forEach((blk) => { const r = fillBlock(ws2, blk, data, { filterG: { g, col } }); if (r) { maps.push(r.rowMap); rowsN += r.rows; Object.entries(r.sums || {}).forEach(([k, v]) => { sums[k] = (sums[k] || 0) + v; }); } });
           Object.entries(sh.cells || {}).forEach(([a, t]) => { ws2.getCell(a).value = fill(t, Object.assign({}, info, { group: g })); });
-          made.push({ g, name, maps, ws: ws2 }); stats.push({ sheet: name, rows: rowsN, group: g });
+          made.push({ g, name, maps, ws: ws2 }); stats.push({ sheet: name, rows: rowsN, group: g, sums });
         });
         wb.removeWorksheet(proto.id); made.forEach((m) => { m.ws.name = m.name; delete m.ws; }); groupSheets[sh.sheet] = made;
         continue;
