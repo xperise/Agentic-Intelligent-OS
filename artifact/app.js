@@ -1485,15 +1485,17 @@ A['st-approve'] = async (d) => {
 A['st-return'] = async (d) => { const s = stOf(d.id); const n = await ask('Trả bảng kê về Kế toán', 'Lý do trả về', { btn: 'Trả về' }); if (!n) return; const res = await returnSt(d.id, d.r, { note: n }); if (!res.ok) return toast(res.why); const rv = (s.reviews || {})[d.r]; if (rvFresh(s, d.r) && rv && verdictOf(rv) === 'dat') offerSkillNote(wfOf(s.wf), d.r, s, n); };
 const fileName = (s) => (s.code || 'KH') + '_' + periodName(s).replace(/[ .]/g, '_') + (s.version > 1 ? '_v' + s.version : '') + '.xlsx';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-/* file bảng kê gửi khách: theo mẫu agent dựng (file mẫu của khách nếu có) */
-async function buildFile(s) {
+/* file bảng kê gửi khách: theo mẫu agent dựng (file mẫu của khách nếu có).
+   opt.forCustomer: bản gửi khách bỏ các sheet nội bộ (template.internalSheets, mặc định "CẢNH BÁO"); bản tải về giữ đủ để kế toán kiểm. */
+const INTERNAL_SHEETS = ['CẢNH BÁO'];
+async function buildFile(s, opt) {
   const X = stState(s); if (X.empty) throw new Error('Chưa có dòng');
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
     const data = { flight: L.fullF.filter((o2, i) => !X.ex['f' + i]), hotel: L.fullH.filter((o2, i) => !X.ex['h' + i]) };
     if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     let out; const tp = s.plan.template || {};
-    if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); out = r.buf; }
+    if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const tp2 = opt && opt.forCustomer ? Object.assign({}, tp, { removeSheets: (tp.removeSheets || []).concat(tp.internalSheets || INTERNAL_SHEETS) }) : tp; const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp2, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); out = r.buf; }
     else { const book = C.renderBook(XLSX, tp, data, infoOf(s, X.ct)); if (book.errors.length) toast('Mẫu có lỗi: ' + book.errors[0]); out = XLSX.write(book.wb, { bookType: 'xlsx', type: 'array' }); }
     return { blob: new Blob([out], { type: XLSX_MIME }), name: fileName(s) };
   }
@@ -1545,8 +1547,8 @@ A.email = (d) => {
       S.draft.sendto = to.join(', ');
       if ((a === 'eml' || a === 'mailto') && X.ct && (m.querySelector('#em-save') || {}).checked) await saveMailContacts(X.ct, to, cc);
       if (a === 'copy') { try { await navigator.clipboard.writeText(sj + '\n\n' + bd); toast('Đã chép'); } catch (e) { toast('Không chép được, hãy bôi đen và chép tay'); } }
-      if (a === 'mailto') { let f = null; try { f = await buildFile(s); if (downloads) await downloads.save({ filename: f.name, data: f.blob }); } catch (e) { toast(e.message); } window.open('mailto:' + to.map(encodeURIComponent).join(',') + '?' + (cc.length ? 'cc=' + cc.map(encodeURIComponent).join(',') + '&' : '') + 'subject=' + encodeURIComponent(sj) + '&body=' + encodeURIComponent(bd + (f ? '\n\n(Đính kèm: ' + f.name + ')' : '')), '_blank'); toast('Đã tải file bảng kê, đính kèm vào thư vừa mở'); }
-      if (a === 'eml') { try { const f = await buildFile(s); const eml = await makeEml(to, cc, sj, bd, f, html); if (!downloads) return toast('Trang này chưa được phép tải file'); await downloads.save({ filename: f.name.replace(/\.xlsx$/i, '') + '.eml', data: new Blob([eml], { type: 'message/rfc822' }) }); logEv(s.wf, 'soạn email gửi khách', stLabel(s) + ' tới ' + to.join(', ') + (cc.length ? ' · CC ' + cc.join(', ') : ''), s.id); toast('Đã tải email kèm file. Mở file .eml bằng Outlook rồi bấm Gửi'); } catch (e) { toast('Chưa tạo được email: ' + e.message); } }
+      if (a === 'mailto') { let f = null; try { f = await buildFile(s, { forCustomer: true }); if (downloads) await downloads.save({ filename: f.name, data: f.blob }); } catch (e) { toast(e.message); } window.open('mailto:' + to.map(encodeURIComponent).join(',') + '?' + (cc.length ? 'cc=' + cc.map(encodeURIComponent).join(',') + '&' : '') + 'subject=' + encodeURIComponent(sj) + '&body=' + encodeURIComponent(bd + (f ? '\n\n(Đính kèm: ' + f.name + ')' : '')), '_blank'); toast('Đã tải file bảng kê, đính kèm vào thư vừa mở'); }
+      if (a === 'eml') { try { const f = await buildFile(s, { forCustomer: true }); const eml = await makeEml(to, cc, sj, bd, f, html); if (!downloads) return toast('Trang này chưa được phép tải file'); await downloads.save({ filename: f.name.replace(/\.xlsx$/i, '') + '.eml', data: new Blob([eml], { type: 'message/rfc822' }) }); logEv(s.wf, 'soạn email gửi khách', stLabel(s) + ' tới ' + to.join(', ') + (cc.length ? ' · CC ' + cc.join(', ') : ''), s.id); toast('Đã tải email kèm file. Mở file .eml bằng Outlook rồi bấm Gửi'); } catch (e) { toast('Chưa tạo được email: ' + e.message); } }
     });
 };
 const notifyChain = (s, kind, t) => { const wf = wfOf(s.wf); notify(['ketoan'].concat(chainOf(wf, s).map((x) => x.role)).flatMap((r) => roleUids(wf, r)), { kind, sid: s.id, wf: s.wf, tab: 'gui', t }); };
@@ -1996,7 +1998,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2026-12-17';
+const PACK_VERSION = '2026-12-18';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -2854,7 +2856,7 @@ A['mail-send'] = async (d) => {
   if (!mcp) return toast('Trang chưa dùng được Gmail. Kết nối Gmail trong claude.ai rồi mở lại trang; hoặc dùng "Soạn email" để gửi tay.');
   S.busy['send' + s.id] = 'Đang tạo file bảng kê…'; render();
   try {
-    const f = await buildFile(s); const xb = await b64buf(f.blob); const lg = await mailLogoB64();
+    const f = await buildFile(s, { forCustomer: true }); const xb = await b64buf(f.blob); const lg = await mailLogoB64();
     let html = mailHtml(s); if (lg) html = html.split('src="' + MAIL_LOGO + '"').join('src="cid:att1"');
     const input = { to: v.to, subject: v.sj, htmlBody: html, body: mailPlain(s), attachments: [{ content: xb, filename: f.name, mimeType: XLSX_MIME }].concat(lg ? [{ content: lg, filename: 'xperise-logo.png', mimeType: 'image/png', inline: true }] : []) };
     if (v.cc.length) input.cc = v.cc;

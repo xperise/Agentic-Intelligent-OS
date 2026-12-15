@@ -297,7 +297,10 @@
     const goneRe = gone.length ? new RegExp('(^|[^A-Za-z0-9_.])(' + gone.map((n) => "'" + n.replace(/'/g, "''").replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "'" + (/^[A-Za-z0-9_.]+$/.test(n) ? '|' + n.replace(/[.]/g, '\\.') : '')).join('|') + ')!', 'i') : null;
     // xoá kết quả cũ để Excel tính lại; chữ đỏ về chữ đen
     wb.worksheets.forEach((ws) => ws.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cell) => {
-      const v = cell.value; if (v && typeof v === 'object' && v.formula) cell.value = (/#REF!/.test(v.formula) || (goneRe && goneRe.test(v.formula))) ? null : { formula: v.formula };
+      const v = cell.value; if (v && typeof v === 'object' && v.formula) { let fx = v.formula;
+        /* công thức trỏ sang file Excel khác ('[1]Sheet'!A1, sót từ file gốc của khách): sheet cùng tên có trong file thì trỏ vào đó, không thì bỏ công thức (tránh #NAME?) */
+        if (/\[\d+\]/.test(fx)) { let bad = false; fx = fx.replace(/'\[\d+\]((?:[^']|'')+)'!|\[\d+\]([A-Za-z0-9_.]+)!/g, (m, q, u) => { const sn = (q || u).replace(/''/g, "'"); if (sn === ws.name) return ''; if (wb.getWorksheet(sn)) return quoteName(sn) + '!'; bad = true; return m; }); if (bad || /\[\d+\]/.test(fx)) fx = null; }
+        cell.value = (!fx || /#REF!/.test(fx) || (goneRe && goneRe.test(fx))) ? null : { formula: fx }; }
       const f = cell.font; if (f && f.color && isRed(f.color.argb) && !(keepRedSheets.has(ws.name) || keepRed.has(ws.name + '!' + cell.address))) cell.font = Object.assign({}, f, { color: { argb: 'FF000000' } });
     })));
     try { wb.calcProperties = Object.assign({}, wb.calcProperties || {}, { fullCalcOnLoad: true }); } catch (e) { /* bỏ qua */ }
