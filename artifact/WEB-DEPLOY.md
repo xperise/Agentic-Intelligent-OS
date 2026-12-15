@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-15 — **Quy tắc loại dòng theo bản kế toán (file mẫu D30)** · `PACK_VERSION` `2026-12-19`:
+  - **Thay đổi không có phí đổi** (tiền vé bằng 0, kể cả khi dòng có phí dịch vụ): loại khỏi bảng kê, không tính phí dịch vụ (`dropZero`). Đổi vé có phí đổi (tiền vé khác 0) giữ.
+  - **Hoàn/huỷ miễn phí** (không phí huỷ): vé gốc và vé hoàn cấn trừ bằng 0 thì loại cả hai, kể cả phí dịch vụ (`dropNetZero`). Nay ghép theo **số vé** (`ticketColumn`, bỏ số vé temp_), mỗi dòng âm ghép một dòng dương cùng số tiền; không có số vé thì theo mã code/booking; cả khoá tổng bằng 0 thì bỏ hết. Có phí huỷ (tổng khác 0) giữ cả hai. Một mã code nhiều khách mà chỉ một khách hoàn thì chỉ loại cặp của khách đó (trước đây xét cả mã nên không loại).
+  - Lý do loại ghi ở bảng C sheet CẢNH BÁO ("Đổi vé không có phí đổi…", "Hoàn/huỷ miễn phí…"). Kế hoạch Toshiba thêm `"ticketColumn": "Số vé"`. Kiểm với raw T11: loại EA38PU, 5MQI6C, cặp 5L9GSL (tổng phí dịch vụ 200.000 đ), tổng 594.565.239 khớp file kế toán.
+
 - 2026-12-15 — **Bản web: mời vào vai trò theo từng workflow** (không sửa artifact). Trước đây máy chủ chỉ mời một lần cho mỗi email, nên người đã có trong workflow cũ không nhận được email khi được thêm vào workflow mới. Nay:
   - Mỗi bộ (workflow `status: 'active'`, vai trò, người) một email mời, kể cả người đã có tài khoản (`roles[*].people` dòng `email` hoặc `uid`, `adminEmails`, `admins` trừ người tạo). Bỏ qua: workflow chưa kích hoạt, người đã nhận vai trò (`accepted['<vai trò>:<uid>']`), người tạo tự thêm mình. Ghi ở bảng `wf_invites` của bản web.
   - Email nêu rõ tên quy trình và ngày kích hoạt (hai workflow trùng tên vẫn phân biệt được), người mời, vai trò, các bước phụ trách (số bước theo `codeOf`), nút đăng nhập, và link `#role-<wf>-<vai trò>`.

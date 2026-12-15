@@ -67,12 +67,19 @@
         if (d.personalColumn && String(rm.head[d.personalColumn] || '').trim() === d.personalValue && !toNum(rm.head[d.amountColumn])) return false;
         return true; });
       const nx = [].concat(...keep.map((rm) => rm.rows)); track(k, list, nx, (o) => (toNum(o[d.amountColumn]) ? 'Cặp đặt và huỷ có tổng bằng 0' : 'Cá nhân trả, doanh nghiệp 0đ')); out[k] = nx; });
-    /* dropNetZero: bỏ mọi dòng của một mã (vé/booking) có tổng bằng 0 và có dòng âm (cặp đặt và huỷ/hoàn) */
+    /* dropNetZero — hoàn/huỷ miễn phí: vé gốc và vé hoàn (hoặc booking và huỷ) cấn trừ bằng 0 thì bỏ cả hai.
+       Ghép theo số vé (ticketColumn, bỏ số vé temp_) nếu có, không thì theo mã (keyColumn): mỗi dòng âm ghép với một dòng dương cùng khoá có cùng số tiền.
+       Ngoài ra cả khoá có tổng bằng 0 và có dòng âm thì bỏ hết. Có phí huỷ (tiền hoàn nhỏ hơn tiền vé) thì tổng khác 0: giữ cả hai. */
     const dn = spec.dropNetZero || {};
-    ['flight', 'hotel'].forEach((k) => { const d = dn[k]; if (!d || !d.amountColumn || !d.keyColumn) return; const sum = {}; const neg = {};
-      (out[k] || []).forEach((o) => { const key = String(o[d.keyColumn] || '').trim(); if (!key) return; const v = toNum(o[d.amountColumn]); sum[key] = (sum[key] || 0) + v; if (v < 0) neg[key] = 1; });
-      const b0 = out[k] || []; out[k] = b0.filter((o) => { const key = String(o[d.keyColumn] || '').trim(); return !(key && neg[key] && Math.abs(sum[key]) < 1); }); track(k, b0, out[k], 'Vé/booking và vé hoàn bù trừ bằng 0'); });
-    /* dropZero: bỏ dòng không có tiền (đổi ngày bay 0đ, phần cá nhân trả 0đ…), trừ dòng khách phụ của booking ngay trên có tiền */
+    ['flight', 'hotel'].forEach((k) => { const d = dn[k]; if (!d || !d.amountColumn || !(d.keyColumn || d.ticketColumn)) return;
+      const keyOf = (o) => { const t = d.ticketColumn ? String(o[d.ticketColumn] == null ? '' : o[d.ticketColumn]).trim() : ''; if (t && !/^temp_/i.test(t)) return 'T:' + t; const c = d.keyColumn ? String(o[d.keyColumn] == null ? '' : o[d.keyColumn]).trim() : ''; return c ? 'K:' + c : ''; };
+      const g = {}; const b0 = out[k] || []; b0.forEach((o) => { const key = keyOf(o); if (key) (g[key] = g[key] || []).push(o); });
+      const drop = new Set();
+      Object.values(g).forEach((rows) => { const amt = (o) => toNum(o[d.amountColumn]); const neg = rows.filter((o) => amt(o) < 0);
+        if (!neg.length) return; if (Math.abs(rows.reduce((a, o) => a + amt(o), 0)) < 1) { rows.forEach((o) => drop.add(o)); return; }
+        neg.forEach((n) => { const p = rows.find((o) => !drop.has(o) && amt(o) > 0 && Math.abs(amt(o) + amt(n)) < 1); if (p) { drop.add(p); drop.add(n); } }); });
+      out[k] = b0.filter((o) => !drop.has(o)); track(k, b0, out[k], k === 'flight' ? 'Hoàn/huỷ miễn phí: vé gốc và vé hoàn cấn trừ bằng 0' : 'Huỷ miễn phí: booking và dòng huỷ cấn trừ bằng 0'); });
+    /* dropZero — thay đổi không có phí đổi: bỏ dòng tiền vé/tiền phòng bằng 0 (đổi ngày bay 0đ dù có phí dịch vụ, phần cá nhân trả 0đ…), trừ dòng khách phụ của booking ngay trên có tiền. Đổi vé có phí đổi (tiền vé khác 0) thì giữ. */
     const dz = spec.dropZero || {};
     ['flight', 'hotel'].forEach((k) => { const d = dz[k]; if (!d || !d.amountColumn) return; let lastKey = null; let lastHad = false; let lastO = null;
       /* khách phụ không có mã: cùng Trip ID và cùng tên khách sạn/dịch vụ với dòng có tiền ngay trên */
@@ -81,7 +88,7 @@
         if (v) { lastKey = key; lastHad = true; lastO = o; return true; }
         const blank = o[d.amountColumn] == null || o[d.amountColumn] === '';
         const secondary = lastHad && blank && ((d.keyColumn && key && key === lastKey) || (!key && same(o)));
-        if (secondary) return true; lastKey = key; lastHad = false; lastO = null; return false; }); track(k, b0, out[k], (o) => (toNum(o['Tổng phí dịch vụ']) ? 'Dòng 0đ (đổi ngày, chỉ có phí dịch vụ)' : 'Dòng 0đ')); });
+        if (secondary) return true; lastKey = key; lastHad = false; lastO = null; return false; }); track(k, b0, out[k], (o) => (k === 'flight' ? 'Đổi vé không có phí đổi (tiền vé 0đ' + (toNum(o['Tổng phí dịch vụ']) ? ', chỉ có phí dịch vụ' : '') + ')' : 'Dòng 0đ')); });
     if (spec.squash) ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const c = {}; Object.keys(o).forEach((x) => { const v = o[x]; c[x] = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v; }); Object.defineProperty(c, '__src', { value: o.__src || o, enumerable: false }); return c; }); });
     Object.defineProperty(out, '__dropped', { value: dropped, enumerable: false });
     return out;
