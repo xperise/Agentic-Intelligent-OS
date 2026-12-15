@@ -679,6 +679,14 @@ function stState(s) {
   const on = (wf.rules || {}).checks || {};
   const raw = C.check(L, p, { monthOther: other });
   const checks = C.CHECKS.filter((c) => on[c.id] !== false).map((c) => Object.assign({}, c, { rows: raw[c.id] || [] })).filter((c) => c.rows.length);
+  /* hoá đơn MISA: đối chiếu hai chiều (dòng → hoá đơn và hoá đơn → dòng) */
+  if (((s.misa || {}).rows || []).length && L.fullF) {
+    const m = C.matchInvoices(s.misa.rows, { flight: L.fullF.filter((o, i) => !ex['f' + i]), hotel: L.fullH.filter((o, i) => !ex['h' + i]) }, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((ct.params || {}).mst || {}).v });
+    const bw = {}; (((s.build || {}).summary || {}).invoices || {}).unusedList && s.build.summary.invoices.unusedList.forEach((x) => { bw[x.no] = x; });
+    if (m.missing.length) checks.push({ id: 'inv_missing', sev: 'warn', label: 'Số hoá đơn trên dòng bảng kê nhưng chưa có trong file hoá đơn MISA', rows: m.missing.map((x) => ({ why: x.no + ' · ' + x.n + ' dòng · ' + vnd(x.amount) + ' đ: tải thêm file MISA có hoá đơn này (thường xuất sang tháng sau)' })) });
+    if (m.unused.length) checks.push({ id: 'inv_unused', sev: 'warn', label: 'Hoá đơn trong file MISA không có dòng nào trong bảng kê', rows: m.unused.map((x) => { const y = x.kind === 'khong_ro' && bw[x.no] ? bw[x.no] : x; return { why: x.no + ' · ' + x.date + ' · ' + vnd(x.total) + ' đ · ' + y.why }; }) });
+    if (m.mismatch.length) checks.push({ id: 'inv_amount', sev: 'error', label: 'Tổng tiền hoá đơn khác tổng các dòng bảng kê mang số hoá đơn đó', rows: m.mismatch.map((x) => ({ why: x.no + ': hoá đơn ' + vnd(x.total) + ' đ, ' + x.n + ' dòng bảng kê ' + vnd(x.rows) + ' đ, lệch ' + vnd(x.rows - x.total) + ' đ' })) });
+  }
   const T = C.totals(L, p.vat || 8, ex);
   const openErr = checks.filter((c) => c.sev === 'error').reduce((a, c) => a + c.rows.filter((r) => r.id && !rn[r.id]).length, 0);
   const openWarn = checks.filter((c) => c.sev === 'warn' && !(s.acks || {})[c.id]).length;
@@ -1311,14 +1319,14 @@ async function planRun(raw, plan, from, to, info, tmpls, inv) {
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
   const sel = C.select(raw, selIn, from, to);
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
-  if (inv && inv.length) { im = C.matchInvoices(inv, data); data.invoices = im.invoices; }
+  if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst }); data.invoices = im.invoices; }
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
   try {
     if (tp.file) { const ref = (tmpls || []).find((r) => r.path === tp.file); if (!ref) book.errors.push('Không có file mẫu "' + tp.file + '" trong skill của khách'); else { const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(ref), tp, data, info); book = { errors: r.errors, stats: r.stats.map((x) => ({ name: x.sheet, rows: x.rows, sums: x.sums })) }; } }
     else book = C.renderBook(XLSX, tp, data, info);
   } catch (e) { book.errors.push('Mẫu lỗi: ' + e.message); }
   const k = (x) => ({ used: x.used, companyRows: x.companyRows, dateMin: x.dateMin, dateMax: x.dateMax, dateUnparsed: x.dateUnparsed, dateSample: x.dateSample, inPeriod: x.inPeriod, amountInPeriod: Math.round(x.amountInPeriod || 0), byStatus: x.byStatus, kept: x.rows.length, keptAmount: Math.round(x.amount || 0), excluded: x.excluded.map((e) => ({ reason: e.reason, n: e.n, amount: Math.round(e.amount), sample: e.sample })) });
-  return { sel, data, book, summary: { invoices: im ? { loaded: inv.length, used: im.invoices.length, unused: im.unused.length, missing: im.missing, mismatch: im.mismatch } : null, errors: sel.errors.concat(book.errors), flight: k(sel.flight), hotel: k(sel.hotel), sheets: book.stats.map((x) => ({ name: x.name, rows: x.rows, sums: Object.fromEntries(Object.entries(x.sums || {}).map(([h, v]) => [h, Math.round(v)])) })) } };
+  return { sel, data, book, summary: { invoices: im ? { loaded: inv.length, used: im.invoices.length, unused: im.unused.length, unusedList: im.unused.map((x) => ({ no: x.no, date: x.date, total: x.total, kind: x.kind, why: x.why })), missing: im.missing, mismatch: im.mismatch } : null, errors: sel.errors.concat(book.errors), flight: k(sel.flight), hotel: k(sel.hotel), sheets: book.stats.map((x) => ({ name: x.name, rows: x.rows, sums: Object.fromEntries(Object.entries(x.sums || {}).map(([h, v]) => [h, Math.round(v)])) })) } };
 }
 async function agentBuild(sid) {
   const s = stOf(sid); const ct = ctOf(s.contract) || {}; const wf = wfOf(s.wf); const raw = S.raw[sid];
@@ -1333,7 +1341,7 @@ async function agentBuild(sid) {
     + 'Bạn KHÔNG gõ số liệu. Bạn viết một KẾ HOẠCH gồm (1) cách chọn dòng từ raw và (2) mẫu file Excel (sheet, tiêu đề, cột, công thức, dòng tổng). Máy chạy kế hoạch trên raw nên mọi số tiền lấy nguyên từ raw.\n'
     + 'Cách làm: gọi xem_raw để biết cột và tên công ty đúng trong raw; dùng dem_gia_tri, xem_dong khi cần; viết kế hoạch; gọi chay_thu, sửa đến khi không còn lỗi và số dòng giữ lại + số dòng loại = số dòng trong kỳ. Mỗi nhóm dòng loại phải có lý do theo hồ sơ khách. Không chắc thì giữ dòng và ghi vào câu hỏi cần người quyết.\n'
     + (tmpls.length ? 'Khách có file mẫu Excel: ' + tmpls.map((r) => r.path).join(', ') + '. BẮT BUỘC dùng dạng template.file để file gửi khách đúng định dạng mẫu: gọi xem_mau trước, rồi ánh xạ từng cột của mẫu (chữ cái cột) theo bảng map trong mau-bang-ke/<khách>.md.\n' : 'Khách chưa có file mẫu Excel trong skill: dựng mẫu theo bảng map trong hồ sơ, và ghi vào câu hỏi đề nghị bổ sung file mẫu.\n')
-    + (((s.misa || {}).rows || []).length ? 'Kế toán đã tải ' + s.misa.rows.length + ' hoá đơn MISA cùng raw: sheet hoá đơn của mẫu lấy nguồn "invoices" (chỉ hoá đơn có dòng trong bảng kê), cột số hoá đơn lấy cột Số hóa đơn của raw, theo hồ sơ mẫu của khách. chay_thu trả thêm invoices (thiếu, lệch tiền): ghi vào note, số hoá đơn thiếu ghi vào questions.\n' : '')
+    + (((s.misa || {}).rows || []).length ? 'Kế toán đã tải ' + s.misa.rows.length + ' hoá đơn MISA cùng raw: sheet hoá đơn của mẫu lấy nguồn "invoices" (chỉ hoá đơn có dòng trong bảng kê), cột số hoá đơn lấy cột Số hóa đơn của raw, theo hồ sơ mẫu của khách. chay_thu trả thêm invoices: missing (số HĐ trên dòng mà file chưa có), unusedList (hoá đơn trong file không có dòng nào, kèm lý do máy đoán), mismatch (lệch tiền). Đối chiếu hai chiều: ghi vào note, mỗi hoá đơn thiếu, lệch hoặc không có dòng (trừ chiết khấu thương mại) ghi vào questions kèm đề xuất xử lý.\n' : '')
     + 'Tham số hợp đồng đã duyệt: ' + JSON.stringify(P) + '\nCấu hình dựng của hợp đồng: ' + JSON.stringify(ct.cfg || {}) + '\n'
     + (prev ? 'Kế hoạch kỳ trước đã được duyệt (' + dshow(prev.from) + '–' + dshow(prev.to) + '), dùng làm gốc nếu hồ sơ không đổi:\n' + JSON.stringify(prev.plan) + '\n' : '')
     + 'Cú pháp kế hoạch:\n' + PLAN_SCHEMA + '\n'
