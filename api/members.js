@@ -72,7 +72,7 @@ export default async function handler(req, res) {
       await sb('/rest/v1/profiles?id=eq.' + enc(p.id), { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ name: name || null, email }) });
       let wfs = 0;
       if (changed && p.email) for (const w of await loadCol('workflows')) { if (renameEmailInWf(w.data, p.email, email)) { await putDoc('workflows', w.id, w.data, WF_KEYS); wfs++; } }
-      if (changed) await sb('/rest/v1/role_invites?email=eq.' + enc(low(p.email)), { method: 'DELETE' }).catch(() => {});
+      if (changed) for (const t of ['role_invites', 'wf_invites']) await sb('/rest/v1/' + t + '?email=eq.' + enc(low(p.email)), { method: 'DELETE' }).catch(() => {});
       await logEvent(u, 'sửa tài khoản', (name || email) + (changed ? ' · email ' + p.email + ' → ' + email : ''));
       return res.status(200).json({ ok: true, emailChanged: changed, workflows: wfs });
     }
@@ -89,7 +89,7 @@ export default async function handler(req, res) {
       for (const a of await loadCol('agents')) { if (a.data.owner === p.id) { a.data.owner = u.profileId || null; await putDoc('agents', a.id, a.data, ['owner']); ags++; } }
       await sb('/rest/v1/docs?collection=eq.notifs&data->>to=eq.' + enc(p.id), { method: 'DELETE' }).catch(() => {});
       await sb('/rest/v1/docs?path=eq.' + enc('prefs/' + p.id), { method: 'DELETE' }).catch(() => {});
-      if (p.email) await sb('/rest/v1/role_invites?email=eq.' + enc(low(p.email)), { method: 'DELETE' }).catch(() => {});
+      if (p.email) for (const t of ['role_invites', 'wf_invites']) await sb('/rest/v1/' + t + '?email=eq.' + enc(low(p.email)), { method: 'DELETE' }).catch(() => {});
       if (p.auth_id) await sb('/auth/v1/admin/users/' + p.auth_id, { method: 'DELETE' }).catch((e) => { if (e.status !== 404) throw e; });
       await sb('/rest/v1/profiles?id=eq.' + enc(p.id), { method: 'DELETE' });
       await logEvent(u, 'xoá tài khoản', (p.name || p.email || p.id) + (p.email ? ' (' + p.email + ')' : '') + ' · gỡ khỏi ' + wfs + ' workflow' + (ags ? ', chuyển ' + ags + ' agent' : ''));
