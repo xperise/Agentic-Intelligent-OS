@@ -708,12 +708,48 @@ function vStatement(id, tab) {
   const kpis = '<div class="g4">' + k('Tổng cộng (gồm VAT)', vnd(T.total), 'đ · chưa VAT ' + vnd(T.ex)) + k('Vé máy bay', vnd(T.flight), T.flightN + ' dòng') + k('Khách sạn', vnd(T.hotel), T.hotelN + ' dòng') + k('Đã loại khỏi bảng kê', Object.keys(X.ex).length, 'dòng, mỗi dòng có lý do') + '</div>';
   const tabs = '<nav class="tabs">' + STABS.map(([k2, l]) => '<a href="#st-' + id + '-' + k2 + '" class="' + (k2 === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>';
   let body = '';
-  if (tab === 'kiemtra') body = buildCard(s, X) + stChecks(s, X);
+  if (tab === 'kiemtra') body = buildCard(s, X) + misaCard(s, X) + stChecks(s, X);
   else if (tab === 've' || tab === 'phong') body = stLines(s, X, tab === 've' ? 'f' : 'h');
   else if (tab === 'phongban') { const D = C.byDept(X.L, X.p.vat || 8, X.ex); body = '<section class="card"><div class="tw"><table><thead><tr><th>Phòng ban</th><th>Cost center</th><th>Dịch vụ</th><th class="n">Chưa VAT</th><th class="n">VAT</th><th class="n">Tổng</th></tr></thead><tbody>' + D.map((d) => '<tr><td>' + esc(d.dept) + '</td><td class="small">' + esc(d.cc || '') + '</td><td>' + esc(d.svc) + '</td><td class="n">' + vnd(d.ex) + '</td><td class="n">' + vnd(d.vat) + '</td><td class="n"><b>' + vnd(d.total) + '</b></td></tr>').join('') + '<tr><td colspan="3"><b>Tổng thanh toán</b></td><td class="n"><b>' + vnd(T.ex) + '</b></td><td class="n"><b>' + vnd(T.vat) + '</b></td><td class="n"><b>' + vnd(T.total) + '</b></td></tr></tbody></table></div></section>'; }
   else if (tab === 'gui') body = stSend(s, X);
   else if (tab === 'traodoi') body = vStTalk(s);
   return head + kpis + gateBanner(s) + stActions(s, X, needCeo) + tabs + body;
+}
+/* ================= hoá đơn MISA: kế toán tải "Bảng kê hoá đơn đã sử dụng" từ MeInvoice, máy ghép theo cột Số hóa đơn của raw =================
+   Kế hoạch dùng nguồn "invoices" (chỉ hoá đơn có dòng trong bảng kê) để đổ sheet Hóa đơn; INVOICE VMB/KS lấy cột Số hóa đơn của từng dòng. */
+async function onMisa(sid, files) {
+  const s = stOf(sid); if (!s || !files || !files.length) return;
+  S.busy['misa' + sid] = 'Đang đọc ' + files.length + ' tệp hoá đơn…'; render();
+  try {
+    const by = {}; const names = [];
+    for (const f of files) { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); let n = 0; for (const sn of wb.SheetNames) { const rows = C.readInvoices(XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: null })); rows.forEach((o) => { by[o['Số hóa đơn']] = Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== '' && v != null)); }); n += rows.length; } if (n) names.push(f.name); }
+    const keep = ((s.misa || {}).rows || []).filter((o) => !by[o['Số hóa đơn']]);
+    const rows = keep.concat(Object.values(by)).sort((a, b) => String(a['Số hóa đơn']).localeCompare(String(b['Số hóa đơn'])));
+    if (!Object.keys(by).length) throw new Error('Không thấy bảng hoá đơn (cần cột "Số hóa đơn" và "Ngày hóa đơn") trong tệp đã chọn');
+    await save('statements/' + sid, { misa: { at: nowISO(), by: S.me.id, files: ((s.misa || {}).files || []).concat(names).slice(-10), rows } }, true);
+    logEv(s.wf, 'tải hoá đơn MISA', names.join(', ') + ' · ' + Object.keys(by).length + ' hoá đơn', sid);
+    toast('Đã đọc ' + Object.keys(by).length + ' hoá đơn' + (keep.length ? ', giữ thêm ' + keep.length + ' hoá đơn đã tải trước' : ''));
+  } catch (e) { toast(e.message || 'Không đọc được tệp hoá đơn'); }
+  finally { S.busy['misa' + sid] = 0; render(); }
+}
+A['misa-clear'] = async (d) => { const s = stOf(d.id); if (!s || !(await ask('Bỏ các hoá đơn MISA đã tải của bảng kê này?', 'Ghi chú (không bắt buộc)', { btn: 'Bỏ hoá đơn', optional: true }) != null)) return; await save('statements/' + d.id, { misa: null }, true); logEv(s.wf, 'bỏ hoá đơn MISA', '', d.id); };
+function misaCard(s, X) {
+  const kt = acts(X.wf, 'ketoan') && s.status !== 'superseded'; const M = s.misa || {}; const rows = M.rows || [];
+  if (!kt && !rows.length) return '';
+  const L = X.L || {}; const data = { flight: (L.fullF || []).filter((o, i) => !(X.ex || {})['f' + i]), hotel: (L.fullH || []).filter((o, i) => !(X.ex || {})['h' + i]) };
+  const uses = (((s.plan || {}).template || {}).sheets || []).some((sh) => (sh.blocks || [sh]).some((b) => b.source === 'invoices'));
+  let body = '';
+  if (rows.length && !X.empty) {
+    const m = C.matchInvoices(rows, data);
+    body = '<div class="small">' + rows.length + ' hoá đơn đã tải · <b>' + m.invoices.length + '</b> hoá đơn có dòng trong bảng kê (đổ vào sheet Hóa đơn) · ' + m.unused.length + ' hoá đơn không dùng</div>'
+      + (m.missing.length ? '<div class="alert warn small"><b>' + m.missing.length + ' số hoá đơn có trong bảng kê nhưng chưa có trong file MISA:</b> ' + m.missing.map((x) => esc(x.no) + ' (' + x.n + ' dòng · ' + vnd(x.amount) + ' đ)').join(', ') + '. Tải thêm file MISA có các hoá đơn này (thường xuất sang tháng sau), máy gộp với file đã tải.</div>' : '<div class="alert ok small">Mọi số hoá đơn trong bảng kê đều có trong file MISA.</div>')
+      + (m.mismatch.length ? '<div class="alert err small"><b>Lệch tiền giữa hoá đơn và bảng kê:</b> ' + m.mismatch.map((x) => esc(x.no) + ': hoá đơn ' + vnd(x.total) + ' đ, ' + x.n + ' dòng bảng kê ' + vnd(x.rows) + ' đ').join('; ') + '</div>' : '')
+      + (m.unused.length ? '<details class="small"><summary>' + m.unused.length + ' hoá đơn trong file không có dòng nào trong bảng kê (không đưa vào file)</summary>' + m.unused.map((x) => esc(x.no) + ' · ' + esc(String(x.date)) + ' · ' + vnd(x.total) + ' đ' + (x.status ? ' · ' + esc(x.status) : '')).join('<br>') + '</details>' : '')
+      + (uses ? '' : '<div class="alert small">Kế hoạch dựng hiện tại chưa có sheet lấy hoá đơn. Bấm "Cho agent dựng lại" để agent thêm theo hồ sơ của khách.</div>');
+  } else if (rows.length) body = '<div class="small">' + rows.length + ' hoá đơn đã tải. Bảng kê chưa có dòng để ghép.</div>';
+  return '<section class="card"><div class="row"><h2>Hoá đơn MISA</h2>' + (M.at ? '<span class="small muted">' + esc((M.files || []).join(', ')) + ' · ' + tshow(M.at) + '</span>' : '') + (kt ? '<span class="sp"></span>' + (rows.length ? '<button class="btn ghost sm" data-a="misa-clear" data-id="' + s.id + '">Bỏ hoá đơn</button>' : '') + '<label class="btn sm" for="misafile">' + ic('upload', 's') + (rows.length ? 'Tải thêm file MISA' : 'Tải file hoá đơn MISA') + '</label><input type="file" id="misafile" multiple accept=".xlsx,.xls" hidden data-misa="' + s.id + '">' : '') + '</div>'
+    + (!rows.length ? '<p class="small muted">Tải file "Bảng kê hoá đơn đã sử dụng" xuất từ MeInvoice. Máy ghép từng dòng bảng kê với hoá đơn qua cột Số hóa đơn của raw, đổ các hoá đơn dùng tới vào sheet Hóa đơn, điền số hoá đơn ở INVOICE VMB/KS và báo hoá đơn còn thiếu hoặc lệch tiền.</p>' : '')
+    + (S.busy['misa' + s.id] ? '<div class="alert ai small">' + esc(S.busy['misa' + s.id]) + '</div>' : '') + body + '</section>';
 }
 function buildCard(s, X) {
   const b = s.build; const kt = acts(X.wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
@@ -881,6 +917,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.ctfile) onPdf(t.dataset.ctfile, t.files, false);
   if (t.dataset.ctadd) onPdf(t.dataset.ctadd, t.files, true);
   if (t.dataset.raw) onRaw(t.dataset.raw, t.files);
+  if (t.dataset.misa) onMisa(t.dataset.misa, t.files);
   if (t.dataset.a === 'agentpick') { const wf = wfOf(t.dataset.id); const roles = JSON.parse(JSON.stringify(wf.roles || {})); roles[t.dataset.r] = Object.assign({}, roles[t.dataset.r], { agentId: t.value || null }); save('workflows/' + wf.id, { roles }, true); }
   if (t.dataset.a === 'test-st') S.draft['test-st'] = t.value;
   if (t.type === 'checkbox' && /^(hr|ck)-/.test(t.id) && route()[0] === 'setup') { const wf = wfOf(route()[1]); if (wf) { const grp = t.id.slice(0, 2) === 'hr' ? 'hard' : 'checks'; const rules = JSON.parse(JSON.stringify(wf.rules || {})); rules[grp] = Object.assign({}, rules[grp] || {}, { [t.id.slice(3)]: t.checked }); S.draft[t.id] = t.checked; save('workflows/' + wf.id, { rules }, true).catch(() => {}); } }
@@ -1261,6 +1298,7 @@ const PLAN_SCHEMA = `{
      Một sheet nhiều khối dữ liệu: "blocks":[{"source":"hotel","dataStartRow":14,"columns":{...}},{"source":"flight","dataStartRow":20,"columns":{...}}].
      Sheet theo nhóm: "perGroup":{"flight":"Phòng ban","hotel":"Phòng ban"},"sheetName":"{group}" nhân sheet mẫu thành một sheet cho mỗi phòng ban (mỗi khối chỉ lấy dòng của phòng ban đó) rồi xoá sheet mẫu.
      Sheet đối chiếu theo nhóm: "source":"groups","prototype":"<tên sheet mẫu của perGroup>", cột {"key":"group"}, {"key":"sheet"}; công thức dòng mẫu tự trỏ sang sheet của từng nhóm.
+     Hoá đơn MISA (khi kế toán đã tải file MeInvoice): khối "source":"invoices" là các hoá đơn có dòng trong bảng kê (cột như file MISA: Ký hiệu, Số hóa đơn, Ngày hóa đơn, Mã của CQT, Tổng tiền…, thêm "Dịch vụ"); "byHeader": <số dòng tiêu đề> tự ghép cột mẫu có tiêu đề trùng tên. Khối nào cũng có thể "sortBy":[{"column":"Số hóa đơn"}] để xếp dòng.
      "removeSheets" (cùng cấp "sheets"): sheet của mẫu không đưa vào file (công thức trỏ tới sheet đó bị xoá). mergeBy theo key có thể thêm "clearFormulas":true để dòng khách phụ không có công thức.
    "drop" (cùng cấp với "sheets"): {"hotel":{"amountColumn":"Thành tiền (đã VAT)","statusColumn":"Trạng thái","cancelValues":["Canceled"],"keyColumn":"Mã giao dịch","personalColumn":"Người thanh toán","personalValue":"Cá nhân"},"flight":{...}} bỏ khỏi file gửi khách các cặp huỷ/đặt lại có tổng 0 và dòng cá nhân trả 0đ (không đổi tổng tiền).
      "groupBy": {"flight":"Phòng ban","hotel":"Phòng ban"}, "services": {"flight":"Vé máy bay","hotel":"Khách sạn"}, "sampleRows": {"flight":18,"hotel":19} (chỉ cho sheet summary; cột group dùng {"key":"group"}, cột dịch vụ {"key":"service"}) } ] }
@@ -1292,15 +1330,16 @@ function rawTools(sid, s) {
     { name: 'xem_mau', description: 'Xem cấu trúc file mẫu Excel của khách: các sheet, dòng đầu (người bán, người mua, kỳ), dòng tiêu đề, 2 dòng dữ liệu mẫu kèm công thức, dòng dữ liệu đầu và cuối, phần chân (dòng tổng, chữ ký).', inputSchema: { type: 'object', properties: { file: { type: 'string' } }, required: ['file'] },
       execute: async (a) => { const ref = (s.__tmpls || []).find((r) => r.path === a.file) || (s.__tmpls || [])[0]; if (!ref) return { error: 'Khách này chưa có file mẫu .xlsx trong skill. Dùng dạng mẫu không có file.' }; const EJ = await loadExcelJS(); return { file: ref.path, sheets: await Tmpl.describe(EJ, await tmplBuf(ref)) }; } },
     { name: 'chay_thu', description: 'Chạy thử một kế hoạch trên raw: trả lỗi (cột sai), số dòng trong kỳ theo trạng thái, số dòng giữ lại, dòng bị loại theo lý do, tổng tiền, và số dòng, tổng từng cột của mỗi sheet. Không ghi gì.', inputSchema: { type: 'object', properties: { plan: { type: 'object' } }, required: ['plan'] },
-      execute: async (a) => (await planRun(raw, a.plan, from, to, info, s.__tmpls)).summary }
+      execute: async (a) => { const r = await planRun(raw, a.plan, from, to, info, s.__tmpls, (s.misa || {}).rows); return r.summary; } }
   ];
 }
 const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), contractNo: s.contractNo || '' }; };
-async function planRun(raw, plan, from, to, info, tmpls) {
+async function planRun(raw, plan, from, to, info, tmpls, inv) {
   /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
   const sel = C.select(raw, selIn, from, to);
-  const data = { flight: sel.flight.rows, hotel: sel.hotel.rows };
+  const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
+  if (inv && inv.length) { im = C.matchInvoices(inv, data); data.invoices = im.invoices; }
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
   try {
     if (tp.file) { const ref = (tmpls || []).find((r) => r.path === tp.file); if (!ref) book.errors.push('Không có file mẫu "' + tp.file + '" trong skill của khách'); else { const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(ref), tp, data, info); book = { errors: r.errors, stats: r.stats.map((x) => ({ name: x.sheet, rows: x.rows, sums: x.sums })) }; } }
@@ -1336,7 +1375,7 @@ async function agentBuild(sid) {
       const txt = await ai(wf, m, conv.length === 1 ? prompt : conv, { tools });
       try { j = parseJSON(txt); } catch (e) { j = null; }
       if (!j || !j.plan) why = 'Câu trả lời chưa có JSON {"plan":…} đúng cú pháp.';
-      else { run = await planRun(raw, j.plan, fromIso(s.from), fromIso(s.to), infoOf(s, ct), tmpls); const sm = run.summary;
+      else { run = await planRun(raw, j.plan, fromIso(s.from), fromIso(s.to), infoOf(s, ct), tmpls, (s.misa || {}).rows); const sm = run.summary;
         why = sm.errors.length ? 'Kế hoạch còn lỗi: ' + sm.errors.slice(0, 5).join('; ') : (!run.data.flight.length && !run.data.hotel.length) ? 'Kế hoạch không giữ dòng nào.' : ''; }
       if (!why) break;
       S.busy['build' + sid] = 'Agent đang sửa kế hoạch (lần ' + (round + 1) + ')…'; render();
@@ -1450,6 +1489,7 @@ async function buildFile(s) {
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
     const data = { flight: L.fullF.filter((o2, i) => !X.ex['f' + i]), hotel: L.fullH.filter((o2, i) => !X.ex['h' + i]) };
+    if (((s.misa || {}).rows || []).length) data.invoices = C.matchInvoices(s.misa.rows, data).invoices;
     let out; const tp = s.plan.template || {};
     if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); out = r.buf; }
     else { const book = C.renderBook(XLSX, tp, data, infoOf(s, X.ct)); if (book.errors.length) toast('Mẫu có lỗi: ' + book.errors[0]); out = XLSX.write(book.wb, { bookType: 'xlsx', type: 'array' }); }
@@ -1954,7 +1994,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2026-12-15';
+const PACK_VERSION = '2026-12-16';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');

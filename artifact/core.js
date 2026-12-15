@@ -363,5 +363,31 @@
     return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   };
 
+  /* ---------- hoá đơn MISA (MeInvoice): file "Bảng kê hoá đơn đã sử dụng" ----------
+     readInvoices: mảng 2 chiều của một sheet → dòng hoá đơn {tiêu đề: giá trị}; tìm dòng tiêu đề có "Số hóa đơn" và "Ngày hóa đơn". */
+  const invNo = (v) => { const t = String(v == null ? '' : v).trim(); return /^\d+$/.test(t) ? t.padStart(8, '0') : t; };
+  C.invNo = invNo;
+  C.readInvoices = (aoa) => {
+    const hi = (aoa || []).findIndex((r) => (r || []).some((x) => /^số hóa đơn$/i.test(String(x || '').trim())) && (r || []).some((x) => /^ngày hóa đơn$/i.test(String(x || '').trim())));
+    if (hi < 0) return [];
+    const H = aoa[hi].map((x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim()); const iNo = H.findIndex((x) => /^số hóa đơn$/i.test(x));
+    const out = []; for (let r = hi + 1; r < aoa.length; r++) { const row = aoa[r] || []; const no = invNo(row[iNo]); if (!no || !/\d/.test(no)) continue;
+      const o = {}; H.forEach((h, i) => { if (h) o[h] = row[i] == null ? '' : row[i]; }); o['Số hóa đơn'] = no; out.push(o); }
+    return out;
+  };
+  /* matchInvoices: ghép hoá đơn với dòng bảng kê qua cột "Số hóa đơn" của raw.
+     Trả: invoices (hoá đơn có dòng dùng tới, thêm "Dịch vụ", xếp theo số), missing (số HĐ dòng có mà file MISA không có),
+     unused (hoá đơn trong file không có dòng nào), mismatch (tổng tiền hoá đơn khác tổng các dòng). */
+  C.matchInvoices = (inv, data, opt) => {
+    const o2 = Object.assign({ invoiceColumn: 'Số hóa đơn', amount: { flight: 'Thành tiền', hotel: 'Thành tiền (đã VAT)' }, totalColumn: 'Tổng tiền' }, opt || {});
+    const use = {}; ['flight', 'hotel'].forEach((k) => (data[k] || []).forEach((o) => { const no = invNo(o[o2.invoiceColumn]); if (!no) return; const u = use[no] || (use[no] = { flight: 0, hotel: 0, n: 0, amount: 0 }); u[k]++; u.n++; u.amount += C.amountOf(o, o2.amount[k]); }));
+    const by = {}; (inv || []).forEach((x) => { by[x['Số hóa đơn']] = x; });
+    const invoices = Object.keys(by).filter((no) => use[no]).sort().map((no) => Object.assign({}, by[no], { 'Dịch vụ': use[no].hotel && !use[no].flight ? 'Khách sạn' : use[no].flight && !use[no].hotel ? 'Vé máy bay' : 'Vé máy bay, Khách sạn' }));
+    const missing = Object.keys(use).filter((no) => !by[no]).sort().map((no) => ({ no, n: use[no].n, amount: Math.round(use[no].amount) }));
+    const unused = Object.keys(by).filter((no) => !use[no]).sort().map((no) => ({ no, date: by[no]['Ngày hóa đơn'] || '', total: C.num(by[no][o2.totalColumn]), status: by[no]['Trạng thái hóa đơn'] || '' }));
+    const mismatch = invoices.map((x) => ({ no: x['Số hóa đơn'], total: Math.round(C.num(x[o2.totalColumn])), rows: Math.round(use[x['Số hóa đơn']].amount), n: use[x['Số hóa đơn']].n })).filter((x) => Math.abs(x.total - x.rows) >= 2);
+    return { invoices, missing, unused, mismatch };
+  };
+
   if (typeof module !== 'undefined') module.exports = C; else root.Core = C;
 })(typeof self !== 'undefined' ? self : this);

@@ -99,6 +99,9 @@
       const src = blk.source; let rows = (kindData[src] || []).slice();
       if (filterG) rows = rows.filter((o) => gval(o, filterG.col[src]) === filterG.g);
       if (blk.where && C) rows = rows.filter((o) => blk.where.every((c) => C.cond(o, c)));
+      /* sortBy [{column, desc}]: xếp dòng của khối (ví dụ INVOICE VMB theo số hoá đơn) */
+      if (Array.isArray(blk.sortBy) && blk.sortBy.length) { const key = (o, c) => { const v = o[c]; if (v instanceof Date) return v.getTime(); const n = typeof v === 'number' ? v : (/^-?\d+(\.\d+)?$/.test(String(v == null ? '' : v).trim()) ? +v : null); return n != null ? n : String(v == null ? '' : v); };
+        rows = rows.map((o, i) => [o, i]).sort((a, b) => { for (const sb of blk.sortBy) { const x = key(a[0], sb.column), y = key(b[0], sb.column); if (x === y) continue; const d = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true }); if (d) return sb.desc ? -d : d; } return a[1] - b[1]; }).map((x) => x[0]); }
       return rows;
     };
     // một khối dữ liệu
@@ -109,7 +112,10 @@
       if (+blk.dataEndRow) end = +blk.dataEndRow;
       else if (isNumA(ws, start)) { while (isNumA(ws, end + 1)) end++; }
       else { const has = (r) => { const v = ws.getRow(r).getCell(1).value; return v != null && v !== '' && !/^(tổng|total)/i.test(String(v.richText ? v.richText.map((t) => t.text).join('') : v)); }; while (has(end + 1)) end++; }
-      const cols = blk.columns || {};
+      /* byHeader: số dòng tiêu đề của mẫu; cột nào có tiêu đề trùng tên cột dữ liệu thì tự lấy cột đó (columns ghi rõ thì ưu tiên) */
+      const hcols = {}; if (+blk.byHeader) { const nz = (t) => String(t == null ? '' : (t.richText ? t.richText.map((x) => x.text).join('') : t)).replace(/\s+/g, ' ').trim().toLowerCase(); const keys = {}; (kindData[blk.source] || []).slice(0, 50).forEach((o) => Object.keys(o).forEach((k) => { keys[nz(k)] = k; }));
+        ws.getRow(+blk.byHeader).eachCell({ includeEmpty: false }, (c) => { const k = keys[nz(c.value)]; if (k) hcols[colL(c.col)] = { column: k }; }); }
+      const cols = Object.assign(hcols, blk.columns || {});
       const maxCol = Math.max(ws.columnCount, ...Object.keys(cols).map(colNum));
       const grab = (r) => { const row = ws.getRow(r); const o = { h: row.height, c: {} }; for (let c = 1; c <= maxCol; c++) { const cell = row.getCell(c); o.c[c] = { style: cloneStyle(cell.style), f: formulaOf(cell) }; } return o; };
       const sr = blk.sampleRows || {}; const samples = {};

@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-15 — **Hoá đơn MISA vào bảng kê Toshiba** (sửa `core.js`, `tmpl.js`, `app.js`, `skills-pack.json`; `PACK_VERSION` 2026-12-16):
+  - Thẻ mới **Hoá đơn MISA** ở tab Kiểm tra của bảng kê: kế toán tải file "Bảng kê hoá đơn đã sử dụng" xuất từ MeInvoice (tải nhiều lần được, gộp theo số hoá đơn). Lưu vào trường mới `statements.misa {at, by, files, rows}`; nút "Bỏ hoá đơn" ghi `misa: null`. Không thêm collection hay capability.
+  - `C.readInvoices` đọc file MISA; `C.matchInvoices` ghép với dòng bảng kê qua cột Số hóa đơn của raw: hoá đơn dùng tới, số HĐ thiếu trong file, hoá đơn không dùng, lệch tiền. Thẻ hiện đủ các mục này.
+  - `tmpl.js`: nguồn dữ liệu `invoices`, khối `byHeader` (ghép cột theo tiêu đề mẫu), `sortBy` cho mọi khối. Kế hoạch Toshiba: sheet Hóa đơn lấy `invoices`; INVOICE VMB/KS cột C lấy Số hóa đơn và xếp theo số.
+  - Kiểm với file D30 T11/2026: 42/53 hoá đơn vào sheet Hóa đơn (11 bỏ đúng như kế toán), 3 số HĐ tháng 12 báo thiếu, không lệch tiền. Bảng kê đã dựng: tải file MISA rồi "Cho agent dựng lại".
 - 2026-12-15 — **Bảng kê Toshiba dựng y như file mẫu** (sửa `tmpl.js`, `app.js`, `skills-pack.json`, `templates/toshiba-mau.json`; `PACK_VERSION` 2026-12-15, app tự nhập lại bộ skill):
   - `tmpl.js` thêm tuỳ chọn kế hoạch: `squash`, `dropZero`, `dropNetZero` (lọc dòng 0đ và cặp đặt/huỷ tổng 0), cột `blankIf`, summary `keepTemplateRows`, perGroup `order`, khối `dropIfEmpty`, mergeBy `noMerge`. Sửa hai lỗi chung: công thức dùng chung (shared formula) đổi thành công thức thường khi nạp mẫu; sheet nhân theo nhóm giữ lại ô gộp của mẫu (trước đây mất hết).
   - File mẫu Toshiba dựng lại từ file gốc: giữ đủ 84 dòng CHI PHI PHONG BAN, sheet Hóa đơn, INVOICE VMB, INVOICE KS (đổ sẵn dòng, cột C số HĐ MeInvoice kế toán điền).
