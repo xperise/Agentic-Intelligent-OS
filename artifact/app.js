@@ -221,7 +221,7 @@ function render() {
     else if (r === 'role') { top.innerHTML = roleBar(wfOf(rest[0]), rest[1]); html = vRole(rest[0], rest[1]); }
     else if (r === 'workflows') html = vWorkflows();
     else if (r === 'bangke') html = vStList();
-    else if (r === 'hopdong') html = vCtList();
+    else if (r === 'hopdong') { S.draft['dr-fd'] = 'hd'; html = vDataroom(); } // hợp đồng nằm trong Dataroom, không có trang riêng
     else if (r === 'wf') html = vWf(rest[0], rest[1] || 'tongquan');
     else if (r === 'ct') html = vContract(rest[0]);
     else if (r === 'st') html = vStatement(rest[0], rest[1] || 'kiemtra');
@@ -252,10 +252,10 @@ function roleBar(wf, rid) {
   return '<header class="wiz" style="padding-bottom:14px"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Nhận vai trò · ' + esc(wf ? wf.name : '') + '</span><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(RNAME[rid] || '') + '</span></div><a class="btn sp" href="#chat-viec">Để sau</a></div></header>';
 }
 const SNAV_FULL = [['#home', 'home', 'Tổng quan'], ['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#agents', 'spark', 'Agents'], ['#skills', 'layers', 'Skills'], ['#dataroom', 'folder', 'Dataroom'], ['#members', 'team', 'Thành viên'], ['#log', 'log', 'Nhật ký']];
-const SNAV_USER = [['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#agents', 'spark', 'Agent & cài đặt']];
+const SNAV_USER = [['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#dataroom', 'folder', 'Dataroom'], ['#agents', 'spark', 'Agent & cài đặt']];
 /* menu theo vai trò: người thiết lập và quản trị thấy đủ; người dùng thường 4 mục. Ẩn menu chỉ để gọn, quyền vẫn kiểm ở từng trang */
 const snav = () => (S.owner || S.wfs.some(isAdmin) || !S.wfs.length ? SNAV_FULL : SNAV_USER);
-const NAV_OF = { home: '#home', workflows: '#workflows', wf: '#workflows', ct: '#workflows', hopdong: '#workflows', st: '#workflows', bangke: '#workflows', stnew: '#workflows', mychat: '#chat', chat: '#chat', agents: '#agents', agent: '#agents', skills: '#skills', skill: '#skills', dataroom: '#dataroom', members: '#members', log: '#log' };
+const NAV_OF = { home: '#home', workflows: '#workflows', wf: '#workflows', ct: '#workflows', hopdong: '#dataroom', st: '#workflows', bangke: '#workflows', stnew: '#workflows', mychat: '#chat', chat: '#chat', agents: '#agents', agent: '#agents', skills: '#skills', skill: '#skills', dataroom: '#dataroom', members: '#members', log: '#log' };
 function renderSide() {
   const cur = NAV_OF[route()[0]] || '#home';
   const roles = myRoles();
@@ -1264,6 +1264,7 @@ const PLAN_SCHEMA = `{
      "removeSheets" (cùng cấp "sheets"): sheet của mẫu không đưa vào file (công thức trỏ tới sheet đó bị xoá). mergeBy theo key có thể thêm "clearFormulas":true để dòng khách phụ không có công thức.
    "drop" (cùng cấp với "sheets"): {"hotel":{"amountColumn":"Thành tiền (đã VAT)","statusColumn":"Trạng thái","cancelValues":["Canceled"],"keyColumn":"Mã giao dịch","personalColumn":"Người thanh toán","personalValue":"Cá nhân"},"flight":{...}} bỏ khỏi file gửi khách các cặp huỷ/đặt lại có tổng 0 và dòng cá nhân trả 0đ (không đổi tổng tiền).
      "groupBy": {"flight":"Phòng ban","hotel":"Phòng ban"}, "services": {"flight":"Vé máy bay","hotel":"Khách sạn"}, "sampleRows": {"flight":18,"hotel":19} (chỉ cho sheet summary; cột group dùng {"key":"group"}, cột dịch vụ {"key":"service"}) } ] }
+   Giữ y như mẫu: "squash":true (gộp khoảng trắng thừa); "dropZero":{"flight":{"amountColumn":"Thành tiền"},"hotel":{"amountColumn":"Thành tiền (đã VAT)","keyColumn":"Mã giao dịch"}} (bỏ dòng 0đ, giữ dòng khách phụ cùng booking); "dropNetZero":{"flight|hotel":{"amountColumn":"...","keyColumn":"..."}} (bỏ cặp đặt + huỷ/hoàn tổng 0); cột {"column":"Số vé","blankIf":"^temp_"}; sheet summary "keepTemplateRows":true (giữ đủ danh sách và thứ tự dòng của mẫu, dòng mới thêm cuối khối); perGroup "order":["tên nhóm theo thứ tự mẫu"]; khối "dropIfEmpty":{"above":1,"below":4} (nhóm không có dữ liệu thì xoá cả khối, công thức trỏ vào thành 0); mergeBy "noMerge":true (xoá tiền dòng khách phụ nhưng không gộp ô); khối "source":"none" giữ một dòng trống cho phần kế toán dán sau.
   Cột không liệt kê: có công thức ở dòng mẫu thì tự giữ, không thì để trống. Phần đầu sheet, dòng tổng, chữ ký giữ nguyên; vùng SUBTOTAL/SUMIFS tự mở rộng theo số dòng mới.
   KHI KHÁCH CHƯA CÓ FILE MẪU: dùng dạng dưới
   { "sheets": [
@@ -1953,7 +1954,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2026-12-14';
+const PACK_VERSION = '2026-12-15';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -3087,7 +3088,7 @@ function vCtList() {
   let list = T[tab] || all; if (q) list = list.filter((c) => C.norm(ctName(c) + ' ' + (((c.params || {}).so || {}).v || '') + ' ' + (c.fileName || '')).includes(q));
   const ktWfs = S.wfs.filter((w) => w.status === 'active' && canAct(w, 'ketoan'));
   return '<div class="row" style="align-items:flex-end"><div class="col" style="gap:4px"><h1>Hợp đồng</h1><p class="sub">Hợp đồng và phụ lục của khách trong các quy trình bạn tham gia.</p></div><span class="sp"></span>' + (S.acting === 'ketoan' && ktWfs.length ? ktWfs.map((w) => '<button class="btn pri" data-a="ct-new" data-id="' + w.id + '">' + ic('plus', 's') + 'Tải hợp đồng' + (ktWfs.length > 1 ? ' · ' + esc(w.name) : '') + '</button>').join('') : '') + '</div>'
-    + '<nav class="tabs line">' + [['cho', 'Chờ tôi'], ['dang', 'Đang xử lý'], ['hl', 'Đang hiệu lực'], ['tat', 'Tất cả']].map(([k, l]) => '<a href="#hopdong" data-a="cl-t" data-v="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + l + ' <span class="muted">' + T[k].length + '</span></a>').join('') + '</nav>'
+    + '<nav class="tabs line">' + [['cho', 'Chờ tôi'], ['dang', 'Đang xử lý'], ['hl', 'Đang hiệu lực'], ['tat', 'Tất cả']].map(([k, l]) => '<a href="#dataroom" data-a="cl-t" data-v="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + l + ' <span class="muted">' + T[k].length + '</span></a>').join('') + '</nav>'
     + '<input type="search" id="cl-q" data-lq2="1" placeholder="Tìm theo khách, số hợp đồng, tệp…" value="' + esc(D['cl-q'] || '') + '">'
     + (list.length ? '<section class="card" style="padding:0"><div class="tw"><table><thead><tr><th>Khách · số HĐ</th><th>Tệp</th><th>Quy trình</th><th>Trạng thái</th></tr></thead><tbody>' + list.map((c) => '<tr class="click" data-go="#ct-' + c.id + '"><td><b>' + esc(ctName(c)) + '</b><div class="small muted">' + esc(((c.params || {}).so || {}).v || '') + '</div></td><td class="small">' + esc(ctFiles(c).map((f) => f.name).join(' + ')) + '</td><td class="small">' + esc((wfOf(c.wf) || {}).name || '') + '</td><td>' + tag(ctStName(c) || c.status, CT_TONE[c.status]) + '</td></tr>').join('') + '</tbody></table></div></section>' : '<div class="empty">Không có hợp đồng khớp.</div>');
 }

@@ -37,6 +37,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-15 — **Bảng kê Toshiba dựng y như file mẫu** (sửa `tmpl.js`, `app.js`, `skills-pack.json`, `templates/toshiba-mau.json`; `PACK_VERSION` 2026-12-15, app tự nhập lại bộ skill):
+  - `tmpl.js` thêm tuỳ chọn kế hoạch: `squash`, `dropZero`, `dropNetZero` (lọc dòng 0đ và cặp đặt/huỷ tổng 0), cột `blankIf`, summary `keepTemplateRows`, perGroup `order`, khối `dropIfEmpty`, mergeBy `noMerge`. Sửa hai lỗi chung: công thức dùng chung (shared formula) đổi thành công thức thường khi nạp mẫu; sheet nhân theo nhóm giữ lại ô gộp của mẫu (trước đây mất hết).
+  - File mẫu Toshiba dựng lại từ file gốc: giữ đủ 84 dòng CHI PHI PHONG BAN, sheet Hóa đơn, INVOICE VMB, INVOICE KS (đổ sẵn dòng, cột C số HĐ MeInvoice kế toán điền).
+  - Kiểm với dữ liệu T11/2026: 121 dòng vé, 85 dòng phòng, thứ tự sheet và dòng, ô gộp, Đối chiếu khớp mẫu; chỉ lệch 1 vé thiếu phòng ban (agent phải hỏi).
+  - Bảng kê đã dựng bằng kế hoạch cũ: bấm "Cho agent dựng lại".
+  - Bỏ mục menu **Hợp đồng** riêng: hợp đồng xem trong **Dataroom** (`#hopdong` mở Dataroom › Hợp đồng; menu người dùng thêm Dataroom). Web làm theo.
 - 2026-12-15 — **Sửa lỗi dựng bảng kê "Cannot convert undefined or null to object"** (sửa `tmpl.js` và `app.js`): mẫu Excel có sheet tách theo nhóm (`perGroup`, như Toshiba mỗi phòng ban một sheet) trả thống kê sheet không có `sums`, rồi `planRun` gọi `Object.entries(x.sums)` ngoài try nên agent dựng hỏng trước khi lưu dòng. Nay `Tmpl.fill` cộng `sums` cho từng sheet nhóm, `planRun` dùng `x.sums || {}`.
 - 2026-12-15 — Bản web đồng bộ phần "Làm theo bản bàn giao": **RLS** cho `notifs` (chỉ người nhận `to` đọc, sửa, xoá; ai đăng nhập cũng tạo được) và `prefs/<uid>` (chỉ chính người đó). `delete_statement` dọn thêm `stcomments` và `notifs` của bảng kê. **Worker máy chủ** đổi `splitStep` → `splitFor` (bỏ qua bảng kê tới bước trước `splitAt`), khớp `autoAgentApprove`.
 - 2026-12-15 — Bản web, phần máy chủ còn lại (không sửa artifact). Job `notif-worker` mỗi phút:
