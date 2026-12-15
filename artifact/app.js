@@ -527,7 +527,7 @@ function vWf(id, tab) {
     const nHard = HARD.filter(([k]) => ((R.hard || {})[k]) !== false).length; const nCk = C.CHECKS.filter((c) => ((R.checks || {})[c.id]) !== false).length;
     const blocked = S.evs.filter((e) => e.wf === id && /chặn|trả về/.test(e.act || '')).length;
     body = '<div class="g2" style="align-items:start">'
-      + card('Quy trình', '#setup-' + id + '-3', 'Sửa các bước', [['Đang chạy từ', dshow(wf.activatedAt)], ['Chặng · bước', G.length + ' chặng · ' + G.reduce((a, g) => a + g.steps.length, 0) + ' bước'], ['Bước người + agent', esc(both.join(' · ') || 'Không có')]], 'Sửa bước áp dụng cho việc tạo mới; việc đang mở giữ cách làm cũ.')
+      + card('Quy trình', '#setup-' + id + '-3', 'Sửa các bước', [['Đang chạy từ', dshow(wf.activatedAt)], ['Chặng · bước', G.length + ' chặng · ' + G.reduce((a, g) => a + g.steps.length, 0) + ' bước'], ['Bước người + agent', esc(both.join(' · ') || 'Không có')]], 'Sửa các bước chặng Bảng kê áp dụng ngay cho mọi bảng kê, kể cả của hợp đồng đã kích hoạt và bảng kê đang mở (bước đang ở giữ nguyên, các bước sau theo quy trình mới).')
       + card('Quy tắc', '#setup-' + id + '-5', 'Sửa quy tắc', [['Quy tắc cứng đang bật', nHard + ' / ' + HARD.length], ['Máy kiểm trên mỗi bảng kê', nCk + ' / ' + C.CHECKS.length], ['Nguyên tắc mềm cho agent', (R.soft || []).length + ' đang bật'], ['Lần trả về trong workflow', blocked]], 'Quy tắc áp dụng cho mọi bảng kê từ lượt chạy tiếp theo.')
       + card('Chi phí AI', '#setup-' + id + '-5', 'Đổi trần', [['Trần lượt gọi / tháng', cap || 'Không đặt'], ['Đã dùng', (u.calls || 0) + ' lượt' + (cap ? ' (' + Math.round((u.calls || 0) / cap * 100) + '%)' : '')], ['Đơn vị chi phí', (u.units || 0) + ' (Haiku 0,3 · Sonnet 1 · Opus 3)'], ['Khi chạm trần', 'Agent dừng, người làm tiếp']], 'Đổi mô hình từng agent ở bước Vai trò. Số tiền thật xem ở hoá đơn Claude của tổ chức.', cap ? '<div class="meter"><i style="width:' + Math.min(100, Math.round((u.calls || 0) / cap * 100)) + '%"></i></div>' : '')
       + card('Kết nối & thông báo', '#setup-' + id + '-5', 'Thông tin bên bán', [['Gửi bảng kê', 'Gmail của người bấm Gửi'], ['Hệ thống tính giá', 'Đặt tay, từng công ty một'], ['Kênh báo việc', 'Hộp việc trong app · email khi gửi khách'], ['Bên bán in trên bảng kê', esc((S.org || {}).short || (S.org || {}).name || 'Chưa điền')]], 'Chạm hệ thống ngoài luôn qua bước duyệt, không có thao tác hàng loạt.')
@@ -681,9 +681,9 @@ function stState(s) {
   const checks = C.CHECKS.filter((c) => on[c.id] !== false).map((c) => Object.assign({}, c, { rows: raw[c.id] || [] })).filter((c) => c.rows.length);
   /* hoá đơn MISA: đối chiếu hai chiều (dòng → hoá đơn và hoá đơn → dòng) */
   if (((s.misa || {}).rows || []).length && L.fullF) {
-    const m = C.matchInvoices(s.misa.rows, { flight: L.fullF.filter((o, i) => !ex['f' + i]), hotel: L.fullH.filter((o, i) => !ex['h' + i]) }, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((ct.params || {}).mst || {}).v });
+    const m = C.matchInvoices(s.misa.rows, { flight: L.fullF.filter((o, i) => !ex['f' + i]), hotel: L.fullH.filter((o, i) => !ex['h' + i]) }, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) });
     const bw = {}; (((s.build || {}).summary || {}).invoices || {}).unusedList && s.build.summary.invoices.unusedList.forEach((x) => { bw[x.no] = x; });
-    if (m.missing.length) checks.push({ id: 'inv_missing', sev: 'warn', label: 'Số hoá đơn trên dòng bảng kê nhưng chưa có trong file hoá đơn MISA', rows: m.missing.map((x) => ({ why: x.no + ' · ' + x.n + ' dòng · ' + vnd(x.amount) + ' đ: tải thêm file MISA có hoá đơn này (thường xuất sang tháng sau)' })) });
+    if (m.missing.length) checks.push({ id: 'inv_missing', sev: 'warn', label: 'Số hoá đơn trên dòng bảng kê nhưng chưa có trong file hoá đơn MISA (hoá đơn dự kiến xuất kỳ sau)', rows: m.missing.map((x) => ({ why: x.no + ' · ' + x.n + ' dòng · ' + vnd(x.amount) + ' đ: file Excel ghi "CHƯA CÓ HĐ", sheet CẢNH BÁO bảng A; kỳ sau đối chiếu bù (hoặc tải thêm file MISA nếu hoá đơn đã xuất)' })) });
     if (m.unused.length) checks.push({ id: 'inv_unused', sev: 'warn', label: 'Hoá đơn trong file MISA không có dòng nào trong bảng kê', rows: m.unused.map((x) => { const y = x.kind === 'khong_ro' && bw[x.no] ? bw[x.no] : x; return { why: x.no + ' · ' + x.date + ' · ' + vnd(x.total) + ' đ · ' + y.why }; }) });
     if (m.mismatch.length) checks.push({ id: 'inv_amount', sev: 'error', label: 'Tổng tiền hoá đơn khác tổng các dòng bảng kê mang số hoá đơn đó', rows: m.mismatch.map((x) => ({ why: x.no + ': hoá đơn ' + vnd(x.total) + ' đ, ' + x.n + ' dòng bảng kê ' + vnd(x.rows) + ' đ, lệch ' + vnd(x.rows - x.total) + ' đ' })) });
   }
@@ -699,10 +699,26 @@ function vStatement(id, tab) {
   const X = stState(s); const wf = X.wf; const ct = X.ct;
   const ch = chainOf(wf, s); const needCeo = ch.some((x) => x.role === 'ceo');
   const b1 = findStep(wf, (x) => x.kind === 'build') || { code: '3.1' }; const b5 = findStep(wf, (x) => x.kind === 'send') || { code: '3.5' };
-  const steps = [[b1.code + ' ' + RNAME.ketoan, ['draft', 'returned'], 'ketoan']].concat(ch.map((x) => [x.code + ' ' + (RNAME[x.role] || x.name), ['@' + x.role], x.role])).concat([[b5.code + ' Gửi khách', ['approved'], 'ketoan'], ['Khách phản hồi', ['sent', 'disputed'], ''], ['Chốt', ['confirmed', 'silent'], '']]);
-  const stKey = REVIEWING.includes(s.status) ? '@' + atRole(s) : s.status;
+  /* thanh bước vẽ theo đúng các bước hiện tại của chặng 3 trong workflow: bước duyệt tách thì có bước agent riêng (a) rồi người (b); bước có điều kiện chưa tới thì hiện mờ "bỏ qua" */
+  const g3 = stagesOf(wf).find((x) => x.num === 3); const inCh = new Set(ch.map((x) => x.code));
+  const steps = [[b1.code + ' ' + RNAME.ketoan, ['draft', 'returned'], 'ketoan']];
+  (g3 ? g3.steps.map((b, i) => Object.assign({ code: codeOf(g3, i) }, b)) : ch).forEach((x) => {
+    if (!x.approval || !x.role) return;
+    if (!inCh.has(x.code)) { steps.push([x.code + ' ' + (RNAME[x.role] || x.name), [], x.role, x.cond === 'vuot_nguong' ? 'bỏ qua: chưa vượt ngưỡng' : 'bỏ qua: không có cảnh báo']); return; }
+    if (splitFor(wf, x.role, s) && agentOf(wf, x.role)) steps.push([x.code + 'a Agent của ' + (RNAME[x.role] || x.role), ['@' + x.role + '#agent'], '', 'agent:' + x.role]);
+    steps.push([x.code + (splitFor(wf, x.role, s) && agentOf(wf, x.role) ? 'b ' : ' ') + (RNAME[x.role] || x.name), ['@' + x.role], x.role]);
+  });
+  steps.push([b5.code + ' Gửi khách', ['approved'], 'ketoan'], ['Khách phản hồi', ['sent', 'disputed'], ''], ['Chốt', ['confirmed', 'silent'], '']);
+  const atR = REVIEWING.includes(s.status) ? atRole(s) : null;
+  /* bảng kê đang chờ ở bước vừa đổi sang duyệt tách: cho agent của bước đó duyệt trước (một lần mỗi phiên) */
+  if (atR && splitFor(wf, atR, s) && agentOf(wf, atR) && !rvFresh(s, atR) && !S.busy['rv' + id]) { S.autoRv = S.autoRv || {}; const k = id + ':' + atR + ':' + lastSubmitAt(s); if (!S.autoRv[k]) { S.autoRv[k] = 1; autoAgentApprove(id, atR); } }
+  const stKey = atR ? '@' + atR + (splitFor(wf, atR, s) && agentOf(wf, atR) && !rvFresh(s, atR) ? '#agent' : '') : s.status;
   const ci = steps.findIndex((x) => x[1].includes(stKey));
-  const chain = '<div class="chain">' + steps.map(([t, ss, r], i) => { const ap = (s.approvals || []).filter((a) => a.role === r && a.act === 'duyệt').slice(-1)[0]; return '<div class="st ' + ((['confirmed', 'silent'].includes(s.status) || i < ci || ci < 0 && s.status === 'superseded') ? 'done' : i === ci ? 'cur' : '') + '"><b>' + t + '</b><span class="small muted">' + (ap ? esc(apWho(ap)) + ' · ' + tshow(ap.at) : (r ? esc(holders(wf, r)) : '')) + '</span>' + (r && agentOf(wf, r) ? '<span class="small" style="color:var(--color-action-accent-primary)">+ ' + esc(agentOf(wf, r).name) + '</span>' : '') + '</div>'; }).join('') + '</div>';
+  const chain = '<div class="chain">' + steps.map(([t, ss, r, extra], i) => {
+    if (extra && !String(extra).startsWith('agent:')) return '<div class="st" style="opacity:.5"><b>' + esc(t) + '</b><span class="small muted">' + esc(extra) + '</span></div>';
+    const ag = extra ? String(extra).slice(6) : null; const ap = ag ? null : (s.approvals || []).filter((a) => a.role === r && a.act === 'duyệt').slice(-1)[0]; const rv = ag && (s.reviews || {})[ag];
+    const sub = ag ? (rv && rvFresh(s, ag) ? esc((VERDICT[verdictOf(rv)] || [''])[0]) + ' · ' + tshow(rv.at) : esc((agentOf(wf, ag) || {}).name || 'agent')) : (ap ? esc(apWho(ap)) + ' · ' + tshow(ap.at) : (r ? esc(holders(wf, r)) : ''));
+    return '<div class="st ' + ((['confirmed', 'silent'].includes(s.status) || i < ci || ci < 0 && s.status === 'superseded') ? 'done' : i === ci ? 'cur' : '') + '"><b>' + esc(t) + '</b><span class="small muted">' + sub + '</span>' + (!ag && r && agentOf(wf, r) && !(splitFor(wf, r, s) && r !== 'ketoan') ? '<span class="small" style="color:var(--color-action-accent-primary)">+ ' + esc(agentOf(wf, r).name) + '</span>' : '') + '</div>'; }).join('') + '</div>';
   const kt = acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
   const head = '<div><span class="crumb"><a href="#wf-' + s.wf + '-bangke">' + esc(wf.name || '') + ' › Bảng kê theo khách</a></span><div class="row"><h1>Bảng kê ' + esc(stLabel(s)) + '</h1>' + tag(stName(s), stTone(s)) + chatBtn() + (isAdmin(wf) ? '<button class="btn sm dan" data-a="st-del" data-id="' + s.id + '">Xoá bảng kê</button>' : '') + '</div><p class="sub">' + esc(s.customerName || '') + ' · từ ' + dshow(s.from) + ' đến ' + dshow(s.to) + ' · HĐ ' + esc(s.contractNo || '') + '</p></div>' + chain
     + (s.status === 'returned' && s.returnNote ? '<div class="alert err"><b>Bị trả về:</b> ' + esc(s.returnNote) + '</div>' : '')
@@ -1279,6 +1295,9 @@ const PLAN_SCHEMA = `{
      Sheet theo nhóm: "perGroup":{"flight":"Phòng ban","hotel":"Phòng ban"},"sheetName":"{group}" nhân sheet mẫu thành một sheet cho mỗi phòng ban (mỗi khối chỉ lấy dòng của phòng ban đó) rồi xoá sheet mẫu.
      Sheet đối chiếu theo nhóm: "source":"groups","prototype":"<tên sheet mẫu của perGroup>", cột {"key":"group"}, {"key":"sheet"}; công thức dòng mẫu tự trỏ sang sheet của từng nhóm.
      Hoá đơn MISA (khi kế toán đã tải file MeInvoice): khối "source":"invoices" là các hoá đơn có dòng trong bảng kê (cột như file MISA: Ký hiệu, Số hóa đơn, Ngày hóa đơn, Mã của CQT, Tổng tiền…, thêm "Dịch vụ"); "byHeader": <số dòng tiêu đề> tự ghép cột mẫu có tiêu đề trùng tên. Khối nào cũng có thể "sortBy":[{"column":"Số hóa đơn"}] để xếp dòng.
+     Thêm: cột {"ref":{"sheet":"VÉ MÁY BAY","column":"M"}} = công thức trỏ thẳng vào đúng dòng của dòng raw đó ở sheet đã đổ trước (không SUMIFS theo mã, vì một mã có nhiều khách); {"column":"Phòng ban","default":"(Chưa có phòng ban)"} ghi nhãn khi raw trống; {"seq":true,"by":"Số hóa đơn"} chỉ đánh số khi đổi số hoá đơn.
+     Khối: "distinct":["Số hóa đơn","Phòng ban"] mỗi tổ hợp một dòng (bảng gộp); "list":{"key":"Số hóa đơn","at":"O","columns":["P",...,"X"]} các cột bên phải là danh sách số hoá đơn duy nhất, mỗi số một dòng từ đầu khối, công thức chép theo dòng mẫu.
+     Nguồn cảnh báo (máy tính): "warnMissing" (số HĐ trên dòng mà file hoá đơn chưa có), "warnUnused" (hoá đơn không có dòng), "warnNoInvoice" (dòng raw không có số HĐ, kể cả dòng đã loại, kèm lý do), "warnNoDept" (dòng thiếu phòng ban, gợi ý theo Cost center); dùng với "byHeader". "keepRed":["Sheet","Sheet!A3"] giữ chữ đỏ. Công thức có phép chia ở dòng dữ liệu được máy bọc IFERROR(…,0).
      "removeSheets" (cùng cấp "sheets"): sheet của mẫu không đưa vào file (công thức trỏ tới sheet đó bị xoá). mergeBy theo key có thể thêm "clearFormulas":true để dòng khách phụ không có công thức.
    "drop" (cùng cấp với "sheets"): {"hotel":{"amountColumn":"Thành tiền (đã VAT)","statusColumn":"Trạng thái","cancelValues":["Canceled"],"keyColumn":"Mã giao dịch","personalColumn":"Người thanh toán","personalValue":"Cá nhân"},"flight":{...}} bỏ khỏi file gửi khách các cặp huỷ/đặt lại có tổng 0 và dòng cá nhân trả 0đ (không đổi tổng tiền).
      "groupBy": {"flight":"Phòng ban","hotel":"Phòng ban"}, "services": {"flight":"Vé máy bay","hotel":"Khách sạn"}, "sampleRows": {"flight":18,"hotel":19} (chỉ cho sheet summary; cột group dùng {"key":"group"}, cột dịch vụ {"key":"service"}) } ] }
@@ -1313,13 +1332,15 @@ function rawTools(sid, s) {
       execute: async (a) => { const r = await planRun(raw, a.plan, from, to, info, s.__tmpls, (s.misa || {}).rows); return r.summary; } }
   ];
 }
-const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), contractNo: s.contractNo || '' }; };
+const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s) }; };
+/* số HĐ kỳ trước của cùng hợp đồng còn "chưa có HĐ - kỳ sau" (xuất sang kỳ này): đối chiếu bù */
+const prevMissingOf = (s) => { const p = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && String(x.to || '') < String(s.from || '') && x.status !== 'superseded' && (((x.build || {}).summary || {}).invoices || {}).missing).sort((a, b) => String(b.to).localeCompare(String(a.to)))[0]; return p ? p.build.summary.invoices.missing.map((x) => x.no) : []; };
 async function planRun(raw, plan, from, to, info, tmpls, inv) {
   /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
   const sel = C.select(raw, selIn, from, to);
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
-  if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst }); data.invoices = im.invoices; }
+  if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst, prevMissing: (info || {}).prevMissing }); data.invoices = im.invoices; data.invUnused = im.unused; }
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
   try {
     if (tp.file) { const ref = (tmpls || []).find((r) => r.path === tp.file); if (!ref) book.errors.push('Không có file mẫu "' + tp.file + '" trong skill của khách'); else { const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(ref), tp, data, info); book = { errors: r.errors, stats: r.stats.map((x) => ({ name: x.sheet, rows: x.rows, sums: x.sums })) }; } }
@@ -1470,7 +1491,7 @@ async function buildFile(s) {
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
     const data = { flight: L.fullF.filter((o2, i) => !X.ex['f' + i]), hotel: L.fullH.filter((o2, i) => !X.ex['h' + i]) };
-    if (((s.misa || {}).rows || []).length) data.invoices = C.matchInvoices(s.misa.rows, data).invoices;
+    if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     let out; const tp = s.plan.template || {};
     if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); out = r.buf; }
     else { const book = C.renderBook(XLSX, tp, data, infoOf(s, X.ct)); if (book.errors.length) toast('Mẫu có lỗi: ' + book.errors[0]); out = XLSX.write(book.wb, { bookType: 'xlsx', type: 'array' }); }
@@ -1975,7 +1996,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2026-12-16';
+const PACK_VERSION = '2026-12-17';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -2977,7 +2998,8 @@ const notifReadAll = () => { if (!db) return; myNotifs().filter((n) => !n.read).
 
 /* ---------- lượt hiện tại, bước Hai bước áp dụng cho bảng kê tới sau lúc lưu ---------- */
 const arrivedAt = (s) => ((s.approvals || []).filter((a) => a.act === 'nộp' || a.act === 'duyệt').pop() || {}).at || '';
-const splitFor = (wf, r, s) => { const st = splitStep(wf, r); if (!st) return null; if (st.splitAt && s && arrivedAt(s) && String(arrivedAt(s)) < String(st.splitAt)) return null; return st; };
+/* bảng kê luôn theo các bước hiện tại của workflow (kể cả bảng kê của hợp đồng đã kích hoạt và bảng kê đang mở): đổi cách duyệt thì áp dụng ngay */
+const splitFor = (wf, r, s) => { void s; return splitStep(wf, r); };
 const stepOfRole = (wf, r) => findStep(wf, (x, g) => g.num === 3 && x.approval && x.role === r) || {};
 const agentOffAt = (wf, r) => stepOfRole(wf, r).split === 'khong';
 

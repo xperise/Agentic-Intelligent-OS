@@ -53,6 +53,7 @@
      Dòng khách phụ (cột tiền trống) đi theo dòng có tiền ngay trên nó. */
   T.prepare = (spec, data) => {
     const out = Object.assign({}, data); const dr = spec.drop || {};
+    const dropped = []; const track = (k, before, after, why) => { const keep = new Set(after); before.forEach((o) => { if (!keep.has(o)) dropped.push({ kind: k, o, why: typeof why === 'function' ? why(o) : why }); }); };
     const od = spec.order || {};
     ['flight', 'hotel'].forEach((k) => { const col = od[k]; if (!col) return; const n = (o) => { const v = toNum(o[col]); return v || 1e12; }; out[k] = (out[k] || []).map((o, i) => [o, i]).sort((a, b) => n(a[0]) - n(b[0]) || a[1] - b[1]).map((x) => x[0]); });
     ['flight', 'hotel'].forEach((k) => { const d = dr[k]; const list = out[k] || []; if (!d || !d.amountColumn) return;
@@ -65,20 +66,51 @@
         if (isCan(rm)) { const key = String(rm.head[d.keyColumn] || '').trim(); if (key && Math.abs(net[key]) < 1) return false; }
         if (d.personalColumn && String(rm.head[d.personalColumn] || '').trim() === d.personalValue && !toNum(rm.head[d.amountColumn])) return false;
         return true; });
-      out[k] = [].concat(...keep.map((rm) => rm.rows)); });
+      const nx = [].concat(...keep.map((rm) => rm.rows)); track(k, list, nx, (o) => (toNum(o[d.amountColumn]) ? 'Cặp đặt và huỷ có tổng bằng 0' : 'Cá nhân trả, doanh nghiệp 0đ')); out[k] = nx; });
     /* dropNetZero: bỏ mọi dòng của một mã (vé/booking) có tổng bằng 0 và có dòng âm (cặp đặt và huỷ/hoàn) */
     const dn = spec.dropNetZero || {};
     ['flight', 'hotel'].forEach((k) => { const d = dn[k]; if (!d || !d.amountColumn || !d.keyColumn) return; const sum = {}; const neg = {};
       (out[k] || []).forEach((o) => { const key = String(o[d.keyColumn] || '').trim(); if (!key) return; const v = toNum(o[d.amountColumn]); sum[key] = (sum[key] || 0) + v; if (v < 0) neg[key] = 1; });
-      out[k] = (out[k] || []).filter((o) => { const key = String(o[d.keyColumn] || '').trim(); return !(key && neg[key] && Math.abs(sum[key]) < 1); }); });
+      const b0 = out[k] || []; out[k] = b0.filter((o) => { const key = String(o[d.keyColumn] || '').trim(); return !(key && neg[key] && Math.abs(sum[key]) < 1); }); track(k, b0, out[k], 'Vé/booking và vé hoàn bù trừ bằng 0'); });
     /* dropZero: bỏ dòng không có tiền (đổi ngày bay 0đ, phần cá nhân trả 0đ…), trừ dòng khách phụ của booking ngay trên có tiền */
     const dz = spec.dropZero || {};
-    ['flight', 'hotel'].forEach((k) => { const d = dz[k]; if (!d || !d.amountColumn) return; let lastKey = null; let lastHad = false;
-      out[k] = (out[k] || []).filter((o) => { const key = d.keyColumn ? String(o[d.keyColumn] || '').trim() : ''; const v = toNum(o[d.amountColumn]);
-        if (v) { lastKey = key; lastHad = true; return true; }
-        const secondary = d.keyColumn && key && key === lastKey && lastHad && (o[d.amountColumn] == null || o[d.amountColumn] === '');
-        if (secondary) return true; lastKey = key; lastHad = false; return false; }); });
-    if (spec.squash) ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const c = {}; Object.keys(o).forEach((x) => { const v = o[x]; c[x] = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v; }); return c; }); });
+    ['flight', 'hotel'].forEach((k) => { const d = dz[k]; if (!d || !d.amountColumn) return; let lastKey = null; let lastHad = false; let lastO = null;
+      /* khách phụ không có mã: cùng Trip ID và cùng tên khách sạn/dịch vụ với dòng có tiền ngay trên */
+      const same = (o) => lastO && ['Trip ID', 'Tên khách sạn', 'Tên dịch vụ (Hành trình)'].some((c) => o[c] != null && o[c] !== '') && ['Trip ID', 'Tên khách sạn', 'Tên dịch vụ (Hành trình)'].every((c) => String(o[c] == null ? '' : o[c]).trim() === String(lastO[c] == null ? '' : lastO[c]).trim());
+      const b0 = out[k] || []; out[k] = b0.filter((o) => { const key = d.keyColumn ? String(o[d.keyColumn] || '').trim() : ''; const v = toNum(o[d.amountColumn]);
+        if (v) { lastKey = key; lastHad = true; lastO = o; return true; }
+        const blank = o[d.amountColumn] == null || o[d.amountColumn] === '';
+        const secondary = lastHad && blank && ((d.keyColumn && key && key === lastKey) || (!key && same(o)));
+        if (secondary) return true; lastKey = key; lastHad = false; lastO = null; return false; }); track(k, b0, out[k], (o) => (toNum(o['Tổng phí dịch vụ']) ? 'Dòng 0đ (đổi ngày, chỉ có phí dịch vụ)' : 'Dòng 0đ')); });
+    if (spec.squash) ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const c = {}; Object.keys(o).forEach((x) => { const v = o[x]; c[x] = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v; }); Object.defineProperty(c, '__src', { value: o.__src || o, enumerable: false }); return c; }); });
+    Object.defineProperty(out, '__dropped', { value: dropped, enumerable: false });
+    return out;
+  };
+
+  /* Nguồn cho sheet cảnh báo (dùng như mọi nguồn khác: source:'warnMissing' | 'warnUnused' | 'warnNoInvoice' | 'warnNoDept').
+     warnMissing: số HĐ trên dòng bảng kê mà file hoá đơn chưa có (thường xuất sang kỳ sau), mỗi số một dòng.
+     warnUnused: hoá đơn trong file không có dòng nào (data.invUnused do matchInvoices trả). Chỉ tính khi đã tải file hoá đơn (data.invoices là mảng).
+     warnNoInvoice: dòng raw trong kỳ không có số hoá đơn (đã loại hoặc còn trong bảng kê). warnNoDept: dòng thiếu phòng ban, gợi ý theo Cost center. */
+  T.warnings = (spec, pre, data) => {
+    const w = Object.assign({ invoiceColumn: 'Số hóa đơn', deptColumn: 'Phòng ban', exVat: 'Thành tiền chưa VAT', vat: 'VAT', total: { flight: 'Thành tiền', hotel: 'Thành tiền (đã VAT)' }, code: { flight: 'Mã giao dịch (Chiều đi)', hotel: 'Mã giao dịch' } }, spec.warn || {});
+    const lab = { flight: 'Vé máy bay', hotel: 'Khách sạn' }; const ds = (v) => (C ? C.dstr(C.parseDate(v)) || String(v || '') : String(v || '')); const dk = (v) => (C ? C.dkey(C.parseDate(v)) : 0);
+    const inv = (v) => (C && C.invNo ? C.invNo(v) : String(v == null ? '' : v).trim());
+    const out = { warnMissing: [], warnUnused: [], warnNoInvoice: [], warnNoDept: [] };
+    if (Array.isArray(data.invoices)) {
+      const have = new Set(data.invoices.map((x) => inv(x['Số hóa đơn']))); const g = {};
+      ['flight', 'hotel'].forEach((k) => (data[k] || []).forEach((o) => { const no = inv(o[w.invoiceColumn]); if (!no || have.has(no)) return; const tot = toNum(o[w.total[k]]); if (!tot && (o[w.total[k]] == null || o[w.total[k]] === '')) return;
+        const x = g[no] || (g[no] = { 'Số hóa đơn': no, lo: 0, hi: 0, 'Ngày GD sớm nhất': '', 'Ngày GD muộn nhất': '', 'Số dòng': 0, 'Dịch vụ': [], 'Tiền trước VAT': 0, 'VAT': 0, 'Tổng': 0 });
+        const d = dk(o['Ngày giao dịch']); if (d && (!x.lo || d < x.lo)) { x.lo = d; x['Ngày GD sớm nhất'] = ds(o['Ngày giao dịch']); } if (d && d > x.hi) { x.hi = d; x['Ngày GD muộn nhất'] = ds(o['Ngày giao dịch']); }
+        x['Số dòng']++; if (!x['Dịch vụ'].includes(lab[k])) x['Dịch vụ'].push(lab[k]); x['Tiền trước VAT'] += toNum(o[w.exVat]); x.VAT += toNum(o[w.vat]); x['Tổng'] += tot; }));
+      out.warnMissing = Object.values(g).sort((a, b) => a['Số hóa đơn'].localeCompare(b['Số hóa đơn'])).map((x) => Object.assign(x, { 'Dịch vụ': x['Dịch vụ'].join(', '), 'Tiền trước VAT': Math.round(x['Tiền trước VAT']), VAT: Math.round(x.VAT), 'Tổng': Math.round(x['Tổng']), 'Ghi chú': 'Hoá đơn dự kiến xuất kỳ sau: đối chiếu bù ở kỳ sau' }));
+      out.warnUnused = (data.invUnused || []).map((x) => ({ 'Số hóa đơn': x.no, 'Ngày hóa đơn': ds(x.date), 'Tổng': x.total, 'Loại': ({ chiet_khau: 'Chiết khấu thương mại', bu_ky_truoc: 'Bù kỳ trước', truoc_ky: 'Trước kỳ', bi_loai: 'Dòng bị loại', khach_khac: 'Khách khác', khong_ro: 'Chưa rõ' })[x.kind] || x.kind || '', 'Ghi chú': x.why || '' }));
+    }
+    const kept = new Set([].concat(data.flight || [], data.hotel || []).map((o) => o.__src || o)); const whyOf = new Map(((data.__dropped) || []).map((x) => [x.o, x.why]));
+    ['flight', 'hotel'].forEach((k) => (pre[k] || []).forEach((o) => {
+      const row = (extra) => Object.assign({ 'Dịch vụ': lab[k], 'Mã code': String(o[w.code[k]] || ''), 'Số vé': String(k === 'flight' ? (o['Số vé'] || '') : (o['Tên khách sạn'] || '')).replace(/^temp_.*/, ''), 'Họ tên khách': o['Họ và tên Khách'] || '', 'Ngày giao dịch': ds(o['Ngày giao dịch']), 'Thành tiền': toNum(o[w.total[k]]), 'Phí dịch vụ': toNum(o['Tổng phí dịch vụ']), 'Trạng thái': o['Trạng thái'] || '' }, extra);
+      if (!inv(o[w.invoiceColumn]) && (o[w.total[k]] != null && o[w.total[k]] !== '' || !kept.has(o))) out.warnNoInvoice.push(row({ 'Xử lý': kept.has(o) ? 'Còn trong bảng kê' : 'Đã loại khỏi bảng kê', 'Lý do': kept.has(o) ? 'Chưa có số hoá đơn' : (whyOf.get(o) || 'Đã loại') }));
+      if (kept.has(o) && !String(o[w.deptColumn] == null ? '' : o[w.deptColumn]).trim()) out.warnNoDept.push(row({ 'Cost center': o['Cost center'] || '', 'Gợi ý phòng ban': String(o['Cost center'] || '').trim() ? String(o['Cost center']).trim() + ' (theo Cost center, cần xác nhận)' : 'Hỏi khách' }));
+    }));
     return out;
   };
 
@@ -86,8 +118,10 @@
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
     // công thức dùng chung (shared formula) đổi thành công thức thường, để chèn/xoá dòng không làm hỏng
     wb.eachSheet(ws => ws.eachRow({ includeEmpty: false }, row => row.eachCell({ includeEmpty: false }, cell => { const v = cell.value; if (v && typeof v === 'object' && (v.sharedFormula || v.shareType)) { let f = null; try { f = cell.formula; } catch (e) {} cell.value = f ? { formula: f, result: v.result } : (v.result ?? null); } })));
-    data = T.prepare(spec, data);
-    const errors = []; const stats = []; const groupSheets = {};
+    const pre = data; data = T.prepare(spec, data); Object.assign(data, T.warnings(spec, pre, data));
+    const errors = [];
+    const rowOf = {}; // sheet → Map(dòng dữ liệu → số dòng Excel), để sheet sau trỏ thẳng vào đúng dòng (column.ref)
+    const keepRed = new Set(); const stats = []; const groupSheets = {};
     // dời số dòng trong mọi công thức trỏ vào sheet vừa đổi
     const remap = (name, rowMap, skip) => wb.worksheets.forEach((ws) => ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (cell) => {
       const v = cell.value; if (!v || typeof v !== 'object' || !v.formula) return;
@@ -102,8 +136,11 @@
       /* sortBy [{column, desc}]: xếp dòng của khối (ví dụ INVOICE VMB theo số hoá đơn) */
       if (Array.isArray(blk.sortBy) && blk.sortBy.length) { const key = (o, c) => { const v = o[c]; if (v instanceof Date) return v.getTime(); const n = typeof v === 'number' ? v : (/^-?\d+(\.\d+)?$/.test(String(v == null ? '' : v).trim()) ? +v : null); return n != null ? n : String(v == null ? '' : v); };
         rows = rows.map((o, i) => [o, i]).sort((a, b) => { for (const sb of blk.sortBy) { const x = key(a[0], sb.column), y = key(b[0], sb.column); if (x === y) continue; const d = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true }); if (d) return sb.desc ? -d : d; } return a[1] - b[1]; }).map((x) => x[0]); }
+      /* distinct ['cột',...]: mỗi tổ hợp giá trị một dòng (giữ dòng đầu), ví dụ bảng gộp (hoá đơn, phòng ban) */
+      if (Array.isArray(blk.distinct) && blk.distinct.length) { const seen = new Set(); rows = rows.filter((o) => { const k = blk.distinct.map((c) => gval2(o, c, blk)).join('\u0001'); if (seen.has(k)) return false; seen.add(k); return true; }); }
       return rows;
     };
+    const gval2 = (o, c, blk) => { const sp = Object.values(blk.columns || {}).find((x) => x && x.column === c); let v = o[c]; if ((v == null || v === '') && sp && sp.default != null) v = sp.default; return String(v == null ? '' : v).trim(); };
     // một khối dữ liệu
     const fillBlock = (ws, blk, kindData, ctx) => {
       const start = +blk.dataStartRow || (() => { for (let r = 1; r < 80; r++) if (isNumA(ws, r)) return r; return 0; })();
@@ -156,6 +193,11 @@
       } else if (blk.source === 'groups') items = ((groupSheets[blk.prototype] || [])).map((x) => ({ g: x.g, sheet: x.name, gs: x }));
       else items = getRows(blk, kindData, ctx && ctx.filterG).map((o) => ({ o }));
       const newEnd = start + Math.max(items.length, 1) - 1; const sums = {};
+      /* list {key, at, columns, type}: các cột bên cạnh (ví dụ O–X) là danh sách giá trị duy nhất của cột key, mỗi giá trị một dòng từ đầu khối, công thức chép theo dòng mẫu */
+      const lst = blk.list && blk.list.key ? blk.list : null; const lstCols = new Set(lst ? (lst.columns || []).concat([lst.at]) : []);
+      const lstVals = []; if (lst) items.forEach((x) => { if (!x.o) return; const sp = cols[lst.at] || {}; let v = x.o[lst.key]; if ((v == null || v === '') && sp.default != null) v = sp.default; v = v == null ? '' : String(v); if (v !== '' && !lstVals.includes(v)) lstVals.push(v); });
+      if (!rowOf[ws.name]) rowOf[ws.name] = new Map(); const myRows = rowOf[ws.name];
+      let seqN = 0; let seqPrev = null;
       const sumRows = (x, col) => getRows({ source: x.k, where: blk.where }, kindData, ctx && ctx.filterG).filter((o) => gval(o, (blk.groupBy || {})[x.k]) === x.g && (!x.scope || !blk.scopes || String(o[(blk.scopes.column || {})[x.k] || blk.scopes.column || 'Nội địa/Quốc tế'] || '').trim() === x.scope)).reduce((a, o) => a + toNum(o[col]), 0);
       items.forEach((x, i) => {
         const r = start + i; const row = ws.getRow(r); const sm = blk.source === 'summary' ? samples[x.k] : samples.one; const smp = sm.s;
@@ -163,7 +205,10 @@
         for (let c = 1; c <= maxCol; c++) {
           const L = colL(c); const sp = cols[L]; const cell = row.getCell(c); cell.style = cloneStyle(smp.c[c] && smp.c[c].style);
           let v = null;
-          if (sp && sp.seq) v = i + 1;
+          if (lst && lstCols.has(L)) { if (i < lstVals.length) { if (L === lst.at) v = lstVals[i]; else if (smp.c[c] && smp.c[c].f) v = { formula: mapRefs(smp.c[c].f, (sn, n, abs) => ((!sn && !abs && n === sm.r) ? r : n)) }; } cell.value = v == null ? null : v; continue; }
+          if (sp && sp.seq && sp.by) { const kv = x.o ? gval2(x.o, sp.by, blk) : ''; if (kv !== seqPrev) { seqN++; seqPrev = kv; v = seqN; } }
+          else if (sp && sp.seq) v = i + 1;
+          else if (sp && sp.ref && x.o) { const m = rowOf[sp.ref.sheet]; const rr = m && m.get(x.o); v = rr ? { formula: quoteName(sp.ref.sheet) + '!' + sp.ref.column + rr } : 0; }
           else if (sp && sp.key === 'group') v = x.g;
           else if (sp && sp.key === 'sheet') v = x.sheet;
           else if (sp && sp.key === 'scope') v = x.scope;
@@ -179,12 +224,12 @@
             v = { formula: mapRefs(f, (sn, n, abs, isEnd) => { if (x.gs && sn === x.sheet) return x.gs.maps.reduce((y, m) => (y == null ? null : m(y, isEnd)), n); return (!sn && !abs && n === sm.r) ? r : n; }) };
           }
           cell.value = (v != null && v !== '') ? v : null;
+          if (x.o && c === 1) myRows.set(x.o, r);
           if (typeof v === 'number' && sp && (sp.type === 'number' || sp.sum || sp.sumOf)) sums[L] = (sums[L] || 0) + v;
         }
-        // công thức có phép chia: số chia trống hoặc 0 thì để trống ô (tránh #DIV/0!)
+        // công thức có phép chia: bọc IFERROR(…,0) để dòng thiếu số chia (khách thứ hai cùng phòng, số đêm trống) ra 0, không ra #DIV/0!
         for (let c = 1; c <= maxCol; c++) { const cell = row.getCell(c); const v = cell.value; if (!v || typeof v !== 'object' || !v.formula) continue;
-          const divs = []; String(v.formula).replace(/\/\s*\$?([A-Z]{1,3})\$?(\d+)/g, (m, L2, n2) => { divs.push([L2, +n2]); return m; });
-          if (divs.some(([L2, n2]) => n2 === r && !toNum(row.getCell(colNum(L2)).value))) cell.value = null; }
+          const f = String(v.formula); if (/^\s*IFERROR\(/i.test(f) || !/\//.test(f.replace(/"[^"]*"/g, ''))) continue; cell.value = { formula: 'IFERROR(' + f + ',0)' }; }
       });
       const rws = items.map((x) => ({ o: x.o }));
       if (blk.mergeBy && blk.mergeBy.mode === 'room' && items.length && items[0].o) {
@@ -245,13 +290,15 @@
       Object.entries(sh.cells || {}).forEach(([a, t]) => { proto.getCell(a).value = fill(t, info); });
       stats.push({ sheet: proto.name, rows: rowsN, dataStartRow: last && last.start, dataEndRow: last && last.newEnd, origEnd: last && last.end, sums });
     }
+    /* keepRed: ['Sheet' | 'Sheet!A3']: giữ chữ đỏ (cảnh báo) thay vì đổi về đen */
+    const keepRedSheets = new Set(); (spec.keepRed || []).forEach((x) => { const i = String(x).lastIndexOf('!'); if (i < 0) keepRedSheets.add(String(x)); else keepRed.add(String(x).slice(0, i).replace(/^'|'$/g, '') + '!' + String(x).slice(i + 1)); });
     const gone = [];
     (spec.removeSheets || []).forEach((n) => { const w = wb.getWorksheet(n); if (w) { gone.push(w.name); wb.removeWorksheet(w.id); } });
     const goneRe = gone.length ? new RegExp('(^|[^A-Za-z0-9_.])(' + gone.map((n) => "'" + n.replace(/'/g, "''").replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "'" + (/^[A-Za-z0-9_.]+$/.test(n) ? '|' + n.replace(/[.]/g, '\\.') : '')).join('|') + ')!', 'i') : null;
     // xoá kết quả cũ để Excel tính lại; chữ đỏ về chữ đen
     wb.worksheets.forEach((ws) => ws.eachRow({ includeEmpty: true }, (row) => row.eachCell({ includeEmpty: true }, (cell) => {
       const v = cell.value; if (v && typeof v === 'object' && v.formula) cell.value = (/#REF!/.test(v.formula) || (goneRe && goneRe.test(v.formula))) ? null : { formula: v.formula };
-      const f = cell.font; if (f && f.color && isRed(f.color.argb)) cell.font = Object.assign({}, f, { color: { argb: 'FF000000' } });
+      const f = cell.font; if (f && f.color && isRed(f.color.argb) && !(keepRedSheets.has(ws.name) || keepRed.has(ws.name + '!' + cell.address))) cell.font = Object.assign({}, f, { color: { argb: 'FF000000' } });
     })));
     try { wb.calcProperties = Object.assign({}, wb.calcProperties || {}, { fullCalcOnLoad: true }); } catch (e) { /* bỏ qua */ }
     const out = await wb.xlsx.writeBuffer();

@@ -378,7 +378,8 @@
   /* matchInvoices: ghép hoá đơn với dòng bảng kê qua cột "Số hóa đơn" của raw.
      Trả: invoices (hoá đơn có dòng dùng tới, thêm "Dịch vụ", xếp theo số), missing (số HĐ dòng có mà file MISA không có),
      unused (hoá đơn trong file không có dòng nào, kèm kind/why), mismatch (tổng tiền hoá đơn khác tổng các dòng).
-     opt: raw (toàn bộ raw để tìm dòng bị loại), from (Date đầu kỳ), mst (MST khách). */
+     opt: raw (toàn bộ raw để tìm dòng bị loại), from (Date đầu kỳ), mst (MST khách),
+          prevMissing (số HĐ kỳ trước báo "chưa có HĐ - kỳ sau": nay có trong file thì là hoá đơn bù kỳ trước). */
   C.matchInvoices = (inv, data, opt) => {
     const o2 = Object.assign({ invoiceColumn: 'Số hóa đơn', amount: { flight: 'Thành tiền', hotel: 'Thành tiền (đã VAT)' }, totalColumn: 'Tổng tiền' }, opt || {});
     const use = {}; ['flight', 'hotel'].forEach((k) => (data[k] || []).forEach((o) => { const no = invNo(o[o2.invoiceColumn]); if (!no) return; const u = use[no] || (use[no] = { flight: 0, hotel: 0, n: 0, amount: 0 }); u[k]++; u.n++; u.amount += C.amountOf(o, o2.amount[k]); }));
@@ -390,8 +391,9 @@
     const dk = (v) => C.dkey(C.parseDate(v)); const lo = o2.from ? C.dkey(o2.from) : null;
     const unused = Object.keys(by).filter((no) => !use[no]).sort().map((no) => { const x = by[no]; const total = C.num(x[o2.totalColumn]); const st = String(x['Trạng thái hóa đơn'] || ''); const r = inRaw[no];
       const mstX = String(x['MST/CCCD chủ hộ'] || x['Mã số thuế'] || '').replace(/\D/g, ''); const mstC = String(o2.mst || '').replace(/\D/g, '');
-      let kind, why;
-      if (mstC && mstX && mstX !== mstC) { kind = 'khach_khac'; why = 'Hoá đơn của MST ' + mstX + ', không phải khách này'; }
+      let kind, why; const pm = (o2.prevMissing || []).map((v) => invNo(v && v.no != null ? v.no : v));
+      if (pm.includes(no)) { kind = 'bu_ky_truoc'; why = 'Hoá đơn của dòng bảng kê kỳ trước (kỳ trước ghi "Chưa có HĐ - kỳ sau"): đối chiếu bù'; }
+      else if (mstC && mstX && mstX !== mstC) { kind = 'khach_khac'; why = 'Hoá đơn của MST ' + mstX + ', không phải khách này'; }
       else if (total < 0 || /chiết khấu|chiet khau/i.test(st)) { kind = 'chiet_khau'; why = 'Hoá đơn chiết khấu thương mại (không đi theo dòng dịch vụ)'; }
       else if (r) { kind = 'bi_loai'; why = r.n + ' dòng raw mang số hoá đơn này nhưng không vào bảng kê (bị loại khi dựng hoặc ngoài kỳ' + (r.dates.length ? ', ngày ' + r.dates.join(', ') : '') + (r.cos.length ? ', ' + r.cos.join(', ') : '') + ')'; }
       else if (lo != null && dk(x['Ngày hóa đơn']) && dk(x['Ngày hóa đơn']) < lo) { kind = 'truoc_ky'; why = 'Ngày hoá đơn trước kỳ, không có dòng trong raw: có thể của kỳ trước'; }
