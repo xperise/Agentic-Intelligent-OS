@@ -1229,7 +1229,7 @@ async function planRun(raw, plan, from, to, info, tmpls) {
     else book = C.renderBook(XLSX, tp, data, info);
   } catch (e) { book.errors.push('Mẫu lỗi: ' + e.message); }
   const k = (x) => ({ used: x.used, companyRows: x.companyRows, dateMin: x.dateMin, dateMax: x.dateMax, dateUnparsed: x.dateUnparsed, dateSample: x.dateSample, inPeriod: x.inPeriod, amountInPeriod: Math.round(x.amountInPeriod || 0), byStatus: x.byStatus, kept: x.rows.length, keptAmount: Math.round(x.amount || 0), excluded: x.excluded.map((e) => ({ reason: e.reason, n: e.n, amount: Math.round(e.amount), sample: e.sample })) });
-  return { sel, data, book, summary: { errors: sel.errors.concat(book.errors), flight: k(sel.flight), hotel: k(sel.hotel), sheets: book.stats.map((x) => ({ name: x.name, rows: x.rows, sums: Object.fromEntries(Object.entries(x.sums).map(([h, v]) => [h, Math.round(v)])) })) } };
+  return { sel, data, book, summary: { errors: sel.errors.concat(book.errors), flight: k(sel.flight), hotel: k(sel.hotel), sheets: book.stats.map((x) => ({ name: x.name, rows: x.rows, sums: Object.fromEntries(Object.entries(x.sums || {}).map(([h, v]) => [h, Math.round(v)])) })) } };
 }
 async function agentBuild(sid) {
   const s = stOf(sid); const ct = ctOf(s.contract) || {}; const wf = wfOf(s.wf); const raw = S.raw[sid];
