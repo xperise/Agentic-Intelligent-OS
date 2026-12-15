@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-15 — **Bản web: mời vào vai trò theo từng workflow** (không sửa artifact). Trước đây máy chủ chỉ mời một lần cho mỗi email, nên người đã có trong workflow cũ không nhận được email khi được thêm vào workflow mới. Nay:
+  - Mỗi bộ (workflow `status: 'active'`, vai trò, người) một email mời, kể cả người đã có tài khoản (`roles[*].people` dòng `email` hoặc `uid`, `adminEmails`, `admins` trừ người tạo). Bỏ qua: workflow chưa kích hoạt, người đã nhận vai trò (`accepted['<vai trò>:<uid>']`), người tạo tự thêm mình. Ghi ở bảng `wf_invites` của bản web.
+  - Email nêu rõ tên quy trình và ngày kích hoạt (hai workflow trùng tên vẫn phân biệt được), người mời, vai trò, các bước phụ trách (số bước theo `codeOf`), nút đăng nhập, và link `#role-<wf>-<vai trò>`.
+  - **Đề xuất cho app (artifact), chưa làm:** (1) nút "Mời" ở tab Người & agent, khi người hoặc email đã có ở vai trò, thay vì báo "Email này đã ở vai trò" thì ghi `invitedAt: nowISO()` vào dòng người đó (để gửi lại email mời; máy chủ gửi lại khi `invitedAt` đổi). (2) Khi thêm người vào vai trò, ghi `by: S.me.id` vào dòng người đó, để email ghi đúng tên người mời (chưa có thì ghi tên người tạo workflow).
+
 - 2026-12-15 — **Gửi khách tự bỏ sheet nội bộ; không tự gán phòng ban; sửa mẫu VCB** · `PACK_VERSION` `2026-12-18`:
   - `buildFile(s, { forCustomer: true })` (gửi Gmail, tải .eml, mở thư mailto) bỏ các sheet nội bộ: `template.internalSheets`, mặc định `INTERNAL_SHEETS = ['CẢNH BÁO']` (qua `removeSheets`; công thức trỏ vào sheet bị bỏ, như Đối chiếu A3, thành trống). Nút tải file về (`A.export`) vẫn giữ đủ sheet để kế toán kiểm.
   - Phòng ban trống trong raw: **không tự gán**, kể cả khi Cost center có giá trị; chỉ ghi gợi ý ở bảng D sheet CẢNH BÁO và agent hỏi kế toán (hồ sơ `mau-bang-ke/toshiba.md`).
