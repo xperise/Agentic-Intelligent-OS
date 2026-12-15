@@ -17,6 +17,12 @@
       "maxDuration": 300,
       "memory": 2048,
       "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+    },
+    "api/notif-worker.js": {
+      "maxDuration": 60
+    },
+    "api/members.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

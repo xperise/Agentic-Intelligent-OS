@@ -461,7 +461,15 @@
 
 
   /* ================= trang Thành viên: mời người tham gia (chỉ có ở bản web) ================= */
-  const INV = { email: '', name: '', admin: false, list: null, busy: false, msg: '', tone: '' };
+  const INV = { email: '', name: '', admin: false, list: null, busy: false, msg: '', tone: '', edit: null, del: null, eName: '', eEmail: '' };
+  const BOT_MAIL = 'gate-bot@agentic-intelligent-os.vercel.app';
+  async function membersApi(action, body) {
+    const { data } = await sb.auth.getSession();
+    const r = await window.fetch('/api/members?action=' + action, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw err(j.code || 'members_error', j.error || ('Lỗi máy chủ (' + r.status + ')'));
+    return j;
+  }
   const fmtD = (t) => { if (!t) return ''; const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); };
   async function invLoad() {
     const { data, error } = await sb.from('profiles').select('id,name,email,is_admin,auth_id,invited_at,created_at').order('created_at', { ascending: true });
@@ -483,7 +491,12 @@
       const role = p.is_admin ? '<span class="chip-a">Quản trị</span>' : '<span class="small muted">Thành viên</span>';
       const acts = [];
       if (!joined && p.email) acts.push('<button class="btn sm" data-inv="resend" data-email="' + esc(p.email) + '" data-name="' + esc(p.name || '') + '">Gửi lại link</button>');
-      if (admin && !me) acts.push('<button class="btn sm ghost" data-inv="admin" data-id="' + esc(p.id) + '" data-on="' + (p.is_admin ? '0' : '1') + '">' + (p.is_admin ? 'Gỡ quản trị' : 'Cấp quản trị') + '</button>');
+      const bot = String(p.email || '').toLowerCase() === BOT_MAIL;
+      if (admin && !me && !bot) acts.push('<button class="btn sm ghost" data-inv="admin" data-id="' + esc(p.id) + '" data-on="' + (p.is_admin ? '0' : '1') + '">' + (p.is_admin ? 'Gỡ quản trị' : 'Cấp quản trị') + '</button>');
+      if (admin && !bot) acts.push('<button class="btn sm ghost" data-inv="edit" data-id="' + esc(p.id) + '">Sửa</button>');
+      if (admin && !me && !bot) acts.push('<button class="btn sm ghost" data-inv="del" data-id="' + esc(p.id) + '" style="color:var(--color-content-negative)">Xoá</button>');
+      if (admin && INV.edit === p.id) return '<tr><td><input type="text" id="inv-e-name" value="' + esc(INV.eName) + '" placeholder="Họ tên" style="width:100%"></td><td><input type="email" id="inv-e-email" value="' + esc(INV.eEmail) + '" placeholder="ten@congty.vn" style="width:100%"></td><td colspan="2" class="small muted">' + (joined ? 'Đổi email thì lần sau họ đăng nhập bằng email mới.' : 'Người này chưa đăng nhập.') + '</td><td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm" data-inv="edit-cancel">Huỷ</button><button class="btn sm pri" data-inv="edit-save" data-id="' + esc(p.id) + '"' + (INV.busy ? ' disabled' : '') + '>Lưu</button></div></td></tr>';
+      if (admin && INV.del === p.id) return '<tr><td colspan="4"><b>Xoá tài khoản ' + esc(p.name || p.email || '') + '?</b> <span class="small muted">Gỡ khỏi mọi vai trò và quyền người thiết lập ở các workflow; agent họ phụ trách chuyển sang bạn. Lịch sử duyệt cũ vẫn giữ. Không hoàn tác được.</span></td><td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm" data-inv="del-cancel">Huỷ</button><button class="btn sm dan" data-inv="del-ok" data-id="' + esc(p.id) + '"' + (INV.busy ? ' disabled' : '') + '>Xoá hẳn</button></div></td></tr>';
       return '<tr><td><b>' + esc(p.name || (p.email ? p.email.split('@')[0] : 'Thành viên')) + '</b>' + (me ? ' <span class="small muted">(bạn)</span>' : '') + '</td><td class="small">' + esc(p.email || '—') + '</td><td>' + st + '</td><td>' + role + '</td><td><div class="row" style="gap:6px;justify-content:flex-end">' + acts.join('') + '</div></td></tr>';
     }).join('');
     return '<div class="row" style="align-items:flex-start"><div class="col" style="gap:4px"><h2>Mời người tham gia trang</h2><p class="sub">Người được mời nhận email có link đăng nhập. Bấm vào là vào trang và đặt mật khẩu, lần sau chỉ cần email và mật khẩu. Ai có email cũng tự đăng ký được ở màn hình đăng nhập.</p></div>'
@@ -505,6 +518,9 @@
     if (n) n.oninput = () => { INV.name = n.value; };
     if (a) a.onchange = () => { INV.admin = a.checked; };
     if (e) e.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); invAct('send', {}); } };
+    const en = el.querySelector('#inv-e-name'), ee = el.querySelector('#inv-e-email');
+    if (en) en.oninput = () => { INV.eName = en.value; };
+    if (ee) ee.oninput = () => { INV.eEmail = ee.value; };
     el.querySelectorAll('[data-inv]').forEach((b) => { b.onclick = (ev) => { ev.preventDefault(); invAct(b.dataset.inv, b.dataset); }; });
   }
   async function invAct(act, d) {
@@ -531,6 +547,22 @@
     if (act === 'resend') {
       const err2 = await sendLink(d.email, d.name);
       return err2 ? say('warn', 'Chưa gửi lại được (' + esc(err2.message) + '). Thử lại sau ít phút.') : say('ok', 'Đã gửi lại link tới <b>' + esc(d.email) + '</b>.');
+    }
+    if (act === 'edit') { const p = (INV.list || []).find((x) => x.id === d.id) || {}; INV.edit = d.id; INV.del = null; INV.eName = p.name || ''; INV.eEmail = p.email || ''; INV.msg = ''; return invPaint(); }
+    if (act === 'edit-cancel') { INV.edit = null; return invPaint(); }
+    if (act === 'del') { INV.del = d.id; INV.edit = null; INV.msg = ''; return invPaint(); }
+    if (act === 'del-cancel') { INV.del = null; return invPaint(); }
+    if (act === 'edit-save') {
+      const email = INV.eEmail.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say('err', 'Email chưa hợp lệ.');
+      INV.busy = true; invPaint();
+      try { const j = await membersApi('update', { id: d.id, name: INV.eName.trim(), email }); INV.busy = false; INV.edit = null; await invLoad(); return say('ok', 'Đã lưu.' + (j.emailChanged ? ' Email đăng nhập mới: <b>' + esc(email) + '</b>' + (j.workflows ? '; đã đổi theo ở ' + j.workflows + ' workflow.' : '.') : '')); }
+      catch (e2) { INV.busy = false; return say('err', 'Chưa lưu được: ' + esc(e2.message)); }
+    }
+    if (act === 'del-ok') {
+      INV.busy = true; invPaint();
+      try { const j = await membersApi('delete', { id: d.id }); INV.busy = false; INV.del = null; await invLoad(); return say('ok', 'Đã xoá tài khoản' + (j.workflows ? ', gỡ khỏi ' + j.workflows + ' workflow' : '') + (j.agents ? ', chuyển ' + j.agents + ' agent sang bạn' : '') + '.'); }
+      catch (e2) { INV.busy = false; return say('err', 'Chưa xoá được: ' + esc(e2.message)); }
     }
     if (act === 'admin') {
       const { error } = await sb.rpc('set_site_admin', { p_id: d.id, p_admin: d.on === '1' });
@@ -624,7 +656,7 @@
     const guide = MC.preset === 'google' ? '<div class="alert info small"><b>Google Workspace / Gmail:</b> bật Xác minh 2 bước cho hộp mail gửi đi, rồi tạo <b>Mật khẩu ứng dụng</b> (Tài khoản Google → Bảo mật → Mật khẩu ứng dụng) và dán vào ô Mật khẩu SMTP. Không dùng mật khẩu đăng nhập Gmail thường. Tài khoản SMTP thường là chính địa chỉ email gửi đi.<br><b>Gửi bằng địa chỉ phụ (alias)</b>, ví dụ gửi là cs@ nhưng hộp mail thật là info@: Email gửi đi = cs@…, Tài khoản SMTP = info@…, Mật khẩu = mật khẩu ứng dụng của info@. Trong Gmail của info@ phải có cs@ ở Cài đặt → Tài khoản → <i>Gửi thư bằng địa chỉ</i>; nếu chưa có, Gmail sẽ tự đổi người gửi về info@.</div>'
       : MC.preset === 'm365' ? '<div class="alert info small"><b>Microsoft 365:</b> quản trị Microsoft 365 cần bật <b>Authenticated SMTP</b> cho hộp mail gửi đi (Microsoft 365 admin center → Users → Mail → Manage email apps). Tài khoản SMTP là địa chỉ email, mật khẩu là mật khẩu hộp mail (hoặc mật khẩu ứng dụng nếu bật MFA).</div>'
       : MC.preset === 'resend' ? '<div class="alert info small"><b>Resend:</b> xác minh tên miền công ty trong Resend (thêm bản ghi DNS), tạo API key và dán vào ô bên dưới. Email gửi đi phải thuộc tên miền đã xác minh.</div>' : '';
-    const logRows = (MC.log || []).map((l) => '<tr><td class="small">' + esc(new Date(l.at).toLocaleString('vi-VN')) + '</td><td class="small">' + esc({ customer: 'Gửi khách', login: 'Đăng nhập', recovery: 'Quên mật khẩu', invite: 'Mời', test: 'Thử' }[l.kind] || l.kind) + '</td><td class="small">' + esc(l.to_email || '') + '</td><td class="small">' + esc(l.subject || '') + '</td><td class="small">' + (l.status === 'sent' ? '<span class="chip-p">Đã gửi</span>' : '<span class="chip-n" title="' + esc(l.error || '') + '">Lỗi</span> <span class="muted">' + esc(String(l.error || '').slice(0, 120)) + '</span>') + '</td></tr>').join('');
+    const logRows = (MC.log || []).map((l) => '<tr><td class="small">' + esc(new Date(l.at).toLocaleString('vi-VN')) + '</td><td class="small">' + esc({ customer: 'Gửi khách', login: 'Đăng nhập', recovery: 'Quên mật khẩu', invite: 'Mời', test: 'Thử', notif: 'Thông báo' }[l.kind] || l.kind) + '</td><td class="small">' + esc(l.to_email || '') + '</td><td class="small">' + esc(l.subject || '') + '</td><td class="small">' + (l.status === 'sent' ? '<span class="chip-p">Đã gửi</span>' : '<span class="chip-n" title="' + esc(l.error || '') + '">Lỗi</span> <span class="muted">' + esc(String(l.error || '').slice(0, 120)) + '</span>') + '</td></tr>').join('');
     return '<div><span class="crumb">Cấu hình</span><h1>Cấu hình email gửi đi</h1><p class="sub">Địa chỉ này dùng để gửi bảng kê cho khách (nút "Gửi email ngay"), và email đăng nhập, mời thành viên, quên mật khẩu.</p></div>'
       + svcWarn
       + '<section class="card"><div class="row"><h2>Địa chỉ gửi đi</h2><span class="sp"></span>' + badge + '</div>'

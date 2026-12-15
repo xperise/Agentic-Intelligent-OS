@@ -85,3 +85,17 @@ Logic sàng lọc và agent duyệt vẫn nằm trong artifact (`gateTick`, `A.r
 ## Trò chuyện nhóm chỉ thành viên xem được
 
 Quyền RLS trên `docs`: collection `threads` chỉ đọc/ghi được khi hồ sơ của người dùng nằm trong `data.members` (hoặc là `data.createdBy`). Các collection khác giữ như cũ. `doc_merge` cập nhật trước rồi mới chèn, để bản vá một phần của threads qua được RLS.
+
+## Thông báo, email và mời người (`api/notif-worker.js`, `lib/notif.js`)
+
+- Supabase `pg_cron` (job `notif-worker`) gọi `POST /api/notif-worker` mỗi phút, cùng khoá `x-worker-secret` với gate-worker. Kết quả lần chạy gần nhất ở bảng `worker_state` (dòng `notif`).
+- **Sắp quá hạn:** bảng kê đang chờ duyệt ở bước có SLA (giờ) mà còn ít hơn min(2 giờ, 25% SLA) → ghi `notifs` `kind: 'qua_han'` cho người của vai trò, mỗi lượt tới bước một lần (id `qh-…` cố định). Hạn đã qua quá 7 ngày thì không báo.
+- **Email theo thông báo:** `notifs` có `emailKind`, người nhận chưa đọc sau 2 phút, `prefs/<to>.email[emailKind] !== false` → gom mọi tin chờ của một người thành một thư, ghi `notifs.mailed`. Chỉ gửi tin trong 2 ngày; chưa cấu hình email gửi đi thì chờ.
+- **Mời vào vai trò:** email được thêm vào `workflows.roles[*].people` hoặc `adminEmails` mà chưa có tài khoản → tạo hồ sơ và gửi email mời (hoặc email mời của Supabase khi chưa cấu hình email gửi đi). Mỗi email một lần, ghi ở bảng `role_invites`; email có sẵn trước khi bật tính năng có trạng thái `baseline` (không tự gửi).
+- Agent duyệt trước chạy ở máy chủ thì thông báo `agent_duyet` do chính `A.review` của artifact ghi (worker chạy code artifact trong Chromium ngầm).
+
+## Sửa / xoá tài khoản (`api/members.js`)
+
+- Bảng "Mời người tham gia trang" (trang Thành viên) có nút **Sửa** (họ tên, email đăng nhập) và **Xoá** cho quản trị.
+- Đổi email: đổi cả email đăng nhập Supabase và các chỗ workflow ghi email cũ (`roles[*].people[].email`, `adminEmails`).
+- Xoá: gỡ khỏi `roles[*].people`, `admins`, `adminEmails`, `accepted` của mọi workflow (ghi bằng `doc_merge`, chỉ các khoá đó); agent họ phụ trách chuyển sang người xoá; xoá `notifs`, `prefs` của họ, người dùng Supabase và dòng `profiles`. Chặn tự xoá, xoá tài khoản máy, xoá quản trị cuối cùng.
