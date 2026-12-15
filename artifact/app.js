@@ -251,11 +251,11 @@ function wizBar(wf, step) {
 function roleBar(wf, rid) {
   return '<header class="wiz" style="padding-bottom:14px"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Nhận vai trò · ' + esc(wf ? wf.name : '') + '</span><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(RNAME[rid] || '') + '</span></div><a class="btn sp" href="#chat-viec">Để sau</a></div></header>';
 }
-const SNAV_FULL = [['#home', 'home', 'Tổng quan'], ['#chat', 'chat', 'Trò chuyện'], ['#bangke', 'file', 'Bảng kê'], ['#hopdong', 'folder', 'Hợp đồng'], ['#workflows', 'wf', 'Quy trình'], ['#agents', 'spark', 'Agents'], ['#skills', 'layers', 'Skills'], ['#dataroom', 'folder', 'Dataroom'], ['#members', 'team', 'Thành viên'], ['#log', 'log', 'Nhật ký']];
-const SNAV_USER = [['#chat', 'chat', 'Trò chuyện'], ['#bangke', 'file', 'Bảng kê'], ['#hopdong', 'folder', 'Hợp đồng'], ['#agents', 'spark', 'Agent & cài đặt']];
+const SNAV_FULL = [['#home', 'home', 'Tổng quan'], ['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#agents', 'spark', 'Agents'], ['#skills', 'layers', 'Skills'], ['#dataroom', 'folder', 'Dataroom'], ['#members', 'team', 'Thành viên'], ['#log', 'log', 'Nhật ký']];
+const SNAV_USER = [['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#agents', 'spark', 'Agent & cài đặt']];
 /* menu theo vai trò: người thiết lập và quản trị thấy đủ; người dùng thường 4 mục. Ẩn menu chỉ để gọn, quyền vẫn kiểm ở từng trang */
 const snav = () => (S.owner || S.wfs.some(isAdmin) || !S.wfs.length ? SNAV_FULL : SNAV_USER);
-const NAV_OF = { home: '#home', workflows: '#workflows', wf: '#workflows', ct: '#hopdong', hopdong: '#hopdong', st: '#bangke', bangke: '#bangke', stnew: '#bangke', mychat: '#chat', chat: '#chat', agents: '#agents', agent: '#agents', skills: '#skills', skill: '#skills', dataroom: '#dataroom', members: '#members', log: '#log' };
+const NAV_OF = { home: '#home', workflows: '#workflows', wf: '#workflows', ct: '#workflows', hopdong: '#workflows', st: '#workflows', bangke: '#workflows', stnew: '#workflows', mychat: '#chat', chat: '#chat', agents: '#agents', agent: '#agents', skills: '#skills', skill: '#skills', dataroom: '#dataroom', members: '#members', log: '#log' };
 function renderSide() {
   const cur = NAV_OF[route()[0]] || '#home';
   const roles = myRoles();
@@ -1115,6 +1115,8 @@ A['ct-adsave'] = async (d) => {
   const el = $('#ad-why'); const why = el ? el.value.trim() : '';
   if (!why) return toast('Ghi lý do sửa trước khi lưu');
   await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || ct.custName || '', history: pushHist(ct.history, 'quản trị sửa tham số', ch.join('; ') + ' · lý do: ' + why) }, true);
+  /* tên khách đổi: bảng kê chưa gửi khách của hợp đồng này lấy tên mới; bảng kê đã gửi giữ nguyên */
+  const nt = (P.ten || {}).v; if (nt && nt !== ((old.ten || {}).v || '')) for (const x of S.sts.filter((y) => y.contract === ct.id && y.customerName !== nt && !['sent', 'confirmed', 'silent', 'disputed', 'superseded'].includes(y.status))) await save('statements/' + x.id, { customerName: nt }, true).catch(() => {});
   clearDrafts(['pv-', 'cf-', 'ad-why']); logEv(ct.wf, 'quản trị sửa tham số hợp đồng', ctName(ct) + ': ' + ch.length + ' thay đổi', ct.id); toast('Đã lưu ' + ch.length + ' thay đổi');
 };
 A['ct-submit'] = async (d) => {
@@ -2869,7 +2871,7 @@ let mailLogoP = null;
 const mailLogoB64 = () => mailLogoP || (mailLogoP = fetch(MAIL_LOGO).then((r) => { if (!r.ok) throw new Error('logo'); return r.blob(); }).then(b64buf).catch(() => { mailLogoP = null; return null; }));
 const mailKy = (s) => { const d = fromIso(s.from); return d ? 'T' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() : ''; };
 const mailPhamVi = (s) => { if (!s.dot) return null; const a = fromIso(s.from), b = fromIso(s.to); const dm = (x) => String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'); return 'Đợt ' + s.dot + (a && b ? ': ' + dm(a) + '–' + dm(b) : ''); };
-const mailNhom = (s) => s.customerName || s.code || 'Quý khách hàng';
+const mailNhom = (s) => { const ct = ctOf(s.contract); const t = ct && ct.params && ct.params.ten && ct.params.ten.v; return t || s.customerName || s.code || 'Quý khách hàng'; };
 const periodInWordsM = (ky) => { const m = String(ky).match(/^T(\d{2})\.(\d{4})$/); return m ? 'tháng ' + m[1] + '/' + m[2] : ky; };
 const periodWordsFullM = (ky, pv) => periodInWordsM(ky) + (pv ? ' (' + pv + ')' : '');
 const periodFullM = (ky, pv, dot) => [ky].concat(pv ? [pv] : dot && dot > 1 ? ['Đợt ' + dot] : []).join(' · ');
