@@ -37,6 +37,26 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-16 — **Phí dịch vụ & chiết khấu theo khách: làm lại theo cấu trúc Điều khoản DN của back-office**
+  - `contracts/<id>.pricing` chuyển sang `v: 2`. Bản cũ (v1) tự đổi khi đọc (`prcNorm`): `vmb_qt` thành cả `vmb_sea` và `vmb_euro`; `rebate` thành `groups`.
+    - `fees.{ks_nd, ks_qt, vmb_nd, vmb_sea, vmb_euro, xe}` = `{unit: 'pct'|'vnd', val, vat, basis?}`.
+      - Phí **đã gồm VAT**; giao diện hiện thêm cột "Chưa VAT".
+      - `basis` chỉ dùng cho vé máy bay tính theo đ: `ticket` (theo từng vé) hoặc `booking` (cho cả booking).
+      - Khách sạn tính theo đ là đ/phòng; xe là đ/chuyến.
+      - Dịch vụ không có trong `fees` nghĩa là chưa cấu hình, phí tính 0. Không thu phí thì lưu `val: 0`.
+    - `groups[]` = `{svcs: ['ks'|'vmb'|'xe'], none, vatNd, vatQt, tiers: [{from, rate}]}`.
+      - Mỗi dịch vụ chỉ ở một nhóm.
+      - Mốc là tổng chi tiêu trong một kỳ bảng kê của các dịch vụ trong nhóm. Áp bậc cao nhất đạt được; chiết khấu = chi tiêu nhóm × rate%.
+      - `none` nghĩa là ghi rõ 0%.
+  - **Giao diện**:
+    - Bảng phí có 3 cột chính: Dịch vụ, Áp dụng cho (KS nội địa/quốc tế; vé nội địa, Đông Nam Á – Đông Bắc Á, Âu – Úc – Mỹ – Canada; xe mọi chuyến), Phí (ô số + nút % / đ, kèm radio cách tính).
+    - Ngoài ra có cột VAT phí và Chưa VAT.
+    - Chiết khấu theo nhóm: chọn dịch vụ bằng chip (dịch vụ đã ở nhóm khác thì khoá), VAT chiết khấu nội địa/quốc tế, bảng bậc có cột "Đến (tự tính)". Có các nút Thêm bậc / Xoá / Không chiết khấu / Thêm nhóm / Xoá nhóm.
+  - **Tính trong bảng kê** (thẻ ở tab Kiểm tra):
+    - Vé quốc tế tính theo mức Đông Nam Á – Đông Bắc Á, giống back-office hiện tại (`corporate_pricing`: mọi vé quốc tế dùng `sea_nea`).
+    - Bảng kê chưa có dòng xe nên xe chỉ lưu cấu hình.
+  - Agent đọc lại hợp đồng trả JSON theo cấu trúc mới (`PRC_JSON`) và chỉ điền ô trống; riêng phụ lục thì ghi đè.
+
 - 2026-12-16 — **Bản chạy thực tế: bỏ khối "Bản chạy thử (POC)", cho đổi tên workflow** (artifact 1797400703-2576 và bản sau)
   - Thanh bên bỏ khối tên công ty + "Bản chạy thử (POC)" (`.orgsw`). Các chữ "bản chạy thử" trên giao diện đổi thành câu trung tính:
     - "Chưa hỗ trợ"

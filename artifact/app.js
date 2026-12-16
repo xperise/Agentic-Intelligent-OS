@@ -631,7 +631,7 @@ function vContract(id) {
   if (adm || (ct.status === 'approved' && !acts(wf, 'admin'))) actions = configPanel(ct, wf, adm);
   if (ad) actions = '<section class="card"><div class="row"><h2>Quản trị sửa tham số</h2></div><p class="small muted">Sửa trực tiếp giá trị trong bảng tham số và phần cách dựng bảng kê, ghi lý do rồi lưu. Hợp đồng giữ nguyên trạng thái' + (ct.status === 'active' ? ' (đang hiệu lực): thay đổi áp dụng cho các lần dựng bảng kê sau, bảng kê đã dựng không tự đổi' : '') + '. Lịch sử ghi rõ trường nào đổi từ gì sang gì.</p><label class="f">Lý do sửa<input type="text" id="ad-why" value="' + esc(dv('ad-why', '')) + '" placeholder="Ví dụ: phụ lục 2 đổi phí dịch vụ"></label><div class="row"><button class="btn pri sp" data-a="ct-adsave" data-id="' + id + '">Lưu thay đổi tham số</button></div></section>' + actions;
   return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + (ctCanDel(ct, wf) ? '<button class="btn sm dan" data-a="ct-del" data-id="' + ct.id + '">Xoá hợp đồng</button>' : '') + '</div></div>' + chain + gateBannerCt(ct) + ctNext(ct, wf)
-    + (ct.fileName && ['approved', 'active'].includes(ct.status) && (!prcOf(ct) || PRC_FEES.some(([fk]) => { const f = (prcOf(ct).fees || {})[fk] || {}; return !f.off && f.val == null; })) ? '<div class="alert warn small row"><span>' + (prcOf(ct) ? 'Biểu phí dịch vụ của khách còn mục chưa đặt.' : 'Khách chưa có biểu phí dịch vụ và bậc chiết khấu.') + ' Agent đọc lại hợp đồng để điền; bảng kê gửi sau khi lưu tính theo biểu này.</span><button class="btn sm sp" data-a="prc-go" data-id="' + ct.id + '">Tới biểu phí</button></div>' : '')
+    + (ct.fileName && ['approved', 'active'].includes(ct.status) && (!prcOf(ct) || PRC_FEES.some(([fk]) => fk !== 'xe' && !(prcOf(ct).fees || {})[fk])) ? '<div class="alert warn small row"><span>' + (prcOf(ct) ? 'Phí dịch vụ của khách còn mục chưa cấu hình.' : 'Khách chưa có cấu hình phí dịch vụ và chiết khấu.') + ' Agent đọc lại hợp đồng để điền; bảng kê gửi sau khi lưu tính theo cấu hình này.</span><button class="btn sm sp" data-a="prc-go" data-id="' + ct.id + '">Tới phần phí & chiết khấu</button></div>' : '')
     + (ct.returnNote && ct.status === 'returned' ? '<div class="alert err"><b>Bị trả về:</b> ' + esc(ct.returnNote) + '</div>' : '')
     + contactsBox(ct, canContacts(wf))
     + (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions);
@@ -664,112 +664,139 @@ function configPanel(ct, wf, can) {
     + (can ? '<div class="row" style="gap:8px"><input type="text" id="cfg-new" placeholder="Thêm mục, ví dụ Phí đổi vé quốc tế" style="flex:1"><button class="btn sm" data-a="cfg-add" data-id="' + ct.id + '">' + ic('plus', 's') + 'Thêm mục</button>' + ((c.removed || []).length ? '<button class="btn ghost sm" data-a="cfg-restore" data-id="' + ct.id + '">Hiện lại ' + c.removed.length + ' mục đã bỏ</button>' : '') + '</div>' : '')
     + (can ? '<div class="row"><span class="small muted">Chưa nối hệ thống tính giá: bạn đặt tay theo cột "Giá trị đặt" rồi đánh dấu. Agent chỉ đề xuất, không tự ghi vào hệ thống ngoài.</span><button class="btn pri sp" data-a="cfg-done" data-id="' + ct.id + '">Đã đọc lại, kích hoạt hợp đồng</button></div>' : '<span class="small muted">Chờ người phụ trách đặt cấu hình.</span>') + '</section>';
 }
-/* ================= biểu phí dịch vụ và bậc chiết khấu theo từng khách (hợp đồng) ================= */
-const PRC_FEES = [['ks_nd', 'ks', 'Khách sạn nội địa'], ['ks_qt', 'ks', 'Khách sạn quốc tế'], ['vmb_nd', 'vmb', 'Vé máy bay nội địa'], ['vmb_qt', 'vmb', 'Vé máy bay quốc tế']];
-const PRC_SVC = [['ks', 'Khách sạn'], ['vmb', 'Vé máy bay']];
-const prcUnits = (svc, tier) => [['pct', '% giá trị']].concat([['unit', svc === 'ks' ? 'đ / phòng·đêm' : 'đ / vé (khách·chiều)'], ['booking', 'đ / booking']]).concat(tier ? [['period', 'đ / kỳ (cố định)']] : []);
-const prcUnitName = (svc, u) => ((prcUnits(svc, true).find((x) => x[0] === u) || [, '%'])[1]);
-const prcVal = (svc, u, v) => (v == null || v === '' ? '—' : u === 'pct' ? String(v).replace('.', ',') + '%' : vnd(+v) + ' ' + prcUnitName(svc, u).replace(/^đ/, 'đ'));
-const prcOf = (ct) => (ct && ct.pricing) || null;
-/* bản nháp đang sửa: S.draft['prc-<id>'] giữ cả biểu; ô nhập ghi theo id rồi gom lại khi bấm nút */
+/* ================= biểu phí dịch vụ và chiết khấu theo mức chi tiêu, theo từng khách (hợp đồng) =================
+   Cùng cấu trúc Điều khoản DN trên back-office: phí đã gồm VAT (% hoặc đ), vé máy bay chia nội địa / Đông Nam Á, Đông Bắc Á / Âu, Úc, Mỹ, Canada;
+   chiết khấu theo nhóm dịch vụ, mỗi nhóm nhiều bậc theo tổng chi tiêu trong một kỳ bảng kê. */
+const PRC_FEES = [['ks_nd', 'ks', 'Khách sạn', 'Nội địa'], ['ks_qt', 'ks', 'Khách sạn', 'Quốc tế'], ['vmb_nd', 'vmb', 'Vé máy bay', 'Nội địa'], ['vmb_sea', 'vmb', 'Vé máy bay', 'Đông Nam Á, Đông Bắc Á'], ['vmb_euro', 'vmb', 'Vé máy bay', 'Âu, Úc, Mỹ, Canada'], ['xe', 'xe', 'Xe', 'Mọi chuyến']];
+const PRC_SVC = [['ks', 'Khách sạn'], ['vmb', 'Vé máy bay'], ['xe', 'Xe']];
+const prcSvcName = (s) => (PRC_SVC.find((x) => x[0] === s) || [, s])[1];
+const prcFeeName = (fk) => { const f = PRC_FEES.find((x) => x[0] === fk); return f ? f[2] + ' ' + f[3].toLowerCase() : fk; };
+const prcPer = (fk, basis) => (fk.indexOf('vmb') === 0 ? (basis === 'booking' ? 'đ/booking' : 'đ/vé') : fk === 'xe' ? 'đ/chuyến' : 'đ/phòng');
+const prcVal = (fk, f) => (!f || f.val == null ? '—' : f.unit === 'pct' ? String(f.val).replace('.', ',') + '%' : vnd(+f.val) + ' ' + prcPer(fk, f.basis));
+const prcNet = (fk, f) => { if (!f || f.val == null) return ''; const v = +f.vat || 0; const n = f.unit === 'pct' ? Math.round(f.val / (1 + v / 100) * 100) / 100 : Math.round(f.val / (1 + v / 100)); return f.unit === 'pct' ? String(n).replace('.', ',') + '%' : vnd(n) + prcPer(fk, f.basis).replace('đ', 'đ'); };
+/* bản cũ (v1: vmb_qt, rebate.ks/vmb) đổi sang cấu trúc mới */
+function prcNorm(p) {
+  if (!p) return null; if (p.v === 2) return p;
+  const o = { v: 2, fees: {}, groups: [], note: p.note || '', at: p.at, by: p.by };
+  Object.entries(p.fees || {}).forEach(([k, f]) => { if (!f || f.off) return; const g = { unit: f.unit === 'pct' ? 'pct' : 'vnd', val: f.val, vat: f.vat, basis: f.unit === 'booking' ? 'booking' : 'ticket' }; if (k === 'vmb_qt') { o.fees.vmb_sea = g; o.fees.vmb_euro = Object.assign({}, g); } else o.fees[k] = g; });
+  const r = p.rebate || {}; const mk = (svcs, ts) => ({ svcs, none: !ts.length, vatNd: r.vat, vatQt: null, tiers: ts.filter((t) => t.unit === 'pct' || !t.unit).map((t) => ({ from: t.from || 0, rate: t.val })) });
+  if (r.pool === 'combined') o.groups.push(mk(['ks', 'vmb'], r.ks || r.vmb || [])); else { if ((r.ks || []).length) o.groups.push(mk(['ks'], r.ks)); if ((r.vmb || []).length) o.groups.push(mk(['vmb'], r.vmb)); }
+  return o;
+}
+const prcOf = (ct) => prcNorm(ct && ct.pricing);
+/* bản nháp: cấu trúc (nhóm, số bậc) giữ ở S.draft['prc-<id>']; giá trị từng ô theo id ô */
 function prcWork(ct) {
   const k = 'prc-' + ct.id; if (S.draft[k]) return S.draft[k];
-  const p = JSON.parse(JSON.stringify(prcOf(ct) || {}));
-  const w = { fees: {}, rebate: { pool: 'separate', vat: '', ks: [], vmb: [] }, note: p.note || '' };
-  PRC_FEES.forEach(([fk, svc]) => { const f = (p.fees || {})[fk] || {}; w.fees[fk] = { unit: f.unit || 'pct', val: f.val != null ? f.val : '', vat: f.vat != null ? f.vat : '', incl: !!f.incl, off: !!f.off }; });
-  const r = p.rebate || {}; w.rebate.pool = r.pool || 'separate'; w.rebate.vat = r.vat != null ? r.vat : '';
-  PRC_SVC.forEach(([svc]) => { w.rebate[svc] = (r[svc] || []).map((t) => ({ from: t.from != null ? t.from : '', unit: t.unit || 'pct', val: t.val != null ? t.val : '' })); });
+  const p = JSON.parse(JSON.stringify(prcOf(ct) || { fees: {}, groups: [] }));
+  const s = (v) => (v == null ? '' : String(v).replace('.', ','));
+  const m = (v) => (v == null || v === '' ? '' : vnd(+v));
+  const w = { fees: {}, groups: [], note: p.note || '' };
+  PRC_FEES.forEach(([fk, svc]) => { const f = (p.fees || {})[fk] || {}; w.fees[fk] = { unit: f.unit || (svc === 'ks' ? 'pct' : 'vnd'), val: f.unit === 'vnd' ? m(f.val) : s(f.val), vat: f.vat != null ? s(f.vat) : (fk.indexOf('_nd') > 0 || fk === 'xe' ? '8' : '0'), basis: f.basis || 'ticket' }; });
+  w.groups = (p.groups || []).map((g) => ({ svcs: (g.svcs || []).slice(), none: !!g.none, vatNd: s(g.vatNd), vatQt: s(g.vatQt), tiers: (g.tiers || []).map((t) => ({ from: m(t.from), rate: s(t.rate) })) }));
   return w;
 }
-/* đọc lại các ô đang hiện vào bản nháp (trước khi thêm/bớt bậc hay lưu) */
 function prcSync(ct) {
-  const w = prcWork(ct); const id = ct.id; const g = (k, def) => { const v = S.draft[k]; return v != null ? v : def; };
-  PRC_FEES.forEach(([fk]) => { const f = w.fees[fk]; f.unit = g('prf-u-' + id + '-' + fk, f.unit); f.val = g('prf-v-' + id + '-' + fk, f.val); f.vat = g('prf-t-' + id + '-' + fk, f.vat); f.incl = !!g('prf-i-' + id + '-' + fk, f.incl); f.off = !!g('prf-o-' + id + '-' + fk, f.off); });
-  w.rebate.pool = g('prr-pool-' + id, w.rebate.pool); w.rebate.vat = g('prr-vat-' + id, w.rebate.vat); w.note = g('prc-note-' + id, w.note);
-  PRC_SVC.forEach(([svc]) => { w.rebate[svc].forEach((t, i) => { const b = 'prr-' + id + '-' + svc + '-' + i; t.from = g(b + '-f', t.from); t.unit = g(b + '-u', t.unit); t.val = g(b + '-v', t.val); }); });
+  const w = prcWork(ct); const id = ct.id; const g = (k, def) => (S.draft[k] != null ? S.draft[k] : def);
+  PRC_FEES.forEach(([fk]) => { const f = w.fees[fk]; const b = id + '-' + fk; f.unit = g('prf-u-' + b, f.unit); f.val = g('prf-v-' + b, f.val); f.vat = g('prf-t-' + b, f.vat); f.basis = g('prf-b-' + b, f.basis); });
+  w.groups.forEach((gr, gi) => { const b = 'prg-' + id + '-' + gi; gr.vatNd = g(b + '-vn', gr.vatNd); gr.vatQt = g(b + '-vq', gr.vatQt); gr.tiers.forEach((t, i) => { t.from = g(b + '-' + i + '-f', t.from); t.rate = g(b + '-' + i + '-r', t.rate); }); });
+  w.note = g('prc-note-' + id, w.note);
+  /* ô theo chỉ số: xoá để lần vẽ sau đọc từ bản nháp (sau khi thêm/bớt nhóm, bậc) */
+  Object.keys(S.draft).forEach((k) => { if (k.indexOf('prg-' + id + '-') === 0) delete S.draft[k]; });
   S.draft['prc-' + id] = w; return w;
 }
-function prcClear(id) { Object.keys(S.draft).forEach((k) => { if (k === 'prc-' + id || k === 'prc-ed-' + id || k.indexOf('prf-') === 0 && k.indexOf('-' + id + '-') > 0 || k.indexOf('prr-' + id + '-') === 0 || k === 'prr-pool-' + id || k === 'prr-vat-' + id || k === 'prc-note-' + id) delete S.draft[k]; }); }
-const pnumIn = (v) => { if (v === '' || v == null) return null; const s = String(v).trim().replace(/\s/g, ''); if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return +s.replace(/\./g, ''); const n = +s.replace(/\./g, (m, i, all) => (all.indexOf(',') >= 0 ? '' : '.')).replace(',', '.'); return isFinite(n) ? n : null; };
+function prcClear(id) { Object.keys(S.draft).forEach((k) => { if (k === 'prc-' + id || k === 'prc-ed-' + id || k === 'prc-note-' + id || ((k.indexOf('prf-') === 0 || k.indexOf('prg-') === 0) && k.indexOf('-' + id + '-') > 0)) delete S.draft[k]; }); }
+const pnumIn = (v) => { if (v === '' || v == null) return null; const s = String(v).trim().replace(/\s|đ|%/g, ''); if (s === '') return null; if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return +s.replace(/\./g, ''); const n = +s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isFinite(n) ? n : null; };
 function prcClean(w) {
-  const out = { fees: {}, rebate: { pool: w.rebate.pool === 'combined' ? 'combined' : 'separate', vat: pnumIn(w.rebate.vat) }, note: String(w.note || '').trim() };
-  PRC_FEES.forEach(([fk]) => { const f = w.fees[fk]; out.fees[fk] = { unit: f.unit, val: pnumIn(f.val), vat: pnumIn(f.vat), incl: !!f.incl, off: !!f.off }; });
-  PRC_SVC.forEach(([svc]) => { out.rebate[svc] = w.rebate[svc].map((t) => ({ from: pnumIn(t.from) || 0, unit: t.unit, val: pnumIn(t.val) })).filter((t) => t.val != null).sort((a, b) => a.from - b.from); });
+  const out = { v: 2, fees: {}, groups: [], note: String(w.note || '').trim() };
+  PRC_FEES.forEach(([fk]) => { const f = w.fees[fk]; const val = pnumIn(f.val); if (val == null) return; out.fees[fk] = { unit: f.unit === 'pct' ? 'pct' : 'vnd', val, vat: pnumIn(f.vat) || 0 }; if (fk.indexOf('vmb') === 0 && f.unit !== 'pct') out.fees[fk].basis = f.basis === 'booking' ? 'booking' : 'ticket'; });
+  w.groups.forEach((g) => { if (!g.svcs.length) return; const tiers = g.none ? [] : g.tiers.map((t) => ({ from: pnumIn(t.from) || 0, rate: pnumIn(t.rate) })).filter((t) => t.rate != null).sort((a, b) => a.from - b.from).filter((t, i, a) => !i || t.from !== a[i - 1].from);
+    out.groups.push({ svcs: g.svcs.slice(), none: g.none || !tiers.length, vatNd: pnumIn(g.vatNd), vatQt: pnumIn(g.vatQt), tiers }); });
   return out;
 }
-/* chữ ngắn gọn cho agent và cho Chặng 2 */
+const prcGroupTxt = (g) => g.svcs.map(prcSvcName).join(' + ') + ': ' + (g.none || !g.tiers.length ? 'không chiết khấu' : g.tiers.map((t) => 'từ ' + vnd(t.from) + ' đ → ' + String(t.rate).replace('.', ',') + '%').join('; ')) + (g.vatNd != null || g.vatQt != null ? ' (VAT chiết khấu nội địa ' + (g.vatNd != null ? g.vatNd : '—') + '%, quốc tế ' + (g.vatQt != null ? g.vatQt : '—') + '%)' : '');
 function pricingTxt(ct) {
   const p = prcOf(ct); if (!p) return '';
-  const fees = PRC_FEES.map(([fk, svc, l]) => { const f = (p.fees || {})[fk] || {}; if (f.off) return l + ': không dùng'; if (f.val == null) return ''; return l + ': phí dịch vụ ' + prcVal(svc, f.unit, f.val) + (f.vat != null ? ', VAT phí ' + f.vat + '%' : '') + (f.incl ? ' (đã gồm trong giá)' : ''); }).filter(Boolean);
-  const r = p.rebate || {}; const reb = PRC_SVC.map(([svc, l]) => { const ts = r[svc] || []; if (!ts.length) return l + ': không chiết khấu'; return l + ': ' + ts.map((t) => 'từ ' + vnd(t.from) + ' đ → ' + prcVal(svc, t.unit, t.val)).join('; '); });
-  return 'Phí dịch vụ: ' + (fees.join(' | ') || 'chưa đặt') + '. Bậc chiết khấu (xét theo doanh số ' + (r.pool === 'combined' ? 'tổng khách sạn + vé' : 'riêng từng dịch vụ') + ' trong kỳ bảng kê): ' + reb.join(' | ') + (r.vat != null ? '. VAT chiết khấu ' + r.vat + '%' : '') + (p.note ? '. Ghi chú: ' + p.note : '');
+  const fees = PRC_FEES.map(([fk]) => { const f = (p.fees || {})[fk]; return f ? prcFeeName(fk) + ' ' + prcVal(fk, f) + ' (đã gồm VAT ' + (f.vat || 0) + '%)' : ''; }).filter(Boolean);
+  return 'Phí dịch vụ (đã gồm VAT; dịch vụ không nêu = chưa cấu hình): ' + (fees.join(' | ') || 'chưa đặt') + '. Chiết khấu theo tổng chi tiêu trong một kỳ bảng kê của từng nhóm: ' + ((p.groups || []).map(prcGroupTxt).join(' | ') || 'chưa đặt') + '. Vé quốc tế hiện tính theo mức Đông Nam Á, Đông Bắc Á như back-office' + (p.note ? '. Ghi chú: ' + p.note : '');
 }
-const cfgFromPricing = (ct, k) => { const p = prcOf(ct); if (!p) return ''; const m = /^(ks_nd|ks_qt|vmb_nd|vmb_qt)_(phi|ck|vatphi)$/.exec(k); if (!m) return ''; const svc = m[1].split('_')[0]; const f = (p.fees || {})[m[1]] || {};
-  if (m[2] === 'phi') return f.off ? 'Không dùng' : f.val != null ? prcVal(svc, f.unit, f.val) + (f.incl ? ' (đã gồm trong giá)' : '') : '';
-  if (m[2] === 'vatphi') return f.vat != null ? f.vat + '%' : '';
-  const ts = ((p.rebate || {})[svc] || []); return ts.length ? ts.map((t) => (t.from ? '≥' + vnd(t.from) + ': ' : '') + prcVal(svc, t.unit, t.val)).join('; ') : 'Không'; };
-/* tính phí dịch vụ và chiết khấu của một kỳ theo biểu của khách */
+const cfgFromPricing = (ct, k) => { const p = prcOf(ct); if (!p) return ''; const m = /^(ks_nd|ks_qt|vmb_nd|vmb_qt)_(phi|ck|vatphi)$/.exec(k); if (!m) return ''; const fk = m[1] === 'vmb_qt' ? 'vmb_sea' : m[1]; const svc = m[1].split('_')[0]; const f = (p.fees || {})[fk];
+  if (m[2] === 'phi') return f ? prcVal(fk, f) + ' (gồm VAT)' + (m[1] === 'vmb_qt' && p.fees.vmb_euro && prcVal('vmb_euro', p.fees.vmb_euro) !== prcVal(fk, f) ? '; Âu, Úc, Mỹ, Canada ' + prcVal('vmb_euro', p.fees.vmb_euro) : '') : '';
+  if (m[2] === 'vatphi') return f ? (f.vat || 0) + '%' : '';
+  const g = (p.groups || []).find((x) => x.svcs.includes(svc)); return g ? (g.none || !g.tiers.length ? 'Không' : (g.svcs.length > 1 ? 'Nhóm ' + g.svcs.map(prcSvcName).join(' + ') + ': ' : '') + g.tiers.map((t) => (t.from ? '≥' + vnd(t.from) + ': ' : '') + String(t.rate).replace('.', ',') + '%').join('; ')) : ''; };
+/* tính phí và chiết khấu của một kỳ theo biểu */
 function pricingCalc(p, L, ex) {
-  if (!p || !L) return null; ex = ex || {};
+  p = prcNorm(p); if (!p || !L) return null; ex = ex || {};
   const F = C.FI, H = C.HI; const intl = (v) => /qu[ốo]c\s*t[ếe]|international|intl|^qt$/i.test(String(v || ''));
   const agg = {}; PRC_FEES.forEach(([fk]) => { agg[fk] = { amt: 0, units: 0, bk: new Set(), n: 0 }; });
-  L.flights.forEach((r, i) => { if (ex['f' + i]) return; const a = agg[intl(r[F['Nội địa/Quốc tế']]) ? 'vmb_qt' : 'vmb_nd']; a.amt += C.num(r[F['Tổng thành tiền']]); a.units += Math.max(1, C.num(r[F['Số lượng']]) || 1); a.bk.add(String(r[F['Mã giao dịch (Chiều đi)']] || r[F['Trip ID']] || r[F['Số vé']] || 'f' + i)); a.n++; });
-  L.hotels.forEach((r, i) => { if (ex['h' + i]) return; const a = agg[intl(r[H['Nội địa/Quốc tế']]) ? 'ks_qt' : 'ks_nd']; a.amt += C.num(r[H['Tổng thành tiền']]); a.units += Math.max(1, C.num(r[H['Số lượng phòng']]) || 1) * Math.max(1, C.num(r[H['Số lượng đêm']]) || 1); a.bk.add(String(r[H['Mã giao dịch']] || 'h' + i)); a.n++; });
-  const amtOf = (u, val, a) => (val == null ? 0 : u === 'pct' ? Math.round(a.amt * val / 100) : u === 'unit' ? a.units * val : u === 'booking' ? a.bk.size * val : val);
-  const fees = PRC_FEES.map(([fk, svc, l]) => { const f = (p.fees || {})[fk] || {}; const a = agg[fk]; return { key: fk, svc, label: l, n: a.n, amt: a.amt, units: a.units, bookings: a.bk.size, rule: f.off ? 'Không dùng' : prcVal(svc, f.unit, f.val), incl: !!f.incl, off: !!f.off, fee: f.off || f.val == null || !a.n ? 0 : amtOf(f.unit, f.val, a), vat: f.vat }; });
-  const r = p.rebate || {}; const spend = { ks: agg.ks_nd.amt + agg.ks_qt.amt, vmb: agg.vmb_nd.amt + agg.vmb_qt.amt };
-  const base = r.pool === 'combined' ? spend.ks + spend.vmb : null;
-  const reb = PRC_SVC.map(([svc, l]) => { const ts = (r[svc] || []).slice().sort((a, b) => a.from - b.from); const s = base != null ? base : spend[svc]; let t = null; ts.forEach((x) => { if (s >= (x.from || 0)) t = x; }); const nx = ts.find((x) => (x.from || 0) > s);
-    const a = { amt: spend[svc], units: agg[svc + '_nd'].units + agg[svc + '_qt'].units, bk: { size: agg[svc + '_nd'].bk.size + agg[svc + '_qt'].bk.size } };
-    return { svc, label: l, spend: spend[svc], basis: s, tier: t, tierIdx: t ? ts.indexOf(t) + 1 : 0, nTier: ts.length, next: nx, rebate: t && spend[svc] ? amtOf(t.unit, t.val, a) : 0 }; });
-  return { fees, reb, pool: r.pool || 'separate', vatReb: r.vat, feeTotal: fees.filter((f) => !f.incl).reduce((s, f) => s + f.fee, 0), feeIncl: fees.filter((f) => f.incl).reduce((s, f) => s + f.fee, 0), rebTotal: reb.reduce((s, x) => s + x.rebate, 0) };
+  L.flights.forEach((r, i) => { if (ex['f' + i]) return; const a = agg[intl(r[F['Nội địa/Quốc tế']]) ? 'vmb_sea' : 'vmb_nd']; a.amt += C.num(r[F['Tổng thành tiền']]); a.units += Math.max(1, C.num(r[F['Số lượng']]) || 1); a.bk.add(String(r[F['Mã giao dịch (Chiều đi)']] || r[F['Trip ID']] || r[F['Số vé']] || 'f' + i)); a.n++; });
+  L.hotels.forEach((r, i) => { if (ex['h' + i]) return; const a = agg[intl(r[H['Nội địa/Quốc tế']]) ? 'ks_qt' : 'ks_nd']; a.amt += C.num(r[H['Tổng thành tiền']]); a.units += Math.max(1, C.num(r[H['Số lượng phòng']]) || 1); a.bk.add(String(r[H['Mã giao dịch']] || 'h' + i)); a.n++; });
+  const fees = PRC_FEES.filter(([fk]) => fk !== 'vmb_euro' && fk !== 'xe').map(([fk, svc, sl, scope]) => { const f = (p.fees || {})[fk]; const a = agg[fk];
+    const fee = !f || !a.n ? 0 : f.unit === 'pct' ? Math.round(a.amt * f.val / 100) : (f.basis === 'booking' && fk.indexOf('vmb') === 0 ? a.bk.size : a.units) * f.val;
+    return { key: fk, label: sl + ' · ' + (fk === 'vmb_sea' ? 'quốc tế' : scope.toLowerCase()), n: a.n, amt: a.amt, rule: f ? prcVal(fk, f) : 'Chưa cấu hình', set: !!f, fee, vat: f ? f.vat || 0 : 0, feeEx: f ? Math.round(fee / (1 + (+f.vat || 0) / 100)) : 0 }; });
+  const spend = { ks: agg.ks_nd.amt + agg.ks_qt.amt, vmb: agg.vmb_nd.amt + agg.vmb_sea.amt, xe: 0 };
+  const groups = (p.groups || []).map((g) => { const s = g.svcs.reduce((a, x) => a + (spend[x] || 0), 0); const ts = (g.tiers || []).slice().sort((a, b) => a.from - b.from); let t = null; if (!g.none) ts.forEach((x) => { if (s >= (x.from || 0)) t = x; });
+    return { label: g.svcs.map(prcSvcName).join(' + '), spend: s, none: g.none || !ts.length, tier: t, tierIdx: t ? ts.indexOf(t) + 1 : 0, nTier: ts.length, next: g.none ? null : ts.find((x) => (x.from || 0) > s), rebate: t ? Math.round(s * t.rate / 100) : 0, vatNd: g.vatNd, vatQt: g.vatQt }; });
+  const inGroup = new Set((p.groups || []).flatMap((g) => g.svcs)); const ungrouped = ['ks', 'vmb'].filter((x) => spend[x] && !inGroup.has(x));
+  return { fees, groups, ungrouped, feeTotal: fees.reduce((a, f) => a + f.fee, 0), rebTotal: groups.reduce((a, g) => a + g.rebate, 0), intlFlights: agg.vmb_sea.n };
 }
-const prcCalcTxt = (R) => !R ? '' : 'Phí dịch vụ kỳ này theo biểu: ' + vnd(R.feeTotal) + ' đ' + (R.feeIncl ? ' (+ ' + vnd(R.feeIncl) + ' đ đã gồm trong giá)' : '') + '; chiết khấu: ' + R.reb.map((x) => x.label + ' ' + (x.tier ? 'bậc ' + x.tierIdx + ' = ' + vnd(x.rebate) + ' đ' : 'chưa đạt bậc')).join(', ');
+const prcCalcTxt = (R) => !R ? '' : 'Phí dịch vụ kỳ này theo biểu (gồm VAT): ' + vnd(R.feeTotal) + ' đ; chiết khấu: ' + (R.groups.map((g) => g.label + ' ' + (g.none ? 'không chiết khấu' : g.tier ? 'bậc ' + g.tierIdx + ' (' + g.tier.rate + '%) = ' + vnd(g.rebate) + ' đ' : 'chưa đạt bậc 1')).join(', ') || 'chưa đặt');
 function pricingPanel(ct, wf, can) {
   const p = prcOf(ct); const id = ct.id; const editing = can && (S.draft['prc-ed-' + id] || !p);
-  const head = '<div class="row"><h2>Biểu phí dịch vụ & bậc chiết khấu của khách</h2><span class="sp small muted">' + (p ? 'Cập nhật ' + tshow(p.at) + (p.by ? ' · ' + esc(pname(p.by)) : '') : 'Chưa đặt') + '</span>'
-    + (can && !editing ? '<button class="btn sm" data-a="prc-edit" data-id="' + id + '">Sửa biểu</button>' : '') + (can ? '<button class="btn ai sm" data-a="prc-ai" data-id="' + id + '"' + (S.busy['prc' + id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['prc' + id] ? esc(S.busy['prc' + id]) : (p ? 'Agent đọc lại hợp đồng, điền mục thiếu' : 'Agent đọc hợp đồng và điền')) + '</button>' : '') + '</div>'
-    + '<p class="small muted">Riêng khách này: phí dịch vụ và chiết khấu tính theo % giá trị hoặc theo số tiền, tách khách sạn và vé máy bay. Agent dựng bảng kê, agent rà soát và bảng tính phí ở tab Kiểm tra đọc biểu này' + (p ? '' : '; chưa đặt thì Chặng 2 và agent chỉ có chữ trong tham số hợp đồng') + '.</p>';
+  const head = '<div class="row"><h2>Phí dịch vụ & chiết khấu của khách</h2><span class="sp small muted">' + (p ? 'Cập nhật ' + tshow(p.at) + (p.by ? ' · ' + esc(pname(p.by)) : '') : 'Chưa đặt') + '</span>'
+    + (can && !editing ? '<button class="btn sm" data-a="prc-edit" data-id="' + id + '">Sửa</button>' : '') + (can ? '<button class="btn ai sm" data-a="prc-ai" data-id="' + id + '"' + (S.busy['prc' + id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['prc' + id] ? esc(S.busy['prc' + id]) : (p ? 'Agent đọc lại hợp đồng, điền mục thiếu' : 'Agent đọc hợp đồng và điền')) + '</button>' : '') + '</div>'
+    + '<p class="small muted">Riêng khách này, cùng cách cấu hình với Điều khoản doanh nghiệp trên back-office. Agent dựng bảng kê, agent rà soát và bảng tính phí ở tab Kiểm tra đọc phần này. Bảng kê gửi sau khi lưu tính theo bản mới; bảng kê đã gửi giữ bản lúc gửi.</p>';
   if (!editing) {
-    if (!p) return '<section class="card" id="prc-' + id + '">' + head + '<span class="small muted">Chờ người phụ trách đặt biểu.</span></section>';
-    const miss = PRC_FEES.filter(([fk]) => { const f = (p.fees || {})[fk] || {}; return !f.off && f.val == null; }).map((x) => 'phí ' + x[2].toLowerCase());
-    const feeRows = PRC_FEES.map(([fk, svc, l]) => { const f = (p.fees || {})[fk] || {}; return '<tr><td>' + esc(l) + '</td><td><b>' + (f.off ? '<span class="muted">Không dùng</span>' : f.val == null ? tag('Chưa đặt', 'warn') : esc(prcVal(svc, f.unit, f.val))) + '</b>' + (f.incl ? ' ' + tag('Đã gồm trong giá', 'info') : '') + '</td><td>' + (f.vat != null && !f.off ? esc(f.vat + '%') : '—') + '</td></tr>'; }).join('');
-    const r = p.rebate || {}; const tierTbl = PRC_SVC.map(([svc, l]) => { const ts = r[svc] || []; return '<div class="col" style="gap:6px"><b>' + esc(l) + '</b>' + (ts.length ? '<div class="tw"><table><thead><tr><th>Bậc</th><th>Doanh số kỳ từ</th><th>Chiết khấu</th></tr></thead><tbody>' + ts.map((t, i) => '<tr><td>' + (i + 1) + '</td><td>' + vnd(t.from) + ' đ</td><td><b>' + esc(prcVal(svc, t.unit, t.val)) + '</b></td></tr>').join('') + '</tbody></table></div>' : '<span class="small muted">Không chiết khấu</span>') + '</div>'; }).join('');
-    return '<section class="card" id="prc-' + id + '">' + head + (miss.length ? '<div class="alert warn small">Còn thiếu: ' + esc(miss.join(', ')) + '. ' + (can ? 'Bấm "Agent đọc lại hợp đồng" hoặc Sửa biểu để điền; ' : '') + 'bảng kê gửi sau khi lưu sẽ tính theo biểu mới, bảng kê đã gửi giữ biểu lúc gửi.</div>' : '') + '<div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Phí dịch vụ</th><th>VAT phí</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>'
-      + '<div class="row small"><b>Bậc chiết khấu</b><span class="muted">xét theo doanh số ' + (r.pool === 'combined' ? 'tổng khách sạn + vé máy bay' : 'riêng từng dịch vụ') + ' trong một kỳ bảng kê' + (r.vat != null ? ' · VAT chiết khấu ' + esc(r.vat + '%') : '') + '</span></div><div class="g2">' + tierTbl + '</div>' + (p.note ? '<div class="small muted">Ghi chú: ' + esc(p.note) + '</div>' : '') + '</section>';
+    if (!p) return '<section class="card" id="prc-' + id + '">' + head + '<span class="small muted">Chờ người phụ trách đặt.</span></section>';
+    const miss = PRC_FEES.filter(([fk]) => fk !== 'xe' && !(p.fees || {})[fk]).map(([fk]) => prcFeeName(fk));
+    let lastS = '';
+    const feeRows = PRC_FEES.map(([fk, svc, sl, scope]) => { const f = (p.fees || {})[fk]; const first = sl !== lastS; lastS = sl; return '<tr' + (first ? ' style="border-top:1px solid var(--color-border-secondary)"' : '') + '><td><b>' + (first ? esc(sl) : '') + '</b></td><td>' + esc(scope) + '</td><td>' + (f ? '<b>' + esc(prcVal(fk, f)) + '</b>' : tag('Chưa cấu hình', fk === 'xe' ? '' : 'warn')) + '</td><td>' + (f ? esc((f.vat || 0) + '%') : '—') + '</td><td class="muted">' + (f ? esc(prcNet(fk, f)) : '') + '</td></tr>'; }).join('');
+    const grp = (p.groups || []).map((g, gi) => { const ts = g.tiers || []; return '<div class="card flat" style="padding:12px 14px"><div class="row"><b>Nhóm ' + (gi + 1) + ' · ' + esc(g.svcs.map(prcSvcName).join(' + ')) + '</b>' + tag(g.none || !ts.length ? 'Không chiết khấu' : ts.length + ' bậc', g.none || !ts.length ? '' : 'info') + '<span class="sp small muted">VAT chiết khấu nội địa ' + (g.vatNd != null ? g.vatNd + '%' : '—') + ' · quốc tế ' + (g.vatQt != null ? g.vatQt + '%' : '—') + '</span></div>'
+      + (ts.length && !g.none ? '<div class="tw"><table><thead><tr><th>Bậc</th><th>Chi tiêu trong kỳ từ</th><th>Đến</th><th>Tỷ lệ chiết khấu</th></tr></thead><tbody>' + ts.map((t, i) => '<tr><td>' + (i + 1) + '</td><td>' + vnd(t.from) + ' đ</td><td class="muted">' + (ts[i + 1] ? vnd(ts[i + 1].from - 1) + ' đ' : 'trở lên') + '</td><td><b>' + String(t.rate).replace('.', ',') + '%</b></td></tr>').join('') + '</tbody></table></div>' : '') + '</div>'; }).join('');
+    const noGrp = PRC_SVC.filter(([s]) => s !== 'xe' && !(p.groups || []).some((g) => g.svcs.includes(s))).map((x) => x[1]);
+    return '<section class="card" id="prc-' + id + '">' + head + (miss.length ? '<div class="alert warn small">Còn chưa cấu hình phí: ' + esc(miss.join(', ')) + '.' + (can ? ' Bấm "Agent đọc lại hợp đồng" hoặc Sửa để điền. Không thu phí thì ghi 0.' : '') + '</div>' : '')
+      + '<span class="eyebrow">Phí dịch vụ (đã gồm VAT)</span><div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Phí</th><th>VAT phí</th><th>Chưa VAT</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>'
+      + '<span class="eyebrow">Chiết khấu theo mức chi tiêu</span><span class="small muted">Mốc chi tiêu là tổng chi tiêu trong một kỳ bảng kê của các dịch vụ trong nhóm. Huỷ, đổi, hoàn là dòng âm, trừ vào kỳ phát sinh.</span>' + (grp || '<span class="small muted">Chưa có nhóm chiết khấu.</span>')
+      + (noGrp.length && (p.groups || []).length ? '<div class="small muted">' + esc(noGrp.join(', ')) + ' không ở nhóm nào: không chiết khấu.</div>' : '') + (p.note ? '<div class="small muted">Ghi chú: ' + esc(p.note) + '</div>' : '') + '</section>';
   }
   const w = prcWork(ct); S.draft['prc-' + id] = w;
-  const uSel = (dk, svc, cur, tier) => '<select id="' + dk + '" aria-label="Đơn vị">' + prcUnits(svc, tier).map(([v, l]) => '<option value="' + v + '"' + (dv(dk, cur) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
-  const feeRows = PRC_FEES.map(([fk, svc, l]) => { const f = w.fees[fk]; const b = id + '-' + fk; const off = !!dv('prf-o-' + b, f.off);
-    return '<tr' + (off ? ' style="opacity:.55"' : '') + '><td>' + esc(l) + '<div class="small"><label><input type="checkbox" id="prf-o-' + b + '"' + (off ? ' checked' : '') + '> Khách không dùng</label></div></td>'
-      + '<td>' + uSel('prf-u-' + b, svc, f.unit, false) + '</td><td><input type="text" inputmode="decimal" id="prf-v-' + b + '" value="' + esc(dv('prf-v-' + b, f.val)) + '" placeholder="VD 2 hoặc 20.000" style="width:120px"></td>'
-      + '<td><input type="text" inputmode="decimal" id="prf-t-' + b + '" value="' + esc(dv('prf-t-' + b, f.vat)) + '" placeholder="8" style="width:64px"> %</td>'
-      + '<td><label class="small"><input type="checkbox" id="prf-i-' + b + '"' + (dv('prf-i-' + b, f.incl) ? ' checked' : '') + '> Đã gồm trong giá</label></td></tr>' + ((w.src || {})[fk] ? '<tr><td colspan="5" class="small muted" style="white-space:normal;padding-top:0">' + tag('Agent đọc', 'ai') + ' ' + esc(w.src[fk]) + '</td></tr>' : ''); }).join('');
-  const tiers = PRC_SVC.map(([svc, l]) => { const ts = w.rebate[svc];
-    return '<div class="col" style="gap:6px"><div class="row"><b>' + esc(l) + '</b><span class="sp small muted">' + (ts.length ? ts.length + ' bậc' : 'Không chiết khấu') + '</span></div>'
-      + (ts.length ? '<div class="tw"><table><thead><tr><th>Bậc</th><th>Doanh số kỳ từ (đ)</th><th>Đơn vị</th><th>Mức</th><th></th></tr></thead><tbody>' + ts.map((t, i) => { const b = 'prr-' + id + '-' + svc + '-' + i;
-        return '<tr><td>' + (i + 1) + '</td><td><input type="text" inputmode="numeric" id="' + b + '-f" value="' + esc(dv(b + '-f', t.from)) + '" placeholder="0" style="width:130px"></td><td>' + uSel(b + '-u', svc, t.unit, true) + '</td><td><input type="text" inputmode="decimal" id="' + b + '-v" value="' + esc(dv(b + '-v', t.val)) + '" placeholder="VD 1 hoặc 10.000" style="width:110px"></td><td><button class="btn ghost sm" data-a="prc-tier-rm" data-id="' + id + '" data-k="' + svc + '" data-i="' + i + '" title="Bỏ bậc này">Bỏ</button></td></tr>'; }).join('') + '</tbody></table></div>' : '')
-      + ((w.src || {})['ck_' + svc] ? '<div class="small muted">' + tag('Agent đọc', 'ai') + ' ' + esc(w.src['ck_' + svc]) + '</div>' : '')
-      + '<div><button class="btn sm" data-a="prc-tier-add" data-id="' + id + '" data-k="' + svc + '">' + ic('plus', 's') + 'Thêm bậc</button></div></div>'; }).join('');
+  const seg = (key, cur, opts) => '<span style="display:inline-flex;flex-direction:row;flex-wrap:nowrap;flex:none">' + opts.map(([v, l], i) => '<button type="button" class="btn sm' + (cur === v ? ' pri' : '') + '" style="' + (i ? 'border-top-left-radius:0;border-bottom-left-radius:0' : 'border-top-right-radius:0;border-bottom-right-radius:0') + '" data-a="prc-set" data-id="' + id + '" data-k="' + key + '" data-v="' + v + '" aria-pressed="' + (cur === v) + '">' + l + '</button>').join('') + '</span>';
+  let lastS = '';
+  const feeRows = PRC_FEES.map(([fk, svc, sl, scope]) => { const f = w.fees[fk]; const b = id + '-' + fk; const u = dv('prf-u-' + b, f.unit); const bs = dv('prf-b-' + b, f.basis); const first = sl !== lastS; lastS = sl;
+    const val = dv('prf-v-' + b, f.val); const vat = dv('prf-t-' + b, f.vat); const net = prcNet(fk, { unit: u, val: pnumIn(val), vat: pnumIn(vat), basis: bs });
+    return '<tr' + (first ? ' style="border-top:1px solid var(--color-border-secondary)"' : '') + '><td><b>' + (first ? esc(sl) : '') + '</b></td><td>' + esc(scope) + '</td>'
+      + '<td style="min-width:210px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap"><input type="text" inputmode="decimal" id="prf-v-' + b + '" value="' + esc(val) + '" placeholder="trống = chưa đặt" style="width:110px;text-align:right">' + seg('prf-u-' + b, u, [['pct', '%'], ['vnd', 'đ']]) + '</div>'
+      + (u === 'vnd' && svc === 'vmb' ? '<div class="small" style="margin-top:4px;display:flex;flex-direction:column;gap:2px"><label style="white-space:nowrap"><input type="radio" name="prfb-' + b + '" value="ticket" data-dk="prf-b-' + b + '"' + (bs !== 'booking' ? ' checked' : '') + '> Theo từng vé</label><label style="white-space:nowrap"><input type="radio" name="prfb-' + b + '" value="booking" data-dk="prf-b-' + b + '"' + (bs === 'booking' ? ' checked' : '') + '> Cho cả booking</label></div>' : u === 'vnd' ? '<div class="small muted" style="margin-top:4px">' + (svc === 'xe' ? 'Cho chuyến đi' : 'Theo từng phòng') + '</div>' : '') + '</td>'
+      + '<td style="white-space:nowrap"><input type="text" inputmode="decimal" id="prf-t-' + b + '" value="' + esc(vat) + '" style="width:64px;text-align:right"> %</td><td class="muted small">' + esc(net) + '</td></tr>'; }).join('');
+  const owner = (s, gi) => w.groups.findIndex((g, j) => j !== gi && g.svcs.includes(s));
+  const groups = w.groups.map((g, gi) => { const b = 'prg-' + id + '-' + gi;
+    const chips = PRC_SVC.map(([s, l]) => { const o = owner(s, gi); const on = g.svcs.includes(s); return '<button type="button" class="btn sm' + (on ? ' pri' : '') + '"' + (o >= 0 ? ' disabled title="Đang ở nhóm ' + (o + 1) + '"' : '') + ' data-a="prc-gsvc" data-id="' + id + '" data-i="' + gi + '" data-k="' + s + '" aria-pressed="' + on + '">' + (on ? '☑ ' : '☐ ') + esc(l) + (o >= 0 ? ' (ở nhóm ' + (o + 1) + ')' : '') + '</button>'; }).join(' ');
+    const tiers = g.none ? '<div class="row small" style="padding:8px 10px;border-radius:10px;background:var(--color-surface-secondary)">' + tag('Không chiết khấu', '') + '<span class="muted">Sẽ lưu rõ là 0% cho ' + esc(g.svcs.map(prcSvcName).join(' + ') || 'nhóm này') + '.</span></div>'
+      : g.tiers.length ? '<div class="tw"><table><thead><tr><th>Bậc</th><th>Chi tiêu trong kỳ từ (đ)</th><th>Đến (tự tính)</th><th>Tỷ lệ chiết khấu</th><th></th></tr></thead><tbody>' + g.tiers.map((t, i) => { const nx = g.tiers[i + 1]; const nf = nx ? pnumIn(dv(b + '-' + (i + 1) + '-f', nx.from)) : null;
+        return '<tr><td>' + (i + 1) + '</td><td><input type="text" inputmode="numeric" id="' + b + '-' + i + '-f" value="' + esc(dv(b + '-' + i + '-f', t.from)) + '" placeholder="0" style="width:150px;text-align:right"></td><td class="muted small">' + (nx ? (nf != null ? vnd(nf - 1) + ' đ' : '…') : 'trở lên') + '</td><td style="white-space:nowrap"><input type="text" inputmode="decimal" id="' + b + '-' + i + '-r" value="' + esc(dv(b + '-' + i + '-r', t.rate)) + '" placeholder="VD 1,5" style="width:80px;text-align:right"> %</td><td><button class="btn ghost sm" data-a="prc-tier-rm" data-id="' + id + '" data-i="' + gi + '" data-k="' + i + '">Xoá</button></td></tr>'; }).join('') + '</tbody></table></div>' : '<span class="small muted">Chưa có bậc nào.</span>';
+    return '<div class="card flat" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px"><div class="row"><b>Nhóm ' + (gi + 1) + '</b>' + tag(g.none ? 'Không chiết khấu' : g.tiers.length + ' bậc', g.none ? '' : 'info') + '<button class="btn ghost sm sp" data-a="prc-grm" data-id="' + id + '" data-i="' + gi + '">Xoá nhóm</button></div>'
+      + '<div class="col" style="gap:6px"><span class="small"><b>Dịch vụ trong nhóm</b></span><div class="row" style="gap:6px;flex-wrap:wrap">' + chips + '</div>' + (g.svcs.length ? '<span class="small" style="color:var(--color-action-theme-primary-active)">Mốc chi tiêu = ' + (g.svcs.length > 1 ? 'tổng chi tiêu trong kỳ bảng kê của ' + esc(g.svcs.map(prcSvcName).join(' + ')) : 'chi tiêu trong kỳ bảng kê của riêng ' + esc(prcSvcName(g.svcs[0]).toLowerCase())) + '.</span>' : '<span class="small muted">Chọn ít nhất một dịch vụ; nhóm trống không được lưu.</span>') + '</div>'
+      + '<div class="g2"><label class="f">VAT chiết khấu nội địa (%)<input type="text" inputmode="decimal" id="' + b + '-vn" value="' + esc(dv(b + '-vn', g.vatNd)) + '" placeholder="VD 8"></label><label class="f">VAT chiết khấu quốc tế (%)<input type="text" inputmode="decimal" id="' + b + '-vq" value="' + esc(dv(b + '-vq', g.vatQt)) + '" placeholder="VD 0"></label></div>'
+      + tiers + '<div class="row" style="gap:8px"><button class="btn sm" data-a="prc-tier-add" data-id="' + id + '" data-i="' + gi + '">' + ic('plus', 's') + 'Thêm bậc</button><button class="btn ghost sm" data-a="prc-gnone" data-id="' + id + '" data-i="' + gi + '">' + (g.none ? 'Có chiết khấu' : 'Không chiết khấu') + '</button></div></div>'; }).join('');
+  const free = PRC_SVC.filter(([s]) => !w.groups.some((g) => g.svcs.includes(s)));
   return '<section class="card" id="prc-' + id + '">' + head
-    + '<span class="eyebrow">Phí dịch vụ</span><div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Tính theo</th><th>Mức</th><th>VAT phí</th><th></th></tr></thead><tbody>' + feeRows + '</tbody></table></div>'
-    + '<span class="eyebrow">Bậc chiết khấu</span><div class="g2"><label class="f">Xét bậc theo doanh số<select id="prr-pool-' + id + '"><option value="separate"' + (dv('prr-pool-' + id, w.rebate.pool) !== 'combined' ? ' selected' : '') + '>Riêng từng dịch vụ trong kỳ</option><option value="combined"' + (dv('prr-pool-' + id, w.rebate.pool) === 'combined' ? ' selected' : '') + '>Tổng khách sạn + vé máy bay trong kỳ</option></select></label>'
-    + '<label class="f">VAT chiết khấu (%)<input type="text" inputmode="decimal" id="prr-vat-' + id + '" value="' + esc(dv('prr-vat-' + id, w.rebate.vat)) + '" placeholder="trống nếu hợp đồng không nêu"></label></div>'
-    + '<div class="small muted">Bậc 1 từ 0 đ nghĩa là có chiết khấu ngay từ đồng đầu. Doanh số dưới bậc thấp nhất thì không chiết khấu. Mỗi kỳ chỉ áp một bậc (bậc cao nhất đạt được).</div>'
-    + '<div class="g2">' + tiers + '</div>'
-    + '<label class="f">Ghi chú cho agent và người duyệt<input type="text" id="prc-note-' + id + '" value="' + esc(dv('prc-note-' + id, w.note)) + '" placeholder="VD: theo phụ lục 2 ký 03/2026; phí vé tính mỗi khách mỗi chiều"></label>'
-    + '<div class="row">' + (p ? '<button class="btn" data-a="prc-cancel" data-id="' + id + '">Huỷ sửa</button>' : '') + '<button class="btn pri sp" data-a="prc-save" data-id="' + id + '">Lưu biểu của khách</button></div></section>';
+    + '<span class="eyebrow">Phí dịch vụ</span><span class="small muted">Giá đã gồm VAT, không thu phí thì ghi 0. Chọn % hoặc đ; chọn đ thì chọn thêm cách tính. Để trống cả một dịch vụ = chưa cấu hình, bảng kê tính phí 0. Vé quốc tế trong bảng kê hiện tính theo mức Đông Nam Á, Đông Bắc Á (như back-office).</span>'
+    + '<div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Phí (đã gồm VAT)</th><th>VAT phí</th><th>Chưa VAT</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>'
+    + '<span class="eyebrow">Chiết khấu theo mức chi tiêu</span><span class="small muted">Chọn một hoặc nhiều dịch vụ cho mỗi nhóm. Mốc chi tiêu là tổng chi tiêu trong một kỳ bảng kê của các dịch vụ trong nhóm. Mỗi kỳ áp bậc cao nhất đạt được. Huỷ, đổi, hoàn là dòng âm, trừ vào kỳ phát sinh.</span>'
+    + groups + '<div><button class="btn sm" data-a="prc-gadd" data-id="' + id + '"' + (free.length ? '' : ' disabled title="Mọi dịch vụ đã có nhóm"') + '>' + ic('plus', 's') + 'Thêm nhóm</button></div>'
+    + '<label class="f">Ghi chú cho agent và người duyệt<input type="text" id="prc-note-' + id + '" value="' + esc(dv('prc-note-' + id, w.note)) + '" placeholder="VD: theo phụ lục 2 ký 03/2026"></label>'
+    + '<div class="row">' + (p ? '<button class="btn" data-a="prc-cancel" data-id="' + id + '">Huỷ sửa</button>' : '') + '<button class="btn pri sp" data-a="prc-save" data-id="' + id + '">Lưu</button></div></section>';
 }
-const stPricing = (s, ct) => (s && s.pricingSnap !== undefined ? s.pricingSnap : prcOf(ct));
+const stPricing = (s, ct) => prcNorm(s && s.pricingSnap !== undefined ? s.pricingSnap : ct && ct.pricing);
 function prcCard(s, X) {
-  const snap = s.pricingSnap !== undefined; const R = pricingCalc(stPricing(s, X.ct), X.L, X.ex);
-  if (!R) return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2></div><div class="small muted">Khách chưa có biểu phí và bậc chiết khấu. Đặt ở trang hợp đồng <a href="#ct-' + esc(X.ct.id || '') + '">' + esc(ctName(X.ct) || 'của khách') + '</a>.</div></section>';
-  const fr = R.fees.filter((f) => f.n || !f.off).map((f) => '<tr><td>' + esc(f.label) + '</td><td class="num">' + f.n + '</td><td class="num">' + vnd(f.amt) + '</td><td>' + esc(f.rule) + (f.incl ? ' ' + tag('Đã gồm trong giá', 'info') : '') + '</td><td class="num"><b>' + (f.off ? '—' : vnd(f.fee)) + '</b></td></tr>').join('');
-  const rr = R.reb.map((x) => '<tr><td>' + esc(x.label) + '</td><td class="num">' + vnd(x.spend) + '</td><td>' + (!x.spend ? '<span class="muted">Không phát sinh</span>' : x.nTier ? (x.tier ? 'Bậc ' + x.tierIdx + '/' + x.nTier + ': ' + esc(prcVal(x.svc, x.tier.unit, x.tier.val)) : '<span class="muted">Chưa đạt bậc 1</span>') + (x.next ? '<div class="small muted">Còn ' + vnd((x.next.from || 0) - x.basis) + ' đ tới bậc kế (' + esc(prcVal(x.svc, x.next.unit, x.next.val)) + ')</div>' : '') : '<span class="muted">Không chiết khấu</span>') + '</td><td class="num"><b>' + vnd(x.rebate) + '</b></td></tr>').join('');
-  return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2><span class="sp small muted">' + (snap ? 'Theo biểu lúc gửi khách (' + tshow((stPricing(s, X.ct) || {}).at) + ')' : 'Theo biểu hiện hành của khách, chốt khi gửi') + ' · <a href="#ct-' + esc(X.ct.id) + '">xem biểu</a></span></div>'
-    + '<div class="tw"><table><thead><tr><th>Phí dịch vụ</th><th>Dòng</th><th>Giá trị dịch vụ (đ)</th><th>Mức</th><th>Phí (đ)</th></tr></thead><tbody>' + fr + '<tr><td colspan="4"><b>Cộng phí dịch vụ thu thêm</b>' + (R.feeIncl ? '<div class="small muted">Thêm ' + vnd(R.feeIncl) + ' đ đã gồm trong giá, không cộng thêm</div>' : '') + '</td><td class="num"><b>' + vnd(R.feeTotal) + '</b></td></tr></tbody></table></div>'
-    + '<div class="tw"><table><thead><tr><th>Chiết khấu</th><th>Doanh số kỳ (đ)</th><th>Bậc áp dụng' + (R.pool === 'combined' ? ' (xét theo tổng KS + vé)' : '') + '</th><th>Chiết khấu (đ)</th></tr></thead><tbody>' + rr + '<tr><td colspan="3"><b>Cộng chiết khấu</b>' + (R.vatReb != null ? '<span class="small muted"> · VAT chiết khấu ' + esc(R.vatReb + '%') + '</span>' : '') + '</td><td class="num"><b>' + vnd(R.rebTotal) + '</b></td></tr></tbody></table></div>'
-    + '<div class="small muted">Máy tính từ các dòng còn trong bảng kê (đã trừ dòng loại). Số liệu để đối chiếu với hoá đơn phí dịch vụ và hoá đơn chiết khấu; không sửa dòng bảng kê.</div></section>';
+  const snap = s.pricingSnap !== undefined; const P = stPricing(s, X.ct); const R = pricingCalc(P, X.L, X.ex);
+  if (!R) return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2></div><div class="small muted">Khách chưa có cấu hình phí dịch vụ và chiết khấu. Đặt ở trang hợp đồng <a href="#ct-' + esc(X.ct.id || '') + '">' + esc(ctName(X.ct) || 'của khách') + '</a>.</div></section>';
+  const fr = R.fees.map((f) => '<tr><td>' + esc(f.label) + '</td><td class="num">' + f.n + '</td><td class="num">' + vnd(f.amt) + '</td><td>' + (f.set ? esc(f.rule) : tag('Chưa cấu hình', f.n ? 'warn' : '')) + '</td><td class="num"><b>' + vnd(f.fee) + '</b>' + (f.fee ? '<div class="small muted">chưa VAT ' + vnd(f.feeEx) + '</div>' : '') + '</td></tr>').join('');
+  const gr = R.groups.map((g) => '<tr><td>' + esc(g.label) + '</td><td class="num">' + vnd(g.spend) + '</td><td>' + (g.none ? '<span class="muted">Không chiết khấu</span>' : !g.spend ? '<span class="muted">Không phát sinh</span>' : g.tier ? 'Bậc ' + g.tierIdx + '/' + g.nTier + ': ' + String(g.tier.rate).replace('.', ',') + '%' : '<span class="muted">Chưa đạt bậc 1</span>') + (g.next && g.spend ? '<div class="small muted">Còn ' + vnd(g.next.from - g.spend) + ' đ tới bậc kế (' + String(g.next.rate).replace('.', ',') + '%)</div>' : '') + '</td><td class="num"><b>' + vnd(g.rebate) + '</b></td></tr>').join('');
+  return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2><span class="sp small muted">' + (snap ? 'Theo bản lúc gửi khách (' + tshow((P || {}).at) + ')' : 'Theo cấu hình hiện hành của khách, chốt khi gửi') + ' · <a href="#ct-' + esc(X.ct.id) + '">xem cấu hình</a></span></div>'
+    + '<div class="tw"><table><thead><tr><th>Phí dịch vụ</th><th>Dòng</th><th>Giá trị dịch vụ (đ)</th><th>Mức (gồm VAT)</th><th>Phí (đ)</th></tr></thead><tbody>' + fr + '<tr><td colspan="4"><b>Cộng phí dịch vụ</b></td><td class="num"><b>' + vnd(R.feeTotal) + '</b></td></tr></tbody></table></div>'
+    + '<div class="tw"><table><thead><tr><th>Nhóm chiết khấu</th><th>Chi tiêu kỳ (đ)</th><th>Bậc áp dụng</th><th>Chiết khấu (đ)</th></tr></thead><tbody>' + (gr || '<tr><td colspan="4" class="muted">Chưa có nhóm chiết khấu.</td></tr>') + '<tr><td colspan="3"><b>Cộng chiết khấu</b></td><td class="num"><b>' + vnd(R.rebTotal) + '</b></td></tr></tbody></table></div>'
+    + (R.ungrouped.length ? '<div class="small muted">' + esc(R.ungrouped.map(prcSvcName).join(', ')) + ' không ở nhóm nào: không chiết khấu.</div>' : '')
+    + '<div class="small muted">Máy tính từ các dòng còn trong bảng kê (đã trừ dòng loại)' + (R.intlFlights ? '; vé quốc tế tính theo mức Đông Nam Á, Đông Bắc Á' : '') + '. Dùng để đối chiếu hoá đơn phí dịch vụ và hoá đơn chiết khấu; không sửa dòng bảng kê.</div></section>';
 }
 /* ================= bảng kê (chặng 3) ================= */
 function vStNew(wid) {
@@ -3647,34 +3674,40 @@ A['side-tg'] = () => { S.sideMin = !S.sideMin; try { localStorage.setItem('hdbk-
 A['prc-go'] = (d) => { const e = document.getElementById('prc-' + d.id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 A['prc-edit'] = (d) => { S.draft['prc-ed-' + d.id] = 1; render(); };
 A['prc-cancel'] = (d) => { prcClear(d.id); render(); };
-A['prc-tier-add'] = (d) => { const ct = ctOf(d.id); const w = prcSync(ct); const ts = w.rebate[d.k]; const last = ts[ts.length - 1]; ts.push({ from: last ? '' : 0, unit: last ? last.unit : 'pct', val: '' }); render(); };
-A['prc-tier-rm'] = (d) => { const ct = ctOf(d.id); const w = prcSync(ct); const ts = w.rebate[d.k]; const i = +d.i;
-  /* dịch các ô nhập phía sau lên một bậc */
-  ts.splice(i, 1); for (let j = i; j <= ts.length; j++) ['f', 'u', 'v'].forEach((x) => { delete S.draft['prr-' + d.id + '-' + d.k + '-' + j + '-' + x]; }); render(); };
+A['prc-set'] = (d) => { S.draft[d.k] = d.v; render(); };
+const prcW = (d) => prcSync(ctOf(d.id));
+A['prc-gadd'] = (d) => { const w = prcW(d); const used = new Set(w.groups.flatMap((g) => g.svcs)); const free = PRC_SVC.map((x) => x[0]).filter((s) => !used.has(s)); w.groups.push({ svcs: free.slice(0, 1), none: false, vatNd: '8', vatQt: '0', tiers: [{ from: '0', rate: '' }] }); render(); };
+A['prc-grm'] = (d) => { const w = prcW(d); w.groups.splice(+d.i, 1); render(); };
+A['prc-gsvc'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; const k = g.svcs.indexOf(d.k); if (k >= 0) g.svcs.splice(k, 1); else if (!w.groups.some((x) => x.svcs.includes(d.k))) g.svcs.push(d.k); render(); };
+A['prc-gnone'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; g.none = !g.none; if (!g.none && !g.tiers.length) g.tiers.push({ from: '0', rate: '' }); render(); };
+A['prc-tier-add'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; g.none = false; const last = g.tiers[g.tiers.length - 1]; g.tiers.push({ from: last ? '' : '0', rate: '' }); render(); };
+A['prc-tier-rm'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; g.tiers.splice(+d.k, 1); render(); };
 A['prc-save'] = async (d) => {
   const ct = ctOf(d.id); const w = prcSync(ct); const out = prcClean(w);
-  const bad = PRC_FEES.filter(([fk]) => { const f = out.fees[fk]; return !f.off && f.val != null && f.unit === 'pct' && (f.val < 0 || f.val > 100); }).concat(PRC_SVC.filter(([svc]) => out.rebate[svc].some((t) => t.unit === 'pct' && (t.val < 0 || t.val > 100))));
-  if (bad.length) return toast('Mức % phải từ 0 đến 100: ' + bad.map((x) => x[2] || x[1]).join(', '));
-  PRC_SVC.forEach(([svc]) => { const seen = new Set(); out.rebate[svc] = out.rebate[svc].filter((t) => { if (seen.has(t.from)) return false; seen.add(t.from); return true; }); });
+  const bad = PRC_FEES.filter(([fk]) => { const f = out.fees[fk]; return f && (f.val < 0 || (f.unit === 'pct' && f.val > 100)); }).map(([fk]) => prcFeeName(fk))
+    .concat(out.groups.filter((g) => g.tiers.some((t) => t.rate < 0 || t.rate > 100)).map((g) => 'chiết khấu ' + g.svcs.map(prcSvcName).join(' + ')));
+  if (bad.length) return toast('Kiểm lại mức: ' + bad.join(', ') + ' (% từ 0 đến 100, không âm)');
   const prev = prcOf(ct); out.at = nowISO(); out.by = S.me.id;
   const txt = pricingTxt(Object.assign({}, ct, { pricing: out }));
-  await save('contracts/' + ct.id, { pricing: out, history: pushHist(ct.history, prev ? 'sửa biểu phí dịch vụ và bậc chiết khấu' : 'đặt biểu phí dịch vụ và bậc chiết khấu', txt.slice(0, 400)) }, true);
-  logEv(ct.wf, prev ? 'sửa biểu phí và chiết khấu' : 'đặt biểu phí và chiết khấu', ctName(ct), ct.id);
-  prcClear(d.id); toast('Đã lưu biểu của ' + ctName(ct)); render();
+  await save('contracts/' + ct.id, { pricing: out, history: pushHist(ct.history, prev ? 'sửa phí dịch vụ và chiết khấu' : 'đặt phí dịch vụ và chiết khấu', txt.slice(0, 500)) }, true);
+  logEv(ct.wf, prev ? 'sửa phí dịch vụ và chiết khấu' : 'đặt phí dịch vụ và chiết khấu', ctName(ct), ct.id);
+  prcClear(d.id); toast('Đã lưu cho ' + ctName(ct)); render();
 };
-const PRC_JSON = '{"fees":{"ks_nd":{"unit":"pct|unit|booking","val":number|null,"vat":number|null,"incl":bool,"off":bool,"page":number|null,"quote":"..."},"ks_qt":{...},"vmb_nd":{...},"vmb_qt":{...}},"rebate":{"pool":"separate|combined|null","vat":number|null,"ks":[{"from":number,"unit":"pct|unit|booking|period","val":number}],"vmb":[...],"page":number|null,"quote":"..."},"note":"điều/phụ lục đã dùng"}';
-const PRC_RULE = '\nunit: pct = % giá trị; unit = đồng mỗi phòng·đêm (khách sạn) hoặc mỗi vé, mỗi khách mỗi chiều (vé máy bay); booking = đồng mỗi booking; period = đồng cố định mỗi kỳ. val % ghi số phần trăm (2 nghĩa là 2%). from = doanh số trong kỳ bảng kê (đồng) bắt đầu bậc, bậc đầu từ 0; chiết khấu một mức không bậc thì một bậc from 0. incl = phí đã gồm trong giá. off = hợp đồng nói rõ khách không dùng dịch vụ đó. Mục không thấy thì để null (fees) hoặc bỏ khỏi JSON, không bịa. Phụ lục sửa đổi thì lấy theo phụ lục.';
-/* gộp kết quả agent vào bản nháp: chỉ điền mục còn trống, trừ khi lấy từ phụ lục mới hơn */
+const PRC_JSON = '{"fees":{"ks_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"page":number|null,"quote":"..."},"ks_qt":{...},"vmb_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"basis":"ticket|booking"},"vmb_sea":{...},"vmb_euro":{...},"xe":{...}},"groups":[{"svcs":["ks","vmb","xe"],"none":bool,"vatNd":number|null,"vatQt":number|null,"tiers":[{"from":number,"rate":number}],"page":number|null,"quote":"..."}],"note":"điều/phụ lục đã dùng"}';
+const PRC_RULE = '\nfees: phí dịch vụ ĐÃ GỒM VAT. unit pct = % giá trị (2 nghĩa là 2%), vnd = số đồng; vé máy bay vnd thì basis ticket = mỗi vé (mỗi khách mỗi chiều), booking = mỗi booking. ks_nd/ks_qt = khách sạn nội địa/quốc tế; vmb_nd = vé nội địa; vmb_sea = vé quốc tế Đông Nam Á, Đông Bắc Á; vmb_euro = vé Âu, Úc, Mỹ, Canada (hợp đồng chỉ ghi "quốc tế" thì điền cả vmb_sea và vmb_euro); xe = xe mọi chuyến. Hợp đồng ghi rõ không thu phí thì val 0. Không thấy thì bỏ mục đó khỏi JSON.'
+  + '\ngroups: chiết khấu theo tổng chi tiêu trong một kỳ bảng kê. Mỗi nhóm gồm các dịch vụ xét chung một mốc (ks, vmb, xe; mỗi dịch vụ chỉ ở một nhóm). tiers: from = mốc chi tiêu (đồng) bắt đầu bậc, bậc đầu from 0; rate = % chiết khấu. Chiết khấu một mức không bậc thì một bậc from 0. Hợp đồng ghi rõ không chiết khấu thì none true. Không thấy thì groups rỗng. Không bịa. Phụ lục sửa đổi thì lấy theo phụ lục.';
+/* gộp kết quả agent vào bản nháp: chỉ điền ô trống, trừ khi lấy từ phụ lục (force) */
 function prcMerge(w, j, src, force) {
-  let n = 0; const empty = (v) => v == null || v === '';
-  PRC_FEES.forEach(([fk]) => { const f = ((j || {}).fees || {})[fk]; if (!f) return; const t = w.fees[fk];
-    if (f.off === true && (force || empty(t.val))) { t.off = true; n++; }
-    if (f.val != null && (force || empty(t.val))) { t.val = String(f.val); if (f.unit) t.unit = f.unit; if (f.incl != null) t.incl = !!f.incl; t.off = false; n++; if (f.quote || f.page) (w.src = w.src || {})[fk] = (src || '') + (f.page ? ' tr ' + f.page : '') + (f.quote ? ': “' + String(f.quote).slice(0, 140) + '”' : ''); }
-    if (f.vat != null && (force || empty(t.vat))) { t.vat = String(f.vat); n++; } });
-  const r = (j || {}).rebate || {};
-  if (r.pool && r.pool !== 'null' && (force || !w.rebate.poolSet)) { w.rebate.pool = r.pool === 'combined' ? 'combined' : 'separate'; w.rebate.poolSet = 1; }
-  if (r.vat != null && (force || empty(w.rebate.vat))) { w.rebate.vat = String(r.vat); n++; }
-  PRC_SVC.forEach(([svc]) => { const ts = Array.isArray(r[svc]) ? r[svc].filter((t) => t && t.val != null) : []; if (!ts.length) return; if (force || !w.rebate[svc].length) { w.rebate[svc] = ts.map((t) => ({ from: String(t.from || 0), unit: t.unit || 'pct', val: String(t.val) })); n++; if (r.quote || r.page) (w.src = w.src || {})['ck_' + svc] = (src || '') + (r.page ? ' tr ' + r.page : '') + (r.quote ? ': “' + String(r.quote).slice(0, 140) + '”' : ''); } });
+  let n = 0; const empty = (v) => v == null || v === ''; const cite = (x) => (src || '') + (x.page ? ' tr ' + x.page : '') + (x.quote ? ': “' + String(x.quote).slice(0, 140) + '”' : '');
+  PRC_FEES.forEach(([fk]) => { const f = ((j || {}).fees || {})[fk]; if (!f || f.val == null) return; const t = w.fees[fk];
+    if (force || empty(t.val)) { t.unit = f.unit === 'pct' ? 'pct' : 'vnd'; t.val = t.unit === 'vnd' ? vnd(+f.val) : String(f.val).replace('.', ','); if (f.basis) t.basis = f.basis === 'booking' ? 'booking' : 'ticket'; if (f.vat != null) t.vat = String(f.vat); n++; if (f.quote || f.page) (w.src = w.src || {})[fk] = cite(f); } });
+  ((j || {}).groups || []).forEach((g) => { if (!g || !Array.isArray(g.svcs)) return; const svcs = g.svcs.filter((s) => PRC_SVC.some((x) => x[0] === s)); if (!svcs.length) return;
+    const tiers = (g.tiers || []).filter((t) => t && t.rate != null).map((t) => ({ from: vnd(+t.from || 0), rate: String(t.rate).replace('.', ',') }));
+    const hit = w.groups.findIndex((x) => x.svcs.some((s) => svcs.includes(s)));
+    if (hit >= 0 && !force && (w.groups[hit].none || w.groups[hit].tiers.some((t) => !empty(t.rate)))) return;
+    const ng = { svcs, none: !!g.none && !tiers.length, vatNd: g.vatNd != null ? String(g.vatNd) : '', vatQt: g.vatQt != null ? String(g.vatQt) : '', tiers, src: (g.quote || g.page) ? cite(g) : '' };
+    w.groups.forEach((x) => { x.svcs = x.svcs.filter((s) => !svcs.includes(s)); }); w.groups = w.groups.filter((x) => x.svcs.length);
+    w.groups.push(ng); n++; if (ng.src) (w.src = w.src || {})['g_' + svcs.join('_')] = ng.src; });
   return n;
 }
 /* agent đọc lại bản gốc hợp đồng và phụ lục (kể cả hợp đồng đã kích hoạt) để điền phần phí dịch vụ, chiết khấu còn thiếu */
@@ -3690,21 +3723,20 @@ A['prc-ai'] = async (d) => {
       const limN = lim && [lim.maxImages, lim.maxImagesPerCall, lim.images].find((x) => typeof x === 'number' && x > 0); let per = Math.max(1, Math.min(4, limN || 4)); const multi = (pdf.files || []).length > 1;
       for (let i = 0; i < pdf.pages.length;) {
         const B = pdf.pages.slice(i, i + per); S.busy['prc' + d.id] = 'Agent đọc lại trang ' + B[0].n + '–' + B[B.length - 1].n + ' / ' + pdf.pages.length; render();
-        const prompt = 'Bạn là agent đọc lại hợp đồng du lịch công tác (vé máy bay, khách sạn) ' + (ctName(ct) ? 'của ' + ctName(ct) + ' ' : '') + 'để lấy BIỂU PHÍ DỊCH VỤ và BẬC CHIẾT KHẤU. ' + (multi ? 'Bộ hồ sơ: ' + pdf.files.map((f, k) => fileLabel(k) + ' "' + f.name + '" (trang ' + f.from + '–' + f.to + ')').join(', ') + '. ' : '') + 'Ảnh đính kèm là trang ' + B.map((p) => p.n).join(', ') + '.\nChỉ ghi điều đọc thấy trên các trang này, kèm "page" và "quote" nguyên văn ngắn. Trả đúng một JSON: ' + PRC_JSON + PRC_RULE;
+        const prompt = 'Bạn là agent đọc lại hợp đồng du lịch công tác (vé máy bay, khách sạn, xe) ' + (ctName(ct) ? 'của ' + ctName(ct) + ' ' : '') + 'để lấy PHÍ DỊCH VỤ và CHIẾT KHẤU THEO MỨC CHI TIÊU. ' + (multi ? 'Bộ hồ sơ: ' + pdf.files.map((f, k) => fileLabel(k) + ' "' + f.name + '" (trang ' + f.from + '–' + f.to + ')').join(', ') + '. ' : '') + 'Ảnh đính kèm là trang ' + B.map((p) => p.n).join(', ') + '.\nChỉ ghi điều đọc thấy trên các trang này, kèm "page" và "quote" nguyên văn ngắn. Trả đúng một JSON: ' + PRC_JSON + PRC_RULE;
         let t; try { t = await ai(wf, m, prompt, { images: B.map((p) => p.blob) }); } catch (e) { const mm = /at most (\d+) images?/i.exec(String((e && e.message) || '')); if (mm && +mm[1] < B.length && +mm[1] > 0) { per = +mm[1]; continue; } throw e; }
         i += B.length; read += B.length; let j; try { j = parseJSON(t); } catch (e) { continue; }
-        const fi = ((pdf.pages[B[0].n - 1] || {}).f) || 0; got += prcMerge(w, j, (pdf.files || [])[fi] ? (multi ? fileLabel(fi) : 'Hợp đồng') : 'Hợp đồng', fi > 0);
+        const fi = ((pdf.pages[B[0].n - 1] || {}).f) || 0; got += prcMerge(w, j, multi ? fileLabel(fi) : 'Hợp đồng', fi > 0);
       }
     }
     if (!read) {
       if (!lines) throw new Error('Không mở được bản gốc và hợp đồng chưa có tham số. Mở lại tệp ở mục Bản gốc rồi thử lại.');
       S.busy['prc' + d.id] = 'Agent đang đọc tham số…'; render();
-      got += prcMerge(w, parseJSON(await ai(wf, MODELS[1], 'Từ tham số đã trích của hợp đồng du lịch công tác dưới đây, điền biểu phí dịch vụ và bậc chiết khấu của khách. Chỉ lấy điều đã nêu, không bịa.\n' + lines + '\n\nTrả JSON: ' + PRC_JSON + PRC_RULE)), 'Tham số hợp đồng', false);
+      got += prcMerge(w, parseJSON(await ai(wf, MODELS[1], 'Từ tham số đã trích của hợp đồng du lịch công tác dưới đây, điền phí dịch vụ và chiết khấu của khách. Chỉ lấy điều đã nêu, không bịa.\n' + lines + '\n\nTrả JSON: ' + PRC_JSON + PRC_RULE)), 'Tham số hợp đồng', false);
     }
     const srcTxt = Object.values(w.src || {}); if (srcTxt.length && !String(w.note || '').trim()) w.note = 'Agent đọc lại hợp đồng ' + new Date().toLocaleDateString('vi-VN') + ': ' + srcTxt.slice(0, 3).join(' · ');
-    Object.keys(S.draft).forEach((k) => { if ((/^prf-/.test(k) || /^prr-/.test(k)) && k.indexOf(d.id) >= 0 || k === 'prc-note-' + d.id) delete S.draft[k]; }); S.draft['prc-' + d.id] = w; S.draft['prc-ed-' + d.id] = 1;
-    const changed = JSON.stringify(prcClean(w)) !== before;
-    toast(changed ? 'Agent đã điền ' + got + ' mục' + (read ? ' sau khi đọc ' + read + ' trang' : '') + '. Đọc lại rồi bấm Lưu biểu.' : 'Agent không thấy thêm phí dịch vụ hay chiết khấu nào' + (read ? ' trong ' + read + ' trang' : '') + '. Điền tay nếu đã thoả thuận ngoài hợp đồng.');
+    Object.keys(S.draft).forEach((k) => { if ((/^prf-/.test(k) || /^prg-/.test(k)) && k.indexOf('-' + d.id + '-') > 0 || k === 'prc-note-' + d.id) delete S.draft[k]; }); S.draft['prc-' + d.id] = w; S.draft['prc-ed-' + d.id] = 1;
+    toast(JSON.stringify(prcClean(w)) !== before ? 'Agent đã điền ' + got + ' mục' + (read ? ' sau khi đọc ' + read + ' trang' : '') + '. Đọc lại rồi bấm Lưu.' : 'Agent không thấy thêm phí dịch vụ hay chiết khấu nào' + (read ? ' trong ' + read + ' trang' : '') + '. Điền tay nếu đã thoả thuận ngoài hợp đồng.');
   } catch (e) { toast(e.message); } finally { S.busy['prc' + d.id] = 0; render(); }
 };
 
