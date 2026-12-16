@@ -146,6 +146,7 @@ async function start() {
   if (user) { try { S.me = await user.me(); S.owner = !!(await user.isOwner()); } catch (e) { S.me = null; } }
   if (S.me && S.me.id) S.prof[S.me.id] = { name: S.me.name || 'Bạn' };
   try { S.acting = localStorage.getItem('hdbk-acting'); } catch (e) { /* không có bộ nhớ trình duyệt */ }
+  try { S.sideMin = localStorage.getItem('hdbk-side-min') === '1'; } catch (e) { /* bỏ qua */ }
   if (!db) { S.ready = true; S.loadNote = 'Không kết nối được kho dữ liệu. Cần đăng nhập claude.ai và mở trang trong tổ chức để dùng.'; render(); return; }
   const timer = setTimeout(() => { if (!S.ready) { S.loadNote = 'Chưa tải được dữ liệu, có thể mạng chậm. Trang sẽ tự cập nhật khi kết nối được.'; S.ready = true; render(); } }, 10000);
   const done = { o: 0, w: 0, c: 0, s: 0 };
@@ -264,9 +265,11 @@ function renderSide() {
   const nTask = tasks().length;
   const opts = roles.map((r) => '<option value="' + r + '"' + (S.acting === r ? ' selected' : '') + '>' + esc(RNAME[r]) + '</option>').join('');
   const anyAdmin = S.wfs.some(isAdmin) || S.owner; const o = S.org || {};
-  $('#side').innerHTML = '<div class="logo"><img src="img/xperise-logo.png" alt="xperise" style="height:28px;width:auto;display:block"></div>'
+  const mini = !!S.sideMin; const app = $('#app'); if (app) app.classList.toggle('mini', mini);
+  const tg = '<button type="button" class="sidetg" data-a="side-tg" aria-expanded="' + (!mini) + '" aria-controls="side" title="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '" aria-label="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>' + (mini ? '<path d="m13 10 2 2-2 2"/>' : '<path d="m16 10-2 2 2 2"/>') + '</svg></button>';
+  $('#side').innerHTML = '<div class="logo"><img src="img/xperise-logo.png" alt="xperise" style="height:28px;width:auto;display:block">' + tg + '</div>'
     + '<div class="orgsw"><span class="ab">' + esc((o.short || 'UTS').slice(0, 3).toUpperCase()) + '</span><span style="flex:1;display:flex;flex-direction:column"><b style="font-size:14px;line-height:20px">' + esc(o.short || 'Công ty của bạn') + '</b><span class="small muted">Bản chạy thử (POC)</span></span>' + ic('updown', 's muted') + '</div>'
-    + '<nav class="navl" aria-label="Điều hướng chính">' + snav().map(([h, i, l]) => '<a class="nav' + (cur === h ? ' on' : '') + '" href="' + h + '">' + ic(i) + '<span style="flex:1">' + l + '</span>' + (h === '#chat' && (nTask + unreadN()) ? '<span class="n">' + (nTask + unreadN()) + '</span>' : '') + '</a>').join('') + '</nav>'
+    + '<nav class="navl" aria-label="Điều hướng chính">' + snav().map(([h, i, l]) => '<a class="nav' + (cur === h ? ' on' : '') + '" href="' + h + '"' + (mini ? ' title="' + esc(l) + '" aria-label="' + esc(l) + '"' : '') + '>' + ic(i) + '<span style="flex:1">' + l + '</span>' + (h === '#chat' && (nTask + unreadN()) ? '<span class="n">' + (nTask + unreadN()) + '</span>' : '') + '</a>').join('') + '</nav>'
     + '<div class="sidefoot"><div class="sep"></div>'
     + (roles.length ? '<label class="rolesw">Đang làm với vai trò<select id="actsel" aria-label="Vai trò đang làm">' + opts + '</select>' + (anyAdmin ? '<span>Người thiết lập được đóng vai mọi vai trò để chạy thử; thao tác vẫn ghi đúng tên bạn.</span>' : '') + '</label>' : '')
     + (S.me ? '<div class="who">' + avatar(S.me.id) + '<span><b>' + esc(S.me.name || 'Bạn') + '</b><small>' + (anyAdmin ? 'Quản trị tổ chức' : esc(roles.map((r) => RNAME[r]).join(', '))) + '</small></span></div>' : '<div class="who muted">Chưa đăng nhập</div>')
@@ -3618,6 +3621,7 @@ A['wf-invite'] = (d) => {
 };
 
 /* biểu phí và chiết khấu: thao tác */
+A['side-tg'] = () => { S.sideMin = !S.sideMin; try { localStorage.setItem('hdbk-side-min', S.sideMin ? '1' : '0'); } catch (e) { /* bỏ qua */ } renderSide(); };
 A['prc-go'] = (d) => { const e = document.getElementById('prc-' + d.id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 A['prc-edit'] = (d) => { S.draft['prc-ed-' + d.id] = 1; render(); };
 A['prc-cancel'] = (d) => { prcClear(d.id); render(); };

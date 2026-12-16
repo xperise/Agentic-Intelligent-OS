@@ -720,7 +720,7 @@
     // mục "Cấu hình email" trên thanh bên (chỉ quản trị)
     const navl = document.querySelector('#side .navl');
     if (navl && profile && profile.is_admin && !navl.querySelector('[data-hdbk-nav]')) {
-      const a = document.createElement('a'); a.href = '#mailcfg'; a.className = 'nav'; a.dataset.hdbkNav = '1';
+      const a = document.createElement('a'); a.href = '#mailcfg'; a.className = 'nav'; a.dataset.hdbkNav = '1'; a.title = 'Cấu hình email';
       a.innerHTML = '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Cấu hình email';
       navl.appendChild(a);
     }

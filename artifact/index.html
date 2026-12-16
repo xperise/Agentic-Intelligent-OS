@@ -24,6 +24,20 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 svg.i.s{width:16px;height:16px}
 .app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
 .app.bare{grid-template-columns:minmax(0,1fr)}.app.bare .side{display:none}
+.logo{justify-content:space-between}
+.sidetg{flex:none;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--color-text-subtle);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sidetg:hover{background:var(--color-surface-hover);color:var(--color-text-default)}
+.sidetg svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:761px){
+.app.mini{grid-template-columns:72px minmax(0,1fr)}
+.app.mini .side{padding:16px 10px 20px;gap:16px;overflow-x:hidden}
+.app.mini .logo{padding:0;justify-content:center}.app.mini .logo img{display:none!important}
+.app.mini .orgsw{padding:6px;justify-content:center}.app.mini .orgsw>span:not(.ab),.app.mini .orgsw>svg{display:none!important}
+.app.mini .nav{font-size:0;gap:0;justify-content:center;padding:10px;position:relative}
+.app.mini .nav .n{position:absolute;top:4px;right:4px;min-width:16px;padding:0 4px;font-size:10px;line-height:16px;margin:0}
+.app.mini .rolesw,.app.mini .who span{display:none}.app.mini .who{padding:4px 0;justify-content:center}.app.mini .sep{margin:0}
+}
+@media(max-width:760px){.sidetg{display:none}}
 .side{background:var(--color-surface-default);border-right:1px solid var(--color-border-secondary);padding:20px 12px 24px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh;overflow:auto}
 .logo{display:flex;align-items:center;gap:10px;padding:0 8px}
 .logo i{width:32px;height:32px;border-radius:10px;background:var(--color-action-theme-primary);color:#fff;display:inline-flex;align-items:center;justify-content:center}

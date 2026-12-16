@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-16 — **Thanh bên thu gọn / mở rộng** (artifact 1797386901-ceeb)
+  - Nút ở góc logo (`data-a="side-tg"`) bật lớp `.app.mini`: thanh bên còn 72px, chỉ hiện biểu tượng (rê chuột thấy tên mục), số việc thành chấm đỏ nhỏ, ẩn chọn vai trò và tên người.
+  - Trạng thái nhớ trong `localStorage['hdbk-side-min']`. Trên màn hình ≤760px không có nút, thanh bên giữ như cũ.
+  - Bản web: mục "Cấu hình email" do `static/claude-shim.js` thêm vào thanh bên vẫn ẩn chữ đúng khi thu gọn (chữ là text node, CSS `font-size:0`); shim có thêm `title` cho mục này.
+
 - 2026-12-16 — **Biểu phí dịch vụ & bậc chiết khấu theo từng khách** (artifact 1797386635-cb66)
   - Trang hợp đồng có thẻ mới "Biểu phí dịch vụ & bậc chiết khấu của khách", lưu ở `contracts/<id>.pricing`. Mẫu dữ liệu giống Điều khoản DN trên back-office (`corporate_pricing`):
     - `fees.{ks_nd,ks_qt,vmb_nd,vmb_qt}` = `{unit: 'pct'|'unit'|'booking', val, vat, incl, off}`. `unit` là đ/phòng·đêm (khách sạn) hoặc đ/vé tức khách·chiều (vé máy bay). `incl` nghĩa là phí đã gồm trong giá. `off` nghĩa là khách không dùng dịch vụ đó.
