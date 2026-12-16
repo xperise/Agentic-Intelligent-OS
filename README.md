@@ -99,3 +99,14 @@ Quyền RLS trên `docs`: collection `threads` chỉ đọc/ghi được khi h�
 - Bảng "Mời người tham gia trang" (trang Thành viên) có nút **Sửa** (họ tên, email đăng nhập) và **Xoá** cho quản trị.
 - Đổi email: đổi cả email đăng nhập Supabase và các chỗ workflow ghi email cũ (`roles[*].people[].email`, `adminEmails`).
 - Xoá: gỡ khỏi `roles[*].people`, `admins`, `adminEmails`, `accepted` của mọi workflow (ghi bằng `doc_merge`, chỉ các khoá đó); agent họ phụ trách chuyển sang người xoá; xoá `notifs`, `prefs` của họ, người dùng Supabase và dòng `profiles`. Chặn tự xoá, xoá tài khoản máy, xoá quản trị cuối cùng.
+
+## Email theo bước duyệt (`lib/notif.js`, mục 4)
+
+- App chỉ ghi `notifs` cho người có `uid` trong vai trò, nên người được thêm bằng email không nhận gì. Worker thông báo tự theo dõi hồ sơ:
+  - bảng kê chờ duyệt (`submitted`, `cao_ok`, `hod_ok`, `review`) → người của vai trò ở bước đó; bị trả về (`returned`) → Kế toán;
+  - hợp đồng chờ duyệt tham số (`submitted`) → vai trò của bước `ctreview`; bị trả về → Kế toán.
+- Mỗi (loại, hồ sơ, vai trò, lượt tới bước, người nhận) một lần, ghi ở bảng `step_mails`; gom mọi hồ sơ mới của một người vào một thư. Chỉ hồ sơ tới bước trong 3 ngày gần nhất.
+- Thư nêu quy trình (tên, ngày kích hoạt), bước và vai trò, hạn SLA, tổng tiền, người chuyển tới, kết luận agent duyệt trước, lý do trả về, link mở hồ sơ.
+- Bước "Hai bước": chờ agent duyệt trước xong (tối đa 10 phút) rồi mới gửi. Bỏ qua người vừa thao tác và người tắt loại email đó (`prefs/<uid>.email.cho_duyet | tra_ve = false`).
+- `notifs` chờ duyệt / trả về của app có `sid` hoặc `ctid` không gửi email nữa (`mailed.why = 'step_mail'`), tránh trùng.
+
