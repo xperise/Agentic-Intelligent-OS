@@ -44,6 +44,34 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
   - Bỏ qua người vừa thao tác và người tắt loại email đó (`prefs/<uid>.email.cho_duyet`, `tra_ve`). `notifs` chờ duyệt / trả về có `sid` hoặc `ctid` không gửi email thêm (tránh trùng).
   - **Gợi ý cho app, chưa làm:** `roleUids` có thể trả thêm người được thêm bằng email đã có tài khoản (so `S.prof[*].email`), để họ cũng thấy thông báo trong Việc của tôi, không chỉ nhận email.
 
+- 2026-12-16 — **Thanh bên thu gọn / mở rộng** (artifact 1797386901-ceeb)
+  - Nút ở góc logo (`data-a="side-tg"`) bật lớp `.app.mini`: thanh bên còn 72px, chỉ hiện biểu tượng (rê chuột thấy tên mục), số việc thành chấm đỏ nhỏ, ẩn chọn vai trò và tên người.
+  - Trạng thái nhớ trong `localStorage['hdbk-side-min']`. Trên màn hình ≤760px không có nút, thanh bên giữ như cũ.
+  - Bản web: mục "Cấu hình email" do `static/claude-shim.js` thêm vào thanh bên vẫn ẩn chữ đúng khi thu gọn (chữ là text node, CSS `font-size:0`); shim có thêm `title` cho mục này.
+
+- 2026-12-16 — **Biểu phí dịch vụ & bậc chiết khấu theo từng khách** (artifact 1797386635-cb66)
+  - Trang hợp đồng có thẻ mới "Biểu phí dịch vụ & bậc chiết khấu của khách", lưu ở `contracts/<id>.pricing`. Mẫu dữ liệu giống Điều khoản DN trên back-office (`corporate_pricing`):
+    - `fees.{ks_nd,ks_qt,vmb_nd,vmb_qt}` = `{unit: 'pct'|'unit'|'booking', val, vat, incl, off}`. `unit` là đ/phòng·đêm (khách sạn) hoặc đ/vé tức khách·chiều (vé máy bay). `incl` nghĩa là phí đã gồm trong giá. `off` nghĩa là khách không dùng dịch vụ đó.
+    - `rebate` = `{pool: 'separate'|'combined', vat, ks: [{from, unit, val}], vmb: [...]}`. `from` là doanh số trong kỳ bảng kê mà bậc bắt đầu. Bậc chiết khấu tính theo % hoặc theo số tiền (`unit`, `booking`, `period` là đ/kỳ). Mỗi kỳ áp bậc cao nhất đạt được.
+    - `note`, `at`, `by`.
+  - **Ai sửa được**: kế toán, quản trị, người duyệt hợp đồng, ở mọi trạng thái kể cả **hợp đồng đã kích hoạt**. Mỗi lần lưu ghi lịch sử hợp đồng và nhật ký.
+  - Nút **"Agent đọc lại hợp đồng, điền mục thiếu"**:
+    - Mở lại bản gốc PDF đã lưu (`loadCtBufs` + `renderPdfs`), gửi ảnh từng 4 trang để agent tìm phí dịch vụ và chiết khấu, kèm trang và câu trích.
+    - Chỉ điền mục còn trống. Riêng phụ lục thì ghi đè (phụ lục mới hơn thắng).
+    - Không mở được PDF thì agent đọc từ tham số đã trích.
+    - Kết quả vào bản nháp; người đọc lại rồi bấm Lưu.
+  - Hợp đồng `approved`/`active` thiếu biểu, hoặc còn phí chưa đặt, sẽ hiện cảnh báo ở đầu trang kèm nút "Tới biểu phí".
+  - Chặng 2: các ô "Giá trị đặt" của phí, chiết khấu và VAT phí lấy mặc định từ biểu (`cfgFromPricing`) nếu biểu đã có.
+  - **Bảng kê**:
+    - Tab Kiểm tra có thẻ "Phí dịch vụ & chiết khấu kỳ này" (`pricingCalc`). Thẻ tách nội địa/quốc tế theo cột "Nội địa/Quốc tế", tính phí theo dòng còn lại (đã trừ dòng loại), chọn bậc chiết khấu theo doanh số kỳ và báo còn bao nhiêu tới bậc kế.
+    - `stState` thêm `p.bieuPhiChietKhau` và `p.phiChietKhauKyNay` vào tham số gửi cho mọi agent rà soát.
+  - **Áp dụng cho lần gửi sau**:
+    - Khi đánh dấu Đã gửi (`mark-sent`) hoặc gửi tự động, bảng kê lưu bản chụp `statements/<id>.pricingSnap`.
+    - Bảng kê đã gửi giữ biểu lúc gửi. Bảng kê chưa gửi luôn dùng biểu hiện hành.
+  - **Gợi ý cho bản web**:
+    - Nếu worker gửi mail phía server tự đặt `status: 'sent'`, nên ghi thêm `pricingSnap` từ `contracts.pricing`.
+    - Có thể đồng bộ biểu này với `corporate_pricing` của back-office (cùng cấu trúc fee/tier).
+
 - 2026-12-16 — **Mẫu workflow tự thiết lập, tạo agent khi nhận vai trò, khung duyệt gộp, tab Gửi khách rõ hai cách gửi, Thành viên không tính vai trò không có bước** (chỉ sửa `app.js`):
   - **Mẫu "Hợp đồng & Bảng kê" thiết lập được**: ở Marketplace (bước 1 tạo workflow), người thiết lập một workflow đang chạy (hoặc quản trị) có nút "Thiết lập mẫu": sửa tên, mô tả, bộ phận, chi phí AI ước tính và **thiết lập ban đầu**. Ba lựa chọn: theo workflow đang chạy kích hoạt gần nhất (mặc định, luôn theo bản mới nhất), giống một workflow cụ thể (chụp lại lúc lưu), hoặc mặc định xperise. Chọn mẫu cho workflow mới (chưa có `stages`) thì chép sang: `stages` (bỏ `splitAt`), `options`, `rules`, `cap`, `gate`, `customRoles` (đổi mã mới), và `roles[*].mode/model/agentId`; **không chép người**. Ghi `workflows.tplFrom {name, at}`. Bước 2 vẽ các chặng theo chính `stages` của workflow. **Dữ liệu mới:** doc `org/tpl-hdbk` `{name, desc, dept, cost, mode: 'live'|'snap'|'base', base, fromWf, fromName, at, by}` (cùng collection `org` với `org/main`, mọi thành viên đọc; bản web cho người đăng nhập ghi như `org/main`).
   - **Nhận vai trò › Agent của bạn** (khi người nhận được chọn agent): ngoài chọn agent có sẵn, có "Tạo agent mới cho vai trò này": tên, mô hình, persona, chọn skill có sẵn (gợi ý theo bước của vai trò), **nhập skill mới** (dán hướng dẫn hoặc tải tệp .md/.txt, đọc `name:` trong frontmatter hoặc tiêu đề #; thêm được nhiều skill). Tạo `skills` (v1, chủ là người tạo) và `agents` rồi chọn sẵn agent mới; bấm Nhận vai trò để gắn. Không trùng tên skill có sẵn.
