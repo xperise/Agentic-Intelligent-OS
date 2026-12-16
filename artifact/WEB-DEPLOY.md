@@ -37,6 +37,19 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-16 — **Bản chạy thực tế: bỏ khối "Bản chạy thử (POC)", cho đổi tên workflow** (artifact 1797400703-2576 và bản sau)
+  - Thanh bên bỏ khối tên công ty + "Bản chạy thử (POC)" (`.orgsw`). Các chữ "bản chạy thử" trên giao diện đổi thành câu trung tính:
+    - "Chưa hỗ trợ"
+    - "Chưa nối hệ thống tính giá"
+    - bỏ câu "Bản chạy thử không tự gửi email" ở hộp gửi thủ công
+    - bỏ "để chạy thử" ở ô chọn vai trò
+  - **Đổi tên workflow**: nút "Đổi tên" cạnh tên ở đầu trang workflow và đầu trang thiết lập.
+    - Chỉ người thiết lập workflow (hoặc chủ tổ chức) thấy nút.
+    - Hộp đổi tên gộp khoảng trắng thừa và chặn trùng tên với workflow khác.
+    - Lưu `workflows/<id>.name` và ghi nhật ký "đổi tên workflow" (cũ → mới).
+    - Hợp đồng, bảng kê và người giữ nguyên vì chúng nối theo id; server không dựa vào tên.
+  - Tiêu đề artifact và `<title>` vẫn là "Hợp đồng & Bảng kê · POC" (chưa đổi).
+
 - 2026-12-16 — **Nút Mời ở tab Người & agent gửi lại được lời mời** (sửa `A['wf-invite']` trong `app.js`, làm theo đề xuất ngày 15/12 bên dưới):
   - Chọn người hoặc nhập email đã có ở vai trò (khớp theo `uid`, theo email, hoặc email của tài khoản) mà chưa nhận vai trò → ghi `invitedAt: nowISO()`, `by: S.me.id` vào dòng người đó thay vì báo "Email này đã ở vai trò"; nhật ký "gửi lại lời mời"; người có `uid` nhận thêm thông báo `moi_vai_tro`. Bản web thấy `invitedAt` đổi thì gửi lại email mời.
   - Người đã nhận vai trò: hiện mờ trong danh sách, báo "đã nhận vai trò này", không gửi.

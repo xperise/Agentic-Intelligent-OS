@@ -42,8 +42,8 @@ const MODELS = [
   { id: 'opus', name: 'Claude Opus', tier: 'complex', cost: 3, note: 'Mạnh nhất, đọc PDF dài' },
   { id: 'sonnet', name: 'Claude Sonnet', tier: 'default', cost: 1, note: 'Cân bằng, gợi ý của mẫu' },
   { id: 'haiku', name: 'Claude Haiku', tier: 'quick', cost: 0.3, note: 'Nhanh, rẻ' },
-  { id: 'gpt4o', name: 'GPT-4o', na: true, note: 'Chưa hỗ trợ trong bản chạy thử' },
-  { id: 'gemini', name: 'Gemini Pro', na: true, note: 'Chưa hỗ trợ trong bản chạy thử' }
+  { id: 'gpt4o', name: 'GPT-4o', na: true, note: 'Chưa hỗ trợ' },
+  { id: 'gemini', name: 'Gemini Pro', na: true, note: 'Chưa hỗ trợ' }
 ];
 const HARD = [
   ['contract_active', 'Khách chưa có hợp đồng đã kích hoạt thì không nộp được bảng kê'],
@@ -247,7 +247,7 @@ function render() {
 }
 const WIZ = [['Vấn đề'], ['Chọn workflow'], ['Tuỳ biến', 1], ['Vai trò'], ['Thiết lập'], ['Kích hoạt']];
 function wizBar(wf, step) {
-  return '<header class="wiz"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Workflows · Thiết lập workflow</span><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(wf ? wf.name : 'Workflow mới') + '</span></div><span class="sp small muted row" style="gap:6px">' + (wf ? ic('check', 's') + 'Đã lưu nháp' : '') + '</span>' + (wf && wf.status === 'draft' && isAdmin(wf) ? '<button class="btn ghost dan" data-a="wf-del" data-id="' + wf.id + '">Xoá workflow</button>' : '') + '<a class="btn" href="#workflows">Lưu &amp; thoát</a></div>'
+  return '<header class="wiz"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Workflows · Thiết lập workflow</span><span class="row" style="gap:8px"><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(wf ? wf.name : 'Workflow mới') + '</span>' + (wf ? (isAdmin(wf) || S.owner ? '<button class="btn ghost sm" data-a="wf-rename" data-id="' + wf.id + '" title="Đổi tên workflow">Đổi tên</button>' : '') : '') + '</span></div><span class="sp small muted row" style="gap:6px">' + (wf ? ic('check', 's') + 'Đã lưu nháp' : '') + '</span>' + (wf && wf.status === 'draft' && isAdmin(wf) ? '<button class="btn ghost dan" data-a="wf-del" data-id="' + wf.id + '">Xoá workflow</button>' : '') + '<a class="btn" href="#workflows">Lưu &amp; thoát</a></div>'
     + '<ol aria-label="Các bước thiết lập">' + WIZ.map(([l, opt], i) => { const n = i + 1; const done = wf && (n < step || (wf.status === 'active' && n !== step)); const cur = n === step; const href = wf ? '#setup-' + wf.id + '-' + n : '#new'; return '<li><a href="' + href + '" class="' + (cur ? 'cur' : done ? 'done' : '') + '"' + (cur ? ' aria-current="step"' : '') + '><span class="c">' + (done ? ic('check', 's') : n) + '</span>' + l + (opt ? '<span class="opt">tuỳ chọn</span>' : '') + '</a>' + (n < WIZ.length ? ic('right', 's muted') : '') + '</li>'; }).join('') + '</ol></header>';
 }
 function roleBar(wf, rid) {
@@ -268,10 +268,9 @@ function renderSide() {
   const mini = !!S.sideMin; const app = $('#app'); if (app) app.classList.toggle('mini', mini);
   const tg = '<button type="button" class="sidetg" data-a="side-tg" aria-expanded="' + (!mini) + '" aria-controls="side" title="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '" aria-label="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>' + (mini ? '<path d="m13 10 2 2-2 2"/>' : '<path d="m16 10-2 2 2 2"/>') + '</svg></button>';
   $('#side').innerHTML = '<div class="logo"><img src="img/xperise-logo.png" alt="xperise" style="height:28px;width:auto;display:block">' + tg + '</div>'
-    + '<div class="orgsw"><span class="ab">' + esc((o.short || 'UTS').slice(0, 3).toUpperCase()) + '</span><span style="flex:1;display:flex;flex-direction:column"><b style="font-size:14px;line-height:20px">' + esc(o.short || 'Công ty của bạn') + '</b><span class="small muted">Bản chạy thử (POC)</span></span>' + ic('updown', 's muted') + '</div>'
     + '<nav class="navl" aria-label="Điều hướng chính">' + snav().map(([h, i, l]) => '<a class="nav' + (cur === h ? ' on' : '') + '" href="' + h + '"' + (mini ? ' title="' + esc(l) + '" aria-label="' + esc(l) + '"' : '') + '>' + ic(i) + '<span style="flex:1">' + l + '</span>' + (h === '#chat' && (nTask + unreadN()) ? '<span class="n">' + (nTask + unreadN()) + '</span>' : '') + '</a>').join('') + '</nav>'
     + '<div class="sidefoot"><div class="sep"></div>'
-    + (roles.length ? '<label class="rolesw">Đang làm với vai trò<select id="actsel" aria-label="Vai trò đang làm">' + opts + '</select>' + (anyAdmin ? '<span>Người thiết lập được đóng vai mọi vai trò để chạy thử; thao tác vẫn ghi đúng tên bạn.</span>' : '') + '</label>' : '')
+    + (roles.length ? '<label class="rolesw">Đang làm với vai trò<select id="actsel" aria-label="Vai trò đang làm">' + opts + '</select>' + (anyAdmin ? '<span>Người thiết lập được đóng vai mọi vai trò; thao tác vẫn ghi đúng tên bạn.</span>' : '') + '</label>' : '')
     + (S.me ? '<div class="who">' + avatar(S.me.id) + '<span><b>' + esc(S.me.name || 'Bạn') + '</b><small>' + (anyAdmin ? 'Quản trị tổ chức' : esc(roles.map((r) => RNAME[r]).join(', '))) + '</small></span></div>' : '<div class="who muted">Chưa đăng nhập</div>')
     + '</div>';
 }
@@ -426,7 +425,7 @@ const wfMeta = (wf) => { const G = stagesOf(wf); const ur = usedRoles(wf); const
   return 'Kích hoạt ' + dshow(wf.activatedAt) + ' · ' + G.length + ' chặng · ' + ur.length + ' vai trò · ' + nA + ' agent · ' + nK + ' khách' + (ld ? ' · kỳ hiện tại T' + String(ld.getMonth() + 1).padStart(2, '0') + '.' + ld.getFullYear() : '') + ' · AI ' + ((wf.usage || {}).calls || 0) + ' lượt'; };
 function wfHead(wf, tab) {
   const nCt = S.cts.filter((c) => c.wf === wf.id && ['submitted', 'approved', 'returned'].includes(c.status)).length; const nT = wfTasks(wf).length;
-  return '<div class="wfhead"><div class="row"><div class="col" style="gap:2px"><a class="small b" href="#workflows">‹ Tất cả workflow</a><div class="row" style="gap:8px"><span style="font-size:20px;line-height:28px;font-weight:700">' + esc(wf.name) + '</span>' + tag(wf.status === 'active' ? 'Đang chạy' : wf.status === 'paused' ? 'Tạm dừng' : 'Đang thiết lập', wf.status === 'active' ? 'ok' : 'warn') + '</div><span class="small muted">' + wfMeta(wf) + '</span></div><span class="sp"></span>'
+  return '<div class="wfhead"><div class="row"><div class="col" style="gap:2px"><a class="small b" href="#workflows">‹ Tất cả workflow</a><div class="row" style="gap:8px"><span style="font-size:20px;line-height:28px;font-weight:700">' + esc(wf.name) + '</span>' + (isAdmin(wf) || S.owner ? '<button class="btn ghost sm" data-a="wf-rename" data-id="' + wf.id + '" title="Đổi tên workflow">Đổi tên</button>' : '') + tag(wf.status === 'active' ? 'Đang chạy' : wf.status === 'paused' ? 'Tạm dừng' : 'Đang thiết lập', wf.status === 'active' ? 'ok' : 'warn') + '</div><span class="small muted">' + wfMeta(wf) + '</span></div><span class="sp"></span>'
     + (canAct(wf, 'ketoan') && wf.status === 'active' ? '<button class="btn" data-a="ct-new" data-id="' + wf.id + '">' + ic('upload', 's') + 'Tải hợp đồng</button><button class="btn pri" data-a="go-stnew" data-id="' + wf.id + '">' + ic('file', 's') + 'Nộp bảng kê</button>' : '') + '</div>'
     + '<nav class="tabs" aria-label="Các phần của workflow">' + WTABS.map(([k, l]) => { const n = k === 'hopdong' ? nCt : k === 'hopviec' ? nT : 0; return '<a href="#wf-' + wf.id + '-' + k + '" class="' + (k === tab ? 'on' : '') + '"' + (k === tab ? ' aria-current="page"' : '') + '>' + l + (n ? '<span class="cnt">' + n + '</span>' : '') + '</a>'; }).join('') + '</nav></div>';
 }
@@ -663,7 +662,7 @@ function configPanel(ct, wf, can) {
     + (pr ? '<div class="alert ai small"><b>' + esc(pr.agent || 'Agent') + ' (' + esc(pr.model || '') + ')</b> đọc tham số hợp đồng ' + tshow(pr.at) + ': ' + esc(pr.summary || '') + '</div>' : '<div class="small muted">Chỉ cấu hình: hạn mức, kỳ bảng kê (1 hay 2 đợt/tháng), và theo từng loại booking (khách sạn, vé máy bay; nội địa, quốc tế): phí dịch vụ, chiết khấu, VAT phí dịch vụ. Bấm "Cho agent đọc và đề xuất" để agent điền từ hợp đồng và phụ lục.</div>')
     + '<div class="tw"><table><thead><tr><th>Mục</th><th>Agent đề xuất từ hợp đồng</th><th>Giá trị đặt</th><th>Giá trị cũ trên hệ thống</th><th>Đã đặt</th><th></th></tr></thead><tbody>' + body + '</tbody></table></div>'
     + (can ? '<div class="row" style="gap:8px"><input type="text" id="cfg-new" placeholder="Thêm mục, ví dụ Phí đổi vé quốc tế" style="flex:1"><button class="btn sm" data-a="cfg-add" data-id="' + ct.id + '">' + ic('plus', 's') + 'Thêm mục</button>' + ((c.removed || []).length ? '<button class="btn ghost sm" data-a="cfg-restore" data-id="' + ct.id + '">Hiện lại ' + c.removed.length + ' mục đã bỏ</button>' : '') + '</div>' : '')
-    + (can ? '<div class="row"><span class="small muted">Bản chạy thử chưa nối hệ thống tính giá: bạn đặt tay theo cột "Giá trị đặt" rồi đánh dấu. Agent chỉ đề xuất, không tự ghi vào hệ thống ngoài.</span><button class="btn pri sp" data-a="cfg-done" data-id="' + ct.id + '">Đã đọc lại, kích hoạt hợp đồng</button></div>' : '<span class="small muted">Chờ người phụ trách đặt cấu hình.</span>') + '</section>';
+    + (can ? '<div class="row"><span class="small muted">Chưa nối hệ thống tính giá: bạn đặt tay theo cột "Giá trị đặt" rồi đánh dấu. Agent chỉ đề xuất, không tự ghi vào hệ thống ngoài.</span><button class="btn pri sp" data-a="cfg-done" data-id="' + ct.id + '">Đã đọc lại, kích hoạt hợp đồng</button></div>' : '<span class="small muted">Chờ người phụ trách đặt cấu hình.</span>') + '</section>';
 }
 /* ================= biểu phí dịch vụ và bậc chiết khấu theo từng khách (hợp đồng) ================= */
 const PRC_FEES = [['ks_nd', 'ks', 'Khách sạn nội địa'], ['ks_qt', 'ks', 'Khách sạn quốc tế'], ['vmb_nd', 'vmb', 'Vé máy bay nội địa'], ['vmb_qt', 'vmb', 'Vé máy bay quốc tế']];
@@ -1766,7 +1765,7 @@ A.email = (d) => {
     + '<label class="f">Gửi tới<input type="text" id="em-to" value="' + esc(cts.to.join(', ')) + '"></label><label class="f">CC<input type="text" id="em-cc" value="' + esc(cts.cc.join(', ')) + '"></label>' + (X.ct ? '<label class="chk"><input type="checkbox" id="em-save" checked><span>Lưu email mới vào hợp đồng (Dataroom) để lần sau tự điền</span></label>' : '')
     + '<label class="f">Tiêu đề<input type="text" id="em-subj" value="' + esc(subj) + '"></label><label class="f">Nội dung<span class="small muted">Theo mẫu thư gửi bảng kê của Tuân thủ (tplBangKe)</span><iframe title="Xem trước email" style="width:100%;height:440px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(html) + '"></iframe></label><textarea id="em-body" hidden>' + esc(body) + '</textarea>'
     + '<div class="row small muted">' + ic('file', 's') + '<span>Đính kèm: <b>' + esc(fileName(s)) + '</b> (file bảng kê theo mẫu của khách)</span></div>'
-    + '<span class="small muted">"Tải email kèm file" tạo thư nháp .eml: mở bằng Outlook là thư sẵn người nhận, CC, nội dung và file đính kèm, bấm Gửi. Bản chạy thử không tự gửi email.</span>'
+    + '<span class="small muted">"Tải email kèm file" tạo thư nháp .eml: mở bằng Outlook là thư sẵn người nhận, CC, nội dung và file đính kèm, bấm Gửi.</span>'
     + '<div class="row"><button class="btn" data-m="close">Đóng</button><button class="btn" data-m="copy">Chép nội dung</button><button class="btn" data-m="mailto">Mở ứng dụng mail</button><button class="btn pri sp" data-m="eml">Tải email kèm file</button></div>',
     async (a, m) => {
       const list = (id) => String(m.querySelector(id).value || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
@@ -1883,7 +1882,7 @@ function vAgent(id) {
     + (dmAgents().some((x) => x.id === a.id) ? '<a class="btn ai" href="#chat-dm-' + id + '">' + ic('send', 's') + 'Nhắn tin</a>' : '') + (can ? '<div class="row" style="gap:8px;position:relative">' + (a.status !== 'archived' ? '<button class="btn" data-a="ag-pause" data-id="' + id + '">' + (a.status === 'paused' ? 'Chạy lại' : 'Tạm dừng') + '</button>' : '') + '<button class="btn ghost" data-a="tg" data-k="ag-menu-' + id + '" aria-expanded="' + !!menu + '" aria-label="Thao tác khác">⋯</button>'
       + (menu ? '<div class="card" style="position:absolute;right:0;top:44px;z-index:20;width:300px;padding:6px;gap:0;box-shadow:var(--elevation-lg)">' + [['ag-own-open', 'Chuyển người phụ trách', 'Agent, skill và kiến thức ở lại ' + esc((S.org && S.org.short) || 'công ty') + '.'], ['ag-clone', 'Nhân bản agent', 'Tạo agent mới từ cấu hình này.'], ['ag-arch', a.status === 'archived' ? 'Dùng lại' : 'Lưu trữ', 'Không có Xoá: agent đã chạy được giữ để truy vết.']].map(([act, t, d]) => '<button type="button" class="czrow" data-a="' + act + '" data-id="' + id + '"><span class="col" style="gap:0;text-align:left"><b class="small">' + t + '</b><span class="small muted">' + d + '</span></span></button>').join('') + '</div>' : '') + '</div>' : '')
     + '</div></section>';
-  const kenh = '<section class="card" style="gap:10px"><div class="row" style="align-items:flex-start"><div class="col" style="gap:2px;flex:1"><b>Kênh ngoài</b><span class="small muted">Cho agent nhận thẻ duyệt và trả lời ngoài nền tảng (Zalo, Teams…). Bạn quyết định người và nhóm nào được nói chuyện.</span></div><button class="btn sm" disabled title="Chưa có trong bản chạy thử">+ Kết nối kênh</button></div><div class="card flat small muted" style="padding:10px 12px">Chưa kết nối kênh nào. Hiện agent chỉ làm việc trong nền tảng: ở bước được gắn và trong chat của hợp đồng, bảng kê.</div></section>';
+  const kenh = '<section class="card" style="gap:10px"><div class="row" style="align-items:flex-start"><div class="col" style="gap:2px;flex:1"><b>Kênh ngoài</b><span class="small muted">Cho agent nhận thẻ duyệt và trả lời ngoài nền tảng (Zalo, Teams…). Bạn quyết định người và nhóm nào được nói chuyện.</span></div><button class="btn sm" disabled title="Chưa hỗ trợ">+ Kết nối kênh</button></div><div class="card flat small muted" style="padding:10px 12px">Chưa kết nối kênh nào. Hiện agent chỉ làm việc trong nền tảng: ở bước được gắn và trong chat của hợp đồng, bảng kê.</div></section>';
   const owners = Object.keys(S.prof || {}); const ownOpen = D['ag-own-' + id];
   const chiTiet = '<section class="card" style="gap:4px"><b style="margin-bottom:6px">Chi tiết</b>'
     + dlRow('Loại', uses.length ? 'Dùng chung (agent của vai trò)' : 'Agent riêng, chưa gắn vai trò')
@@ -3636,6 +3635,14 @@ A['wf-invite'] = (d) => {
 };
 
 /* biểu phí và chiết khấu: thao tác */
+A['wf-rename'] = (d) => {
+  const wf = wfOf(d.id); if (!wf) return; if (!(isAdmin(wf) || S.owner)) return toast('Chỉ người thiết lập workflow được đổi tên');
+  modal('<h2>Đổi tên workflow</h2><label class="f">Tên mới<input type="text" id="wfr-name" maxlength="80" value="' + esc(wf.name || '') + '"></label><span class="small muted">Tên mới hiện ở mọi nơi: danh sách workflow, hợp đồng, bảng kê, việc của tôi và email thông báo. Hợp đồng, bảng kê và người trong workflow giữ nguyên.</span><div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">Lưu tên</button></div>',
+    async (a, m, close) => { if (a !== 'ok') return; const v = String(m.querySelector('#wfr-name').value || '').replace(/\s+/g, ' ').trim(); if (!v) return toast('Nhập tên workflow'); if (v === wf.name) return close();
+      if (S.wfs.some((w) => w.id !== wf.id && String(w.name || '').trim().toLowerCase() === v.toLowerCase()) ) return toast('Đã có workflow khác tên "' + v + '". Chọn tên khác để khỏi nhầm.');
+      close(); await save('workflows/' + wf.id, { name: v }, true); logEv(wf.id, 'đổi tên workflow', (wf.name || '') + ' → ' + v); toast('Đã đổi tên thành "' + v + '"'); });
+  setTimeout(() => { const i = document.getElementById('wfr-name'); if (i) { i.focus(); i.select(); i.onkeydown = (e) => { if (e.key === 'Enter') { const b = i.closest('[role=dialog]').querySelector('[data-m=ok]'); b && b.click(); } }; } }, 0);
+};
 A['side-tg'] = () => { S.sideMin = !S.sideMin; try { localStorage.setItem('hdbk-side-min', S.sideMin ? '1' : '0'); } catch (e) { /* bỏ qua */ } renderSide(); };
 A['prc-go'] = (d) => { const e = document.getElementById('prc-' + d.id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 A['prc-edit'] = (d) => { S.draft['prc-ed-' + d.id] = 1; render(); };
