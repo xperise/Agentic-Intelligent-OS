@@ -37,6 +37,15 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-16 — **Chọn "Cách duyệt" cho mọi bước duyệt, mọi vai trò**
+  - Trang Tuỳ biến: ô Cách duyệt (Không dùng agent / Một bước / Hai bước) hiện ở mọi bước duyệt, kể cả bước gán Kế toán và bước 1.2 Duyệt tham số. Bước làm việc (1.1, 2.x, 3.1, gửi khách) hiện ghi chú: agent theo Chế độ, Cách duyệt chỉ có ở bước duyệt.
+  - Chặng 3: bỏ loại trừ Kế toán trong `splitStep`, chuỗi bước bảng kê và hình bước (bước duyệt gán Kế toán tách được agent → người).
+  - Bước 1.2 (`kind: 'ctreview'`), đọc qua `ctSplit(wf)`:
+    - `khong`: ẩn nút agent, không bắt agent so trước (`ctAgent` trả null).
+    - `gop`: như cũ.
+    - `tach`: mở hợp đồng đang chờ duyệt thì agent tự so (một lần mỗi lượt nộp). `review.round = ctRound(ct)`. Chưa có kết luận của lượt này (`ctRvFresh`) thì chưa duyệt được.
+  - Thẻ "Agent trong quy trình" (trang workflow): bước 1.2 và bước duyệt của Kế toán cũng chọn được cách tham gia.
+
 - 2026-12-16 — **Phí dịch vụ & chiết khấu theo khách: làm lại theo cấu trúc Điều khoản DN của back-office**
   - `contracts/<id>.pricing` chuyển sang `v: 2`. Bản cũ (v1) tự đổi khi đọc (`prcNorm`): `vmb_qt` thành cả `vmb_sea` và `vmb_euro`; `rebate` thành `groups`.
     - `fees.{ks_nd, ks_qt, vmb_nd, vmb_sea, vmb_euro, xe}` = `{unit: 'pct'|'vnd', val, vat, basis?}`.
