@@ -3604,19 +3604,34 @@ A['role-ask'] = async (d) => { const wf = wfOf(d.id); const q = String((($('#rpr
 /* mời người vào vai trò của workflow đang chạy, ngay ở tab Người & agent */
 A['wf-invite'] = (d) => {
   const wf = wfOf(d.id); const r = d.r; const cur = (((wf.roles || {})[r] || {}).people || []);
-  const known = Object.keys(S.prof || {}).filter((u) => u && !cur.some((p) => p.uid === u));
-  modal('<h2>Mời người vào vai trò ' + esc(RNAME[r] || r) + '</h2><span class="small muted">Người được mời nhận việc "Nhận vai trò" trong Trò chuyện › Việc của tôi: thấy đủ quy trình, việc của mình, rồi chọn hoặc xem agent của vai trò. Việc đang giữ của vai trò vẫn ở chỗ cũ.</span>'
-    + '<label class="f">Thành viên đã có<select id="wi-u"><option value="">Chọn người</option>' + known.map((u) => '<option value="' + esc(u) + '">' + esc(pname(u)) + '</option>').join('') + '</select></label>'
+  const low = (x) => String(x || '').trim().toLowerCase();
+  const mailOf = (u) => low((S.prof[u] || {}).email);
+  // vị trí của người trong vai trò: theo uid, hoặc theo email (người được thêm bằng email rồi mới có tài khoản)
+  const idxOf = (u, e) => cur.findIndex((p) => p && ((u && p.uid === u) || (p.email && ((e && low(p.email) === low(e)) || (u && mailOf(u) && low(p.email) === mailOf(u)))) || (e && p.uid && mailOf(p.uid) === low(e))));
+  const accepted = (p) => !!(p && p.uid && (wf.accepted || {})[r + ':' + p.uid]);
+  const known = Object.keys(S.prof || {}).filter(Boolean);
+  const label = (u) => { const k = idxOf(u, ''); return pname(u) + (k < 0 ? '' : accepted(cur[k]) ? ' · đã nhận vai trò' : ' · đã ở vai trò, gửi lại lời mời'); };
+  modal('<h2>Mời người vào vai trò ' + esc(RNAME[r] || r) + '</h2><span class="small muted">Người được mời nhận việc "Nhận vai trò" trong Trò chuyện › Việc của tôi: thấy đủ quy trình, việc của mình, rồi chọn hoặc xem agent của vai trò. Việc đang giữ của vai trò vẫn ở chỗ cũ. Chọn người đã ở vai trò mà chưa nhận thì gửi lại lời mời.</span>'
+    + '<label class="f">Thành viên đã có<select id="wi-u"><option value="">Chọn người</option>' + known.map((u) => '<option value="' + esc(u) + '"' + (accepted(cur[idxOf(u, '')]) ? ' disabled' : '') + '>' + esc(label(u)) + '</option>').join('') + '</select></label>'
     + '<label class="f">Hoặc mời qua email<input type="email" id="wi-e" placeholder="ten@congty.vn"></label>'
     + '<div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">Mời</button></div>',
   async (a, m, close) => {
     if (a !== 'ok') return; const u = m.querySelector('#wi-u').value; const e = m.querySelector('#wi-e').value.trim();
     if (!u && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return toast('Chọn người hoặc nhập email hợp lệ');
-    if (e && cur.some((p) => p.email && p.email.toLowerCase() === e.toLowerCase())) return toast('Email này đã ở vai trò');
-    await setPeople(wf, r, (p) => p.concat([u ? { uid: u } : { email: e }]));
-    logEv(wf.id, 'mời ' + (RNAME[r] || r), u ? pname(u) : e);
-    if (u) notify([u], { kind: 'moi_vai_tro', wf: wf.id, href: '#role-' + wf.id + '-' + r, t: pname(S.me.id) + ' giao bạn vai trò ' + (RNAME[r] || r) + ' trong ' + wf.name + '. Xem quy trình và nhận vai trò.' });
-    close(); toast(u ? 'Đã mời ' + pname(u) : 'Đã thêm ' + e + '. Bản web gửi email mời; mở trang bằng email này sẽ thấy việc.');
+    const k = idxOf(u, u ? '' : e); const who = u ? pname(u) : e; const rn = RNAME[r] || r;
+    // invitedAt: bản web gửi email mời cho mỗi (workflow, vai trò, người) và gửi lại khi invitedAt đổi; by: người mời (tên trong email)
+    const stamp = { invitedAt: nowISO(), by: S.me.id };
+    if (k >= 0) {
+      if (accepted(cur[k])) return toast(who + ' đã nhận vai trò này');
+      await setPeople(wf, r, (ps) => ps.map((p, i) => (i === k ? Object.assign({}, p, stamp) : p)));
+      logEv(wf.id, 'gửi lại lời mời ' + rn, who);
+      if (cur[k].uid) notify([cur[k].uid], { kind: 'moi_vai_tro', wf: wf.id, href: '#role-' + wf.id + '-' + r, t: pname(S.me.id) + ' nhắc bạn nhận vai trò ' + rn + ' trong ' + wf.name + '. Xem quy trình và nhận vai trò.' });
+      close(); return toast('Đã gửi lại lời mời cho ' + who + '. Bản web gửi email trong khoảng 1 phút.');
+    }
+    await setPeople(wf, r, (p) => p.concat([Object.assign(u ? { uid: u } : { email: e }, stamp)]));
+    logEv(wf.id, 'mời ' + rn, who);
+    if (u) notify([u], { kind: 'moi_vai_tro', wf: wf.id, href: '#role-' + wf.id + '-' + r, t: pname(S.me.id) + ' giao bạn vai trò ' + rn + ' trong ' + wf.name + '. Xem quy trình và nhận vai trò.' });
+    close(); toast(u ? 'Đã mời ' + who + '. Bản web gửi email mời trong khoảng 1 phút.' : 'Đã thêm ' + e + '. Bản web gửi email mời; mở trang bằng email này sẽ thấy việc.');
   });
 };
 

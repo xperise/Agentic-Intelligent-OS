@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-16 — **Nút Mời ở tab Người & agent gửi lại được lời mời** (sửa `A['wf-invite']` trong `app.js`, làm theo đề xuất ngày 15/12 bên dưới):
+  - Chọn người hoặc nhập email đã có ở vai trò (khớp theo `uid`, theo email, hoặc email của tài khoản) mà chưa nhận vai trò → ghi `invitedAt: nowISO()`, `by: S.me.id` vào dòng người đó thay vì báo "Email này đã ở vai trò"; nhật ký "gửi lại lời mời"; người có `uid` nhận thêm thông báo `moi_vai_tro`. Bản web thấy `invitedAt` đổi thì gửi lại email mời.
+  - Người đã nhận vai trò: hiện mờ trong danh sách, báo "đã nhận vai trò này", không gửi.
+  - Mời người mới cũng ghi `invitedAt` và `by`, nên email mời ghi đúng tên người mời. Danh sách "Thành viên đã có" nay hiện cả người đã ở vai trò (kèm nhãn "đã ở vai trò, gửi lại lời mời").
+
 - 2026-12-16 — **Bản web: email theo bước duyệt** (không sửa artifact). `notify(roleUids(...))` của app chỉ tới người có `uid` trong vai trò, nên người được thêm bằng email (đa số người duyệt hiện nay) không nhận thông báo và không nhận email. Worker thông báo của bản web tự theo dõi hồ sơ, mỗi phút:
   - bảng kê `submitted` / `cao_ok` / `hod_ok` / `review` → mọi người của vai trò ở bước đó (dòng `uid` hoặc `email`); `returned` → Kế toán;
   - hợp đồng `submitted` → vai trò của bước `ctreview` (mặc định Head of Demand); `returned` → Kế toán.
