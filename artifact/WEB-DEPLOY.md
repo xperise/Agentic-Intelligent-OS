@@ -37,6 +37,17 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Tab "Chi tiết bảng kê" gộp Vé máy bay / Khách sạn / Theo phòng ban; so sánh từng dòng với raw**
+  - Thanh tab bảng kê: Kiểm tra & agent · Chi tiết bảng kê · Trao đổi & lịch sử · Gửi khách & phản hồi. `STABS` còn 4 mục; `DTABS` = 3 mục con. Route cũ `-ve`, `-phong`, `-phongban` giữ nguyên.
+  - `rowDiff()` so từng dòng bảng kê với dòng raw gốc (`L.fullF`/`L.fullH`):
+    - Dòng bị loại tay.
+    - Cột hiển thị khác raw, ví dụ Tổng thành tiền lấy theo cột tiền của kế hoạch dựng.
+    - Phí dịch vụ trên raw (`Tổng phí dịch vụ`) khác phí theo hợp đồng của dòng đó. `pricingCalc` trả thêm `rowFee` {id: {fee, rule}}.
+  - Bảng chi tiết:
+    - Cột "So với raw" đứng ngay sau số dòng. Dòng khác raw tô vàng (`tr.diffrow`), ô khác đậm hơn (`diffcell`).
+    - Bấm dòng mở bảng Raw (trước) / Bảng kê (sau) / Vì sao. Ô "Chỉ dòng khác raw (n)" (`A.ld`) lọc nhanh.
+    - Dòng raw bị loại theo quy tắc khi dựng (không có trong bảng kê) báo ở đầu, kèm link sang thẻ Đối chiếu raw → final.
+
 - 2026-12-17 — **Xem như người cụ thể; Trò chuyện kiểu claude.ai; Agents & Skills một mục; Agent và người; giới thiệu workflow; xoá skill/agent; gộp Thành viên; Dataroom gộp hợp đồng chép; bấm dòng mở thẳng**
   - Ô "Đang xem như" (`pvSwitch`, `pvOpen`, `pvSet`), cho người thiết lập:
     - Có tìm kiếm, gồm Người thiết lập (bạn), Vai trò chung (trùng tên thì ghi kèm workflow) và Người cụ thể (`pvPeople`).

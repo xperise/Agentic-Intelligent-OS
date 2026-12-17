@@ -113,6 +113,7 @@ th{background:var(--color-surface-secondary);text-align:left;font-size:12px;line
 td{padding:10px 12px;border-top:1px solid var(--color-border-tertiary);vertical-align:top}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.x td{text-decoration:line-through;color:var(--color-content-disabled)}
+tr.diffrow td{background:#FFF8E1}tr.diffrow td.diffcell{background:#FFE9A8;font-weight:600}tr.diffdet td{background:#FFFCF2}table.mini{width:100%}table.mini th,table.mini td{padding:4px 8px;font-size:12.5px}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--color-surface-hover)}
 .list>*{border-top:1px solid var(--color-border-tertiary);padding:10px 0}.list>*:first-child{border-top:0}
 .alert{display:block;padding:12px 14px;border-radius:12px;background:var(--color-surface-secondary);font-size:14px;line-height:20px}
@@ -134,9 +135,9 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--color-surface-hover)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:16px;padding:1px 6px;border-radius:6px;background:var(--color-surface-secondary);color:var(--color-text-subtle)}
 .muted{color:var(--color-text-subtle)}.small{font-size:12.5px;line-height:18px}.b{font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.chips button,.pill-btns button{padding:8px 12px;border-radius:999px;font-size:13px;line-height:20px;cursor:pointer;border:1px solid var(--color-border-secondary);background:var(--color-surface-default)}
-.chips button:hover,.pill-btns button:hover{background:var(--color-surface-hover)}
-.chips button.on,.pill-btns button.on{border-color:var(--color-border-primary,var(--color-action-theme-primary));background:var(--color-surface-primary);color:var(--color-action-theme-primary-active);font-weight:600}
+.chips button,.pill-btns button,.pill-btns a{padding:8px 12px;border-radius:999px;font-size:13px;line-height:20px;cursor:pointer;border:1px solid var(--color-border-secondary);background:var(--color-surface-default)}
+.chips button:hover,.pill-btns button:hover,.pill-btns a:hover{background:var(--color-surface-hover)}
+.chips button.on,.pill-btns button.on,.pill-btns a.on{border-color:var(--color-border-primary,var(--color-action-theme-primary));background:var(--color-surface-primary);color:var(--color-action-theme-primary-active);font-weight:600}
 .pill-btns{display:flex;flex-wrap:wrap;gap:6px}
 .sugg{padding:6px 12px;border:0;border-radius:999px;font-size:13px;line-height:20px;font-weight:500;cursor:pointer;background:var(--color-action-theme-secondary);color:var(--color-action-theme-primary-active)}
 .sugg.on{background:var(--color-action-theme-primary);color:var(--color-text-inversed)}
