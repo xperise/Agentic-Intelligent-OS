@@ -37,6 +37,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Xử lý hàng loạt máy kiểm; bỏ thẻ Máy kiểm riêng**
+  - Khung Nộp:
+    - Mục cảnh báo có nút "Xác nhận đã xem tất cả (n nhóm)" (`ack-all`).
+    - Mỗi nhóm lỗi khi mở có "Loại tất cả" / "Giữ tất cả" cho các dòng còn lại, ghi lý do một lần (`ck-bulk`, lưu một lần, tính lại tổng).
+  - Bỏ thẻ "Máy kiểm" ở tab Kiểm tra: kế toán xử lý trong khung Nộp; người duyệt xem qua bộ lọc máy kiểm và cột Máy kiểm ở Chi tiết bảng kê. Thẻ Agent rà soát chiếm trọn chiều rộng.
+
 - 2026-12-18 — Đổi tab trong cùng một bảng kê / workflow / hợp đồng / agent / skill / bước thiết lập (cùng `route()[0..1]`) không cuộn lên đầu trang nữa; sang trang khác mới cuộn lên đầu (`lastPage` trong `hashchange`).
 
 - 2026-12-18 — Mục máy kiểm "không chặn nộp" trong khung Nộp có link "Bật bắt buộc" (người thiết lập) tới `#setup-<wf>-5`: Thiết lập › Quy tắc cứng.
