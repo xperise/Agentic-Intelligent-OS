@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **"Xem như" hiện đủ người**
+  - `pvPeople` trước đây bỏ người chỉ có email trong vai trò (mời bằng email). Nay ghép email với tài khoản (`hdbkOrg.list`, `S.prof`) để lấy id và tên; không có tài khoản thì vẫn hiện theo email (id `e:<email>`, `inRole` khớp theo email). Gộp trùng người giữ nhiều vai trò.
+  - Shim: quản trị tải danh sách tài khoản ngay khi vào trang.
+
 - 2026-12-17 — **Trò chuyện nhóm theo workflow; Trao đổi bảng kê mở ngay trong Trò chuyện**
   - Cột trái Trò chuyện nhóm theo workflow / dự án / Chung (thay cho nhóm theo thời gian), mục ghim lên đầu, mỗi nhóm có biểu tượng và số cuộc. Ô tìm tìm được cả theo tên workflow. Bỏ ô lọc dự án.
   - Trao đổi trên bảng kê: route mới `#chat-tr-<sid>` hiện `vStTalk` trong khung chat (kèm nút Mở bảng kê, menu ⋯), không còn nhảy sang trang bảng kê.

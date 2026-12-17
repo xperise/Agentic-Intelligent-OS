@@ -593,6 +593,7 @@
     if (view) new MutationObserver(invMount).observe(view, { childList: true });
     window.addEventListener('hashchange', () => { INV.msg = ''; setTimeout(invMount, 0); });
     invMount();
+    if (profile && profile.is_admin && INV.list == null) invLoad(); // ô "Xem như" và bảng Thành viên cần danh sách tài khoản để ghép email với tên
   });
 
 

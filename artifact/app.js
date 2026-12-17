@@ -287,7 +287,10 @@ function pvPeople() {
     rolesOfWf(w).forEach((r) => (((w.roles || {})[r.id] || {}).people || []).forEach((p) => add(p.uid, p.email, r.name + ' · ' + (w.name || ''))));
   });
   needProfiles(Object.values(P).map((o) => o.uid).filter(Boolean));
-  return Object.values(P).filter((o) => o.uid).map((o) => Object.assign(o, { name: (S.prof[o.uid] && S.prof[o.uid].name) || o.email || pname(o.uid) })).sort((a, b) => a.name.localeCompare(b.name));
+  /* người chỉ có email trong vai trò (mời bằng email): tìm tài khoản trùng email; không có thì vẫn hiện, xem theo email */
+  const OL = (window.hdbkOrg && window.hdbkOrg.list) || []; const byMail = (e) => { const x = String(e || '').toLowerCase(); if (!x) return ''; const p = OL.find((y) => String(y.email || '').toLowerCase() === x); if (p) { if (!S.prof[p.id]) S.prof[p.id] = { name: p.name || x.split('@')[0], email: p.email }; return p.id; } const u = Object.keys(S.prof || {}).find((k) => String((S.prof[k] || {}).email || '').toLowerCase() === x); return u || ''; };
+  const M = {}; Object.values(P).forEach((o) => { if (!o.uid) o.uid = byMail(o.email) || 'e:' + String(o.email).toLowerCase(); if (o.uid.indexOf('e:') === 0 && !S.prof[o.uid]) S.prof[o.uid] = { name: o.email, email: o.email }; if (S.me && o.uid === S.me.id) return; const m = M[o.uid]; if (m) { o.roles.forEach((r) => { if (!m.roles.includes(r)) m.roles.push(r); }); if (!m.email) m.email = o.email; } else M[o.uid] = o; });
+  return Object.values(M).map((o) => Object.assign(o, { name: (S.prof[o.uid] && S.prof[o.uid].name) || o.email || pname(o.uid) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 function pvRoleOpts() {
   const seen = {}; const out = [];
