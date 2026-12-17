@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Khung chat: ô nhắn luôn ở đáy màn hình, chỉ phần tin nhắn cuộn**
+  - Trò chuyện (chat với agent, nhóm, chat bảng kê/hợp đồng, Trao đổi bảng kê): cột chính `.chatmain` cao đúng màn hình (`100vh − 48px`). Khung chat `[data-cc]` co giãn, phần tin nhắn (`.chatbody` / `.talkbody`) cuộn bên trong, ô nhắn cố định ở đáy. `body.chatroute` bớt lề dưới.
+  - `afterRender`: `#dm-body`, `#th-body` tự xuống cuối khi có tin mới hoặc đang ở cuối; đang kéo lên đọc thì giữ chỗ (`S.cbPos`).
+
 - 2026-12-18 — **Kế toán sửa bảng kê trên giao diện / bằng Excel; so với raw ban đầu; gọn giao diện**
   - Kế toán sửa trên giao diện (`s.edits`, áp trong `stState` qua `applyEdits`; raw gốc giữ ở `S.lines`, `X.L0`):
     - "Đưa lại" dòng agent loại khi dựng (`row-restore`/`row-unrestore`, `edits.restore['xf3']`).

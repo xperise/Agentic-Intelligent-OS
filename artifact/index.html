@@ -170,6 +170,13 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--color-surface-hover)}
 .czrow.add{color:var(--color-text-subtle)}
 .astabs{gap:4px;border-bottom:1px solid var(--color-border-tertiary);margin-bottom:4px}.astabs a{padding:8px 14px;font-weight:600;color:var(--color-text-subtle);border-bottom:2px solid transparent;margin-bottom:-1px}.astabs a.on{color:var(--color-action-theme-primary-active);border-bottom-color:var(--color-action-theme-primary)}
 .talkbody{max-height:max(280px,calc(100vh - 330px));overflow:auto;padding-right:6px;overscroll-behavior:contain}
+body.chatroute main{padding-bottom:16px}
+.chatmain{height:calc(100vh - 48px);min-height:440px}
+.chatmain>.col{flex:1 1 auto;min-height:0}
+.chatmain [data-cc]{flex:1 1 auto;min-height:0!important}
+.chatmain [data-cc] .chatbody{min-height:0!important}
+.chatmain [data-cc] .talkwrap{flex:1 1 auto;min-height:0}
+.chatmain [data-cc] .talkbody{max-height:none;flex:1 1 auto;min-height:0}
 .chatgrid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
 .chleft{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding-right:2px}
 .chsec{font-size:12px;line-height:16px;font-weight:600;color:var(--color-text-subtle);padding:12px 8px 4px}
