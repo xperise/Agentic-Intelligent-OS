@@ -196,7 +196,7 @@ async function loadLines(sid) {
     const q = await db.collection('stlines').where('sid', '==', sid).get();
     const parts = q.docs.map((d) => d.data()).sort((a, b) => (a.kind === b.kind ? a.n - b.n : a.kind < b.kind ? -1 : 1));
     const L = { flights: [], hotels: [], fullF: [], fullH: [] };
-    parts.forEach((p) => { const T = ({ f: L.flights, h: L.hotels, F: L.fullF, H: L.fullH, XF: (L.exF = L.exF || []), XH: (L.exH = L.exH || []) })[p.kind]; if (T) T.push(...p.rows.map((r) => JSON.parse(r))); });
+    parts.forEach((p) => { const T = ({ f: L.flights, h: L.hotels, F: L.fullF, H: L.fullH, XF: (L.exF = L.exF || []), XH: (L.exH = L.exH || []), BF: (L.baseF = L.baseF || []), BH: (L.baseH = L.baseH || []) })[p.kind]; if (T) T.push(...p.rows.map((r) => JSON.parse(r))); });
     L.hasEx = parts.some((p) => p.kind === 'XF' || p.kind === 'XH');
     S.lines[sid] = L;
   } catch (e) { S.lines[sid] = { error: true, flights: [], hotels: [] }; }
@@ -661,7 +661,7 @@ function vContract(id) {
   /* quản trị (Người thiết lập) sửa tham số ở mọi trạng thái sau khi đã có tệp, có ghi lý do */
   const ad = acts(wf, 'admin') && !!ct.fileName && ct.status !== 'new' && !kt && !hod; const ed = kt || hod || ad;
   const chain = '<div class="chain">' + [['1.1 Kế toán kiểm tham số', ['draft', 'returned', 'new', 'extracting'], 'ketoan'], [ctCode(wf) + ' ' + RNAME[CR] + ' duyệt', ['submitted'], CR], ['2 Đặt cấu hình hệ thống', ['approved'], 'admin'], ['Đang hiệu lực', ['active'], '']].map(([t, ss, r], i, arr) => { const cur = ss.includes(ct.status); const idx = arr.findIndex((a) => a[1].includes(ct.status)); return '<div class="st ' + (cur ? 'cur' : i < idx ? 'done' : '') + '"><b>' + t + '</b><span class="small muted">' + (r ? esc(holders(wf, r)) : '') + '</span></div>'; }).join('') + '</div>';
-  let left = '', right = '';
+  let left = '', right = '', dung = '', prc = '', hist = '';
   if (!ct.fileName || ct.status === 'new') {
     left = '<section class="card"><h2>Tải hợp đồng đã ký</h2><label class="drop" for="ctfile">' + ic('file') + '<div><b>Chọn hợp đồng và phụ lục</b> (PDF, chọn nhiều tệp cùng lúc)</div><div class="small muted">Tệp đầu là hợp đồng gốc, các tệp sau là phụ lục theo thứ tự. Agent đọc hết, phụ lục sửa đổi thì lấy theo phụ lục. Kết quả chỉ là bản nháp.</div></label><input type="file" id="ctfile" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></section>' + relBox(ct, wf, kt);
   } else {
@@ -677,20 +677,20 @@ function vContract(id) {
       + (dyn && canPol ? '<tr><td colspan="' + ncol + '"><div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" id="pol-k" placeholder="Tên trường mới, ví dụ Phí đổi vé quốc tế" value="' + esc(dv('pol-k', '')) + '" style="flex:1;min-width:220px"><select id="pol-t" aria-label="Kiểu giá trị"><option value="text">Chữ</option><option value="money">Số tiền (đ)</option><option value="pct">Phần trăm</option><option value="int">Số</option></select><button class="btn sm" data-a="pol-add" data-id="' + id + '">' + ic('plus', 's') + 'Thêm trường</button>' + (rm.length ? '<button class="btn ghost sm" data-a="pol-restore" data-id="' + id + '" title="Cho agent đề xuất lại các trường đã xoá">Khôi phục ' + rm.length + ' trường đã xoá</button>' : '') + '</div></td></tr>' : '')).join('');
     left = '<section class="card"><div class="row"><h2>Tham số hợp đồng</h2>' + (kt ? '<button class="btn ai sp" data-a="extract" data-id="' + id + '"' + (S.busy['ex' + id] || !pdf ? ' disabled' : '') + '>' + ic('spark', 's') + '' + (S.busy['ex' + id] ? esc(S.busy['ex' + id]) : (Object.keys(P).length ? 'Cho agent đọc lại' : 'Cho agent đọc hợp đồng')) + '</button>' : '') + '</div>'
       + (!pdf && kt ? '<div class="alert">Tệp PDF chưa mở trong phiên này. <button class="btn sm" data-a="reopen" data-id="' + id + '">Mở lại tệp đã lưu</button> hoặc <label class="btn sm" for="ctfile2">chọn lại tệp</label><input type="file" id="ctfile2" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></div>' : '')
-      + '<div class="tw"><table>' + (showAg ? '<thead><tr><th>Tham số</th><th>Giá trị</th><th>Trang</th><th>Tin cậy</th><th>Agent</th>' + (hod ? '<th>Quyết định</th>' : '') + '</tr></thead>' : '') + '<tbody>' + groups + '</tbody></table></div></section>'
-      + '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file raw<small>Dùng để lọc dòng của khách</small>' + (ed ? '<input type="text" id="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '">' : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
+      + '<div class="tw" style="max-height:max(360px,calc(100vh - 300px));overflow:auto"><table>' + (showAg ? '<thead><tr><th>Tham số</th><th>Giá trị</th><th>Trang</th><th>Tin cậy</th><th>Agent</th>' + (hod ? '<th>Quyết định</th>' : '') + '</tr></thead>' : '') + '<tbody>' + groups + '</tbody></table></div></section>'
+      ; dung = '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file raw<small>Dùng để lọc dòng của khách</small>' + (ed ? '<input type="text" id="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '">' : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
       + '<label class="f">Kỳ bảng kê thực tế<small>Hợp đồng ghi: ' + esc((P.kybangke || {}).v || '—') + '</small><select id="cf-split"' + (ed ? '' : ' disabled') + '><option value="2"' + (cfg.split !== 1 ? ' selected' : '') + '>2 đợt/tháng (1–15, 16–cuối tháng)</option><option value="1"' + (cfg.split === 1 ? ' selected' : '') + '>1 đợt/tháng</option></select></label>'
       + '<label class="f">Vé máy bay lấy theo<select id="cf-fby"' + (ed ? '' : ' disabled') + '><option' + (cfg.flightBy !== 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày giao dịch</option><option' + (cfg.flightBy === 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày checkin/Ngày đi</option></select></label>'
       + '<label class="f">Phòng khách sạn lấy theo<select id="cf-hby"' + (ed ? '' : ' disabled') + '><option' + (cfg.hotelBy !== 'Ngày giao dịch' ? ' selected' : '') + '>Ngày checkout/Ngày về</option><option' + (cfg.hotelBy === 'Ngày giao dịch' ? ' selected' : '') + '>Ngày giao dịch</option></select></label></div>'
       + ((P.kybangke || {}).v && cfg.split !== 1 ? '<div class="alert warn small">Hợp đồng ghi "' + esc(P.kybangke.v) + '" nhưng đang chạy 2 đợt/tháng. ' + esc(RNAME[ctRole(wf)] || 'Người duyệt') + ' quyết định khi duyệt.</div>' : '') + '</section>';
-    left += pricingPanel(ct, wf, ed || acts(wf, 'admin') || acts(wf, 'ketoan'));
+    prc = pricingPanel(ct, wf, ed || acts(wf, 'admin') || acts(wf, 'ketoan'));
     const CF = ctFiles(ct);
     const fileList = '<div class="list">' + CF.map((f, k) => '<div class="row small" style="gap:8px"><b style="min-width:84px">' + fileLabel(k) + '</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span class="muted">' + (f.pages ? f.pages + ' tr' : '') + '</span>' + (f.assetId ? '<a class="btn ghost sm" href="/_blob/' + esc(f.assetId) + '" target="_blank" rel="noopener">Mở</a>' : '') + (kt && k > 0 ? '<button class="btn ghost sm" data-a="ct-rmfile" data-id="' + id + '" data-k="' + k + '" title="Bỏ tệp này">Bỏ</button>' : '') + '</div>').join('') + '</div>'
       + (kt ? '<label class="btn sm" for="ctadd">' + ic('plus', 's') + 'Thêm phụ lục</label><input type="file" id="ctadd" accept="application/pdf" multiple hidden data-ctadd="' + id + '"><span class="small muted">Thêm hoặc bỏ tệp xong thì cho agent đọc lại.</span>' : '');
     if (pdf) right = '<section class="card"><div class="row"><h2>Bản gốc</h2><span class="sp small muted">' + CF.length + ' tệp · ' + pdf.pages.length + ' trang</span></div>' + fileList + (S.draft['pg-' + id] && pdf.pages[S.draft['pg-' + id] - 1] ? '<div class="small muted">' + esc(pageRef(pdf, S.draft['pg-' + id])) + '</div><div class="preview"><img alt="Trang ' + S.draft['pg-' + id] + '" src="' + pdf.pages[S.draft['pg-' + id] - 1].thumbFull + '"></div>' : '')
       + (pdf.files || [{ name: ct.fileName, from: 1, to: pdf.pages.length }]).map((f, k) => ((pdf.files || []).length > 1 ? '<span class="eyebrow">' + fileLabel(k) + '</span>' : '') + '<div class="pages">' + pdf.pages.slice(f.from - 1, f.to).map((p) => '<img alt="' + esc(pageRef(pdf, p.n)) + '" src="' + p.thumb + '" class="' + (S.draft['pg-' + id] === p.n ? 'on' : '') + '" data-a="pg" data-id="' + id + '" data-p="' + p.n + '">').join('') + '</div>').join('') + '</section>';
     else right = '<section class="card"><h2>Bản gốc</h2>' + fileList + '</section>';
-    right += '<section class="card"><h2>Lịch sử</h2><div class="list">' + ((ct.history || []).slice().reverse().map((h) => '<div class="small"><b>' + esc(pname(h.uid)) + '</b> (' + esc(RNAME[h.role] || '') + ') ' + esc(h.act) + (h.note ? ': ' + esc(h.note) : '') + '<div class="muted">' + tshow(h.at) + '</div></div>').join('') || '<span class="small muted">Chưa có.</span>') + '</div></section>';
+    hist = '<section class="card"><h2>Lịch sử</h2><div class="list">' + ((ct.history || []).slice().reverse().map((h) => '<div class="small"><b>' + esc(pname(h.uid)) + '</b> (' + esc(RNAME[h.role] || '') + ') ' + esc(h.act) + (h.note ? ': ' + esc(h.note) : '') + '<div class="muted">' + tshow(h.at) + '</div></div>').join('') || '<span class="small muted">Chưa có.</span>') + '</div></section>';
   }
   let actions = '';
   if (kt && ct.fileName) actions = '<div class="row"><button class="btn" data-a="ct-save" data-id="' + id + '">Lưu nháp</button><button class="btn pri sp" data-a="ct-submit" data-id="' + id + '">Nộp cho ' + esc(RNAME[CR]) + '</button></div>';
@@ -708,8 +708,11 @@ function vContract(id) {
   return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + (ctCanDel(ct, wf) ? '<button class="btn sm dan" data-a="ct-del" data-id="' + ct.id + '">Xoá hợp đồng</button>' : '') + '</div></div>' + chain + gateBannerCt(ct) + ctNext(ct, wf)
     + (ct.fileName && ['approved', 'active'].includes(ct.status) && (!prcOf(ct) || PRC_FEES.some(([fk]) => fk !== 'xe' && !(prcOf(ct).fees || {})[fk])) ? '<div class="alert warn small row"><span>' + (prcOf(ct) ? 'Phí dịch vụ của khách còn mục chưa cấu hình.' : 'Khách chưa có cấu hình phí dịch vụ và chiết khấu.') + ' Agent đọc lại hợp đồng để điền; bảng kê gửi sau khi lưu tính theo cấu hình này.</span><button class="btn sm sp" data-a="prc-go" data-id="' + ct.id + '">Tới phần phí & chiết khấu</button></div>' : '')
     + (ct.returnNote && ct.status === 'returned' ? '<div class="alert err"><b>Bị trả về:</b> ' + esc(ct.returnNote) + '</div>' : '')
-    + contactsBox(ct, canContacts(wf))
-    + (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions);
+    + (!dung ? contactsBox(ct, canContacts(wf)) + (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions)
+      : (() => { /* gọn: chia tab, mỗi tab vừa một màn hình */ const T = [['thamso', 'Tham số'], ['phi', 'Phí & chiết khấu'], ['gui', 'Gửi bảng kê'], ['lichsu', 'Lịch sử']]; const tb = S.draft['ctt-' + id] || 'thamso';
+        const nav = '<nav class="tabs">' + T.map(([k, l]) => '<a href="#ct-' + id + '" data-a="ctt" data-id="' + id + '" data-v="' + k + '" class="' + (tb === k ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>';
+        const body = tb === 'phi' ? prc : tb === 'gui' ? contactsBox(ct, canContacts(wf)) + dung : tb === 'lichsu' ? hist : (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions);
+        return nav + body + (tb !== 'thamso' && actions && (hod || kt) ? '<div class="alert small">Duyệt / nộp ở tab <a href="#ct-' + id + '" data-a="ctt" data-id="' + id + '" data-v="thamso">Tham số</a>.</div>' : ''); })());
 }
 const CONFIG_ITEMS = [['hanmuc', 'Hạn mức tháng trên hệ thống quản trị khách'], ['kybangke', 'Kỳ gửi bảng kê'], ['vat', 'Thuế GTGT'], ['dm_lanhdao', 'Định mức phòng lãnh đạo'], ['dm_gd', 'Định mức phòng GĐ, Phó GĐ'], ['dm_khac', 'Định mức phòng cán bộ khác'], ['hangve', 'Hạng vé được đặt'], ['phidv', 'Phí dịch vụ trên hệ thống tính giá']];
 /* chặng 2: mục cấu hình theo từng hợp đồng. Agent đọc tham số hợp đồng (gồm phụ lục) và đề xuất; người đặt sửa, thêm hoặc bỏ mục */
@@ -902,9 +905,26 @@ function vStNew(wid) {
     + '<div class="g2"><label class="f">Tháng<input type="month" id="sn-month" value="' + esc(mv) + '"></label><label class="f">Đợt<select id="sn-dot"><option value="1">Đợt 1 (1–15)</option><option value="2" selected>Đợt 2 (16–cuối tháng)</option><option value="0">Cả tháng</option></select></label></div>'
     + '<div class="row"><a class="btn" href="#wf-' + wid + '-bangke">Huỷ</a><button class="btn pri sp" data-a="st-create" data-id="' + wid + '"' + (act.length ? '' : ' disabled') + '>Tạo bảng kê</button></div></section>';
 }
+/* ===== kế toán sửa trên giao diện: sửa ô của dòng, đưa lại dòng agent loại khi dựng; lưu ở s.edits, áp lên dòng khi tính (raw gốc giữ nguyên ở S.lines) ===== */
+const EDIT_FIELDS = { f: ['Họ và tên Khách', 'Phòng ban', 'Tên dịch vụ (Hành trình)', 'Số vé', 'Số hóa đơn', 'Ghi chú', 'Tổng thành tiền'], h: ['Họ và tên Khách', 'Phòng ban', 'Tên khách sạn', 'Số lượng đêm', 'Số hóa đơn', 'Ghi chú', 'Tổng thành tiền'] };
+function rowFromRaw(o, kind, plan) {
+  const sel = (((plan || {}).select) || {})[kind === 'f' ? 'flight' : 'hotel'] || {}; let o2 = o;
+  if (kind === 'f') { const col = sel.amountColumn; const v = o['Tổng thành tiền']; if ((col && col !== 'Tổng thành tiền') || v == null || v === '' || C.num(v) === 0) o2 = Object.assign({}, o, { 'Tổng thành tiền': C.amountOf(o, col && col !== 'Tổng thành tiền' ? col : 'Thành tiền (đã VAT)') }); }
+  return (kind === 'f' ? C.FLIGHT_COLS : C.HOTEL_COLS).map((k) => { const v = o2[k]; return v == null ? '' : v; });
+}
+function applyEdits(L, s) {
+  const E = s.edits || {}; const rows = E.rows || {}; const rs = E.restore || {};
+  if (!Object.keys(rows).length && !Object.keys(rs).length) return L;
+  const L2 = Object.assign({}, L, { flights: L.flights.map((r) => r.slice()), hotels: L.hotels.map((r) => r.slice()), fullF: (L.fullF || []).map((o) => Object.assign({}, o)), fullH: (L.fullH || []).map((o) => Object.assign({}, o)), restoredIds: {} });
+  ['f', 'h'].forEach((k) => { const XR = (k === 'f' ? L.exF : L.exH) || []; Object.keys(rs).filter((x) => x.indexOf('x' + k) === 0).map((x) => +x.slice(2)).sort((a, b) => a - b).forEach((j) => { const o = XR[j]; if (!o) return; const o2 = Object.assign({}, o); delete o2.__lyDo; const arr = k === 'f' ? L2.flights : L2.hotels; const full = k === 'f' ? L2.fullF : L2.fullH; arr.push(rowFromRaw(o2, k, s.plan)); full.push(o2); L2.restoredIds[k + (arr.length - 1)] = { x: 'x' + k + j, reason: o.__lyDo, note: (rs['x' + k + j] || {}).note, by: (rs['x' + k + j] || {}).by }; }); });
+  Object.entries(rows).forEach(([id, e]) => { const k = id[0], i = +id.slice(1); const arr = k === 'f' ? L2.flights : L2.hotels; const full = k === 'f' ? L2.fullF : L2.fullH; const I = k === 'f' ? C.FI : C.HI; if (!arr[i]) return;
+    Object.entries(e.f || {}).forEach(([fld, v]) => { if (I[fld] != null) arr[i][I[fld]] = v; if (full[i]) { full[i][fld] = v; const ac = ((((s.plan || {}).select) || {})[k === 'f' ? 'flight' : 'hotel'] || {}).amountColumn; if (fld === 'Tổng thành tiền' && ac && ac !== fld) full[i][ac] = v; } }); });
+  return L2;
+}
 function stState(s) {
-  const L = S.lines[s.id]; const ct = ctOf(s.contract) || {}; const wf = wfOf(s.wf) || {};
-  if (!L || L.loading || L.error || (!L.flights.length && !L.hotels.length)) return { L, ct, wf, empty: true };
+  const L0 = S.lines[s.id]; const ct = ctOf(s.contract) || {}; const wf = wfOf(s.wf) || {};
+  if (!L0 || L0.loading || L0.error || (!L0.flights.length && !L0.hotels.length)) return { L: L0, ct, wf, empty: true };
+  const L = applyEdits(L0, s);
   const p = pnum(ct); const rn = s.rowNotes || {}; const ex = {}; Object.keys(rn).forEach((k) => { if (rn[k].act === 'exclude') ex[k] = 1; });
   const PRC = stPricing(s, ct); if (PRC) { p.bieuPhiChietKhau = pricingTxt(Object.assign({}, ct, { pricing: PRC })); p.phiChietKhauKyNay = prcCalcTxt(pricingCalc(PRC, L, ex)); }
   const other = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && x.status !== 'superseded' && String(x.from).slice(0, 7) === String(s.from).slice(0, 7)).reduce((a, x) => a + ((x.totals || {}).total || 0), 0);
@@ -922,7 +942,7 @@ function stState(s) {
   const T = C.totals(L, p.vat || 8, ex);
   const openErr = checks.filter((c) => c.sev === 'error').reduce((a, c) => a + c.rows.filter((r) => r.id && !rn[r.id]).length, 0);
   const openWarn = checks.filter((c) => c.sev === 'warn' && !(s.acks || {})[c.id]).length;
-  return { L, ct, wf, p, ex, checks, T, openErr, openWarn, rn };
+  return { L, L0, s, ct, wf, p, ex, checks, T, openErr, openWarn, rn };
 }
 const STABS = [['kiemtra', 'Kiểm tra & agent'], ['ve', 'Chi tiết bảng kê'], ['traodoi', 'Trao đổi & lịch sử'], ['gui', 'Gửi khách & phản hồi']];
 const DTABS = [['ve', 'Vé máy bay'], ['phong', 'Khách sạn'], ['phongban', 'Theo phòng ban']];
@@ -970,7 +990,7 @@ function vStatement(id, tab) {
   const tabs = '<nav class="tabs">' + STABS.map(([k2, l]) => { const on = k2 === tab || (k2 === 've' && DTABS.some(([d]) => d === tab)); return '<a href="#st-' + id + '-' + k2 + '" class="' + (on ? 'on' : '') + '">' + l + '</a>'; }).join('') + '</nav>';
   const dtabs = DTABS.some(([d]) => d === tab) ? '<div class="row" style="gap:12px;flex-wrap:wrap"><div class="pill-btns">' + DTABS.map(([d, l]) => '<a href="#st-' + id + '-' + d + '" class="' + (d === tab ? 'on' : '') + '" style="text-decoration:none">' + l + '</a>').join('') + '</div><span class="small muted">Xem chi tiết từng dòng khi cần. Dòng tô vàng là dòng khác so với file raw (theo quy tắc hợp đồng); bấm vào dòng để xem trước và sau.</span></div>' : '';
   let body = '';
-  if (tab === 'kiemtra') body = buildCard(s, X) + reconCard(s, X) + prcCard(s, X) + stChecks(s, X);
+  if (tab === 'kiemtra') body = (acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status) ? '' : changesCard(s, X, false)) + buildCard(s, X) + reconCard(s, X) + prcCard(s, X) + stChecks(s, X);
   else if (tab === 've' || tab === 'phong') body = dtabs + stLines(s, X, tab === 've' ? 'f' : 'h');
   else if (tab === 'phongban') { const D = C.byDept(X.L, X.p.vat || 8, X.ex); body = dtabs + '<section class="card"><div class="tw"><table><thead><tr><th>Phòng ban</th><th>Cost center</th><th>Dịch vụ</th><th class="n">Chưa VAT</th><th class="n">VAT</th><th class="n">Tổng</th></tr></thead><tbody>' + D.map((d) => '<tr><td>' + esc(d.dept) + '</td><td class="small">' + esc(d.cc || '') + '</td><td>' + esc(d.svc) + '</td><td class="n">' + vnd(d.ex) + '</td><td class="n">' + vnd(d.vat) + '</td><td class="n"><b>' + vnd(d.total) + '</b></td></tr>').join('') + '<tr><td colspan="3"><b>Tổng thanh toán</b></td><td class="n"><b>' + vnd(T.ex) + '</b></td><td class="n"><b>' + vnd(T.vat) + '</b></td><td class="n"><b>' + vnd(T.total) + '</b></td></tr></tbody></table></div></section>'; }
   else if (tab === 'gui') body = stSend(s, X);
@@ -1063,12 +1083,13 @@ function rowBrief(s, X, r, kt) {
 }
 /* so một dòng bảng kê với dòng raw gốc: thành tiền, phí dịch vụ theo hợp đồng so với phí trên raw, các cột khác, dòng bị loại */
 function rowDiff(X, kind, i, cols, R) {
-  const rows = kind === 'f' ? X.L.flights : X.L.hotels; const I = kind === 'f' ? C.FI : C.HI; const r = rows[i]; const o = ((kind === 'f' ? X.L.fullF : X.L.fullH) || [])[i]; const id = kind + i;
-  const out = []; const n = X.rn[id];
+  const rows = kind === 'f' ? X.L.flights : X.L.hotels; const I = kind === 'f' ? C.FI : C.HI; const r = rows[i]; const L0 = X.L0 || X.L; const o = ((kind === 'f' ? L0.fullF : L0.fullH) || [])[i]; const id = kind + i;
+  const out = []; const n = X.rn[id]; const ed = (((X.s || {}).edits || {}).rows || {})[id]; const rs = (X.L.restoredIds || {})[id];
+  if (rs) out.push({ f: 'Dòng', a: 'Agent loại khi dựng: ' + (rs.reason || ''), b: 'Đưa lại vào bảng kê', why: 'Kế toán ' + pname(rs.by) + (rs.note ? ': ' + rs.note : ''), restored: rs.x });
   if (n && n.act === 'exclude') out.push({ f: 'Dòng', a: 'Có trong raw', b: 'Loại khỏi bảng kê', why: (n.note || '') + ' · ' + pname(n.by) });
   if (!o) return out;
   cols.forEach(([c]) => { if (!(c in o)) return; const a = o[c], b = r[I[c]]; const num = c === 'Tổng thành tiền' || c === 'Số lượng đêm';
-    if (num ? Math.abs(C.num(a) - C.num(b)) >= 1 : String(a == null ? '' : a).trim() !== String(b == null ? '' : b).trim()) out.push({ f: c, a: num ? vnd(C.num(a)) : String(a == null ? '' : a), b: num ? vnd(C.num(b)) : String(b == null ? '' : b), why: c === 'Tổng thành tiền' ? 'Lấy theo cột tiền trong kế hoạch dựng của agent (quy tắc mẫu bảng kê của khách)' : 'Chuẩn hoá khi dựng bảng kê' }); });
+    if (num ? Math.abs(C.num(a) - C.num(b)) >= 1 : String(a == null ? '' : a).trim() !== String(b == null ? '' : b).trim()) out.push({ f: c, a: num ? vnd(C.num(a)) : String(a == null ? '' : a), b: num ? vnd(C.num(b)) : String(b == null ? '' : b), why: ed && ed.f && c in ed.f ? 'Kế toán ' + pname(ed.by) + ' sửa' + (ed.note ? ': ' + ed.note : '') : c === 'Tổng thành tiền' ? 'Agent lấy theo cột tiền trong kế hoạch dựng (quy tắc mẫu bảng kê của khách)' : 'Chuẩn hoá khi dựng bảng kê', byKt: !!(ed && ed.f && c in ed.f) }); });
   const rf = o['Tổng phí dịch vụ']; const cf = R && R.rowFee ? R.rowFee[id] : null;
   if (cf && rf != null && rf !== '' && Math.abs(C.num(rf) - cf.fee) >= 1) out.push({ f: 'Phí dịch vụ', a: vnd(C.num(rf)), b: vnd(cf.fee), why: 'Theo hợp đồng: ' + cf.rule });
   return out;
@@ -1085,8 +1106,8 @@ function stLines(s, X, kind) {
   const tr = (i) => { const id = kind + i; const n = X.rn[id]; const d = DF[i]; const open = S.draft['lx-' + id];
     return '<tr class="click' + (n && n.act === 'exclude' ? ' x' : '') + (d.length ? ' diffrow' : '') + '" data-a="tg" data-k="lx-' + id + '" aria-expanded="' + !!open + '"><td class="mono small">' + id + '</td><td class="small">' + (d.length ? tag(d.length === 1 ? d[0].f : d.length + ' thay đổi', 'warn') : '<span class="muted">Như raw</span>') + '</td>' + cols.map(([c, nn]) => { const ch = d.some((x) => x.f === c); return '<td class="' + nn + (ch ? ' diffcell' : '') + '">' + esc(c === 'Tổng thành tiền' ? vnd(C.num(rows[i][I[c]])) : rows[i][I[c]]) + '</td>'; }).join('')
       + '<td>' + (n ? tag(n.act === 'exclude' ? 'Đã loại' : 'Giữ', n.act === 'exclude' ? 'err' : 'ok') : (kt ? '<button class="btn sm ghost" data-a="row-ex" data-id="' + s.id + '" data-row="' + id + '">Loại</button>' : '')) + '</td></tr>'
-      + (open && d.length ? '<tr class="diffdet"><td></td><td colspan="' + (cols.length + 2) + '"><table class="mini"><thead><tr><th>Mục</th><th>Raw (trước)</th><th>Bảng kê (sau)</th><th>Vì sao</th></tr></thead><tbody>' + d.map((x) => '<tr><td><b>' + esc(x.f) + '</b></td><td class="mono">' + esc(x.a) + '</td><td class="mono"><b>' + esc(x.b) + '</b></td><td class="small">' + esc(x.why) + '</td></tr>').join('') + '</tbody></table></td></tr>' : '')
-      + (open && !d.length ? '<tr class="diffdet"><td></td><td colspan="' + (cols.length + 2) + '" class="small muted">Dòng này giữ nguyên như raw.</td></tr>' : ''); };
+      + (open ? '<tr class="diffdet"><td></td><td colspan="' + (cols.length + 2) + '">' + (d.length ? '<table class="mini"><thead><tr><th>Mục</th><th>Raw (trước)</th><th>Bảng kê (sau)</th><th>Vì sao</th></tr></thead><tbody>' + d.map((x) => '<tr><td><b>' + esc(x.f) + '</b></td><td class="mono">' + esc(x.a) + '</td><td class="mono"><b>' + esc(x.b) + '</b></td><td class="small">' + esc(x.why) + '</td></tr>').join('') + '</tbody></table>' : '<span class="small muted">Dòng này giữ nguyên như raw.</span>')
+        + (kt ? '<div class="row" style="gap:6px;margin-top:6px">' + (d.some((x) => x.restored) ? '<button class="btn sm" data-a="row-unrestore" data-id="' + s.id + '" data-x="' + esc(d.find((x) => x.restored).restored) + '">Bỏ, để agent loại như cũ</button>' : '<button class="btn sm" data-a="row-edit" data-id="' + s.id + '" data-row="' + id + '">Sửa dòng</button>') + (d.some((x) => !x.restored && x.f !== 'Dòng') ? '<button class="btn sm ghost" data-a="row-raw" data-id="' + s.id + '" data-row="' + id + '" title="Bỏ mọi thay đổi của agent và kế toán ở dòng này, dùng đúng số raw">Về đúng như raw</button>' : '') + '</div>' : '') + '</td></tr>' : ''); };
   /* dòng raw bị loại khi dựng: chỉ hiện trên giao diện, không có trong file bảng kê tải về hay gửi khách */
   const XR = (kind === 'f' ? X.L.exF : X.L.exH) || []; const xOpen = S.draft['lxr-' + kind]; const xr = S.draft['lxrr-' + kind] || '';
   const xcols = cols.filter(([c]) => XR.some((o) => o[c] != null && o[c] !== ''));
@@ -1096,8 +1117,8 @@ function stLines(s, X, kind) {
       + (!XR.length ? '<span class="small muted">Bảng kê này dựng trước khi có lưu dòng bị loại. Tải lại raw và dựng lại để xem từng dòng.</span>' : '')
       + (xOpen && XR.length ? '<span class="small muted">Chỉ để kiểm tra trên giao diện; file bảng kê tải về và gửi khách không có các dòng này.</span>'
         + (exR.length > 1 ? '<div class="pill-btns">' + [['', 'Tất cả ' + XR.length]].concat(exR.map((e) => [e.reason, e.reason + ' ' + e.n])).map(([v, l]) => '<button data-a="lxrr" data-k="' + kind + '" data-v="' + esc(v) + '" class="' + (xr === v ? 'on' : '') + '">' + esc(l) + '</button>').join('') + '</div>' : '')
-        + '<div class="tw" style="max-height:420px;overflow:auto"><table><thead><tr><th>#</th><th>Lý do loại</th>' + xcols.map(([c, n]) => '<th class="' + n + '">' + esc(c) + '</th>').join('') + '</tr></thead><tbody>'
-        + xList.slice(0, 300).map(([o, i]) => '<tr class="x0"><td class="mono small">x' + (i + 1) + '</td><td class="small">' + tag(o.__lyDo || 'Loại', 'err') + '</td>' + xcols.map(([c, n]) => '<td class="' + n + '">' + esc(c === 'Tổng thành tiền' ? vnd(C.num(o[c])) : (o[c] == null ? '' : o[c])) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' + (xList.length > 300 ? '<span class="small muted">Hiện 300 / ' + xList.length + ' dòng.</span>' : '') : '') + '</section>' : '';
+        + '<div class="tw" style="max-height:420px;overflow:auto"><table><thead><tr><th>#</th><th>Lý do loại</th>' + xcols.map(([c, n]) => '<th class="' + n + '">' + esc(c) + '</th>').join('') + '<th></th></tr></thead><tbody>'
+        + xList.slice(0, 300).map(([o, i]) => { const rid = 'x' + kind + i; const back = ((s.edits || {}).restore || {})[rid]; return '<tr class="x0"><td class="mono small">x' + (i + 1) + '</td><td class="small">' + tag(o.__lyDo || 'Loại', 'err') + '</td>' + xcols.map(([c, n]) => '<td class="' + n + '">' + esc(c === 'Tổng thành tiền' ? vnd(C.num(o[c])) : (o[c] == null ? '' : o[c])) + '</td>').join('') + '<td>' + (back ? tag('Đã đưa lại', 'ok') + (kt ? ' <button class="btn sm ghost" data-a="row-unrestore" data-id="' + s.id + '" data-x="' + rid + '">Bỏ</button>' : '') : kt ? '<button class="btn sm" data-a="row-restore" data-id="' + s.id + '" data-x="' + rid + '" title="Không đồng ý agent loại dòng này: đưa lại vào bảng kê">Đưa lại</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' + (xList.length > 300 ? '<span class="small muted">Hiện 300 / ' + xList.length + ' dòng.</span>' : '') : '') + '</section>' : '';
   return exBox
     + '<section class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><input type="search" id="lq-' + kind + '" data-lq="' + kind + '" placeholder="Tìm tên, phòng ban, số vé…" value="' + esc(S.draft['lq-' + kind] || '') + '" style="max-width:320px">'
     + '<label class="chk small"><input type="checkbox" data-a="ld" data-k="' + kind + '"' + (onlyD ? ' checked' : '') + '> Chỉ dòng khác raw <b>(' + nDiff + ')</b></label><span class="small muted sp">' + idx.length + ' / ' + rows.length + ' dòng</span></div>'
@@ -1121,6 +1142,7 @@ function stActions(s, X, needCeo) {
     if (H.contract_active !== false) items.push(gateItem(X.ct.status === 'active', X.ct.status === 'active' ? 'Hợp đồng của khách đã kích hoạt' : 'Hợp đồng của khách chưa kích hoạt', X.ct.status === 'active' ? '' : '<div class="row small muted">Hợp đồng phải qua chặng 1–2 rồi kích hoạt. <a class="btn sm ghost" href="#ct-' + X.ct.id + '">Mở hợp đồng</a></div>'));
     if (H.errors_resolved !== false) items.push(gateItem(!X.openErr, X.openErr ? 'Xử lý ' + X.openErr + ' dòng lỗi của máy kiểm (loại dòng hoặc giữ kèm lý do)' : 'Không còn dòng lỗi', X.openErr ? '<div class="row">' + tabLink('kiemtra', 'Mở danh sách lỗi') + '</div>' : ''));
     if (H.warn_ack !== false) items.push(gateItem(!X.openWarn, X.openWarn ? 'Xác nhận đã xem ' + X.openWarn + ' nhóm cảnh báo' : 'Đã xác nhận các nhóm cảnh báo', X.openWarn ? '<div class="row">' + tabLink('kiemtra', 'Mở các nhóm cảnh báo') + '</div>' : ''));
+    items.push(gateItem(true, 'Thay đổi so với raw — xem, đồng ý hoặc sửa ngay', changesCard(s, X, true), s.status === 'returned' || !!s.manualFile || !!Object.keys((s.edits || {}).rows || {}).length));
     if (needK) items.push(gateItem(!!rvK, rvK ? 'Agent kế toán đã rà soát' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
     if (fsK.length) items.push(gateItem(!openK, openK ? 'Quyết ' + openK + ' đề xuất của agent (đã quyết ' + (fsK.length - openK) + '/' + fsK.length + ')' : 'Đã quyết ' + fsK.length + ' đề xuất của agent', openK ? findList(s, 'ketoan', true) : ''));
     const left = block.length;
@@ -1151,7 +1173,7 @@ function stActions(s, X, needCeo) {
   return out.join('');
 }
 /* một mục trong khung nộp/duyệt: dấu tròn (xong/chưa), tiêu đề (đã escape), phần thao tác */
-const gateItem = (ok, title, body) => '<div class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;padding:10px 0;border-top:1px solid var(--color-border-secondary)"><span aria-label="' + (ok ? 'Đã xong' : 'Chưa xong') + '" style="flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;' + (ok ? 'background:var(--color-action-accent-primary,#0a8);color:#fff' : 'border:2px solid var(--color-action-warning-primary-active,#b7791f)') + '">' + (ok ? ic('check', 's') : '') + '</span><div class="col" style="gap:6px;flex:1;min-width:0"><b class="small"' + (ok ? ' style="font-weight:500"' : '') + '>' + title + '</b>' + (body || '') + '</div></div>';
+const gateItem = (ok, title, body, open) => '<div class="row" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;padding:10px 0;border-top:1px solid var(--color-border-secondary)"><span aria-label="' + (ok ? 'Đã xong' : 'Chưa xong') + '" style="flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;' + (ok ? 'background:var(--color-action-accent-primary,#0a8);color:#fff' : 'border:2px solid var(--color-action-warning-primary-active,#b7791f)') + '">' + (ok ? ic('check', 's') : '') + '</span><div class="col" style="gap:6px;flex:1;min-width:0">' + (ok && body && !open ? '<details><summary class="small" style="cursor:pointer;font-weight:500">' + title + '</summary><div class="col" style="gap:6px;margin-top:6px">' + body + '</div></details>' : '<b class="small"' + (ok ? ' style="font-weight:500"' : '') + '>' + title + '</b>' + (body || '')) + '</div></div>';
 /* kết luận agent + nút cho agent chạy (lại) */
 const agentLine = (s, r, rv, m, btn) => (rv ? '<div class="small"><b>' + esc(rv.agentName || 'Agent') + ':</b> ' + esc(rv.summary || '') + (rv.verdict && VERDICT[rv.verdict] ? ' ' + tag(VERDICT[rv.verdict][0], VERDICT[rv.verdict][1]) : '') + '</div>' : '')
   + (m ? '<div class="row"><button class="btn sm ' + (rv ? 'ghost' : 'ai') + '" data-a="review" data-id="' + s.id + '" data-r="' + r + '"' + (S.busy['rv' + s.id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['rv' + s.id] ? 'Agent đang làm…' : btn) + '</button>' + (rv ? '' : '<span class="small muted">Agent ' + esc(m.name || '') + ' đọc bảng kê, hợp đồng và skill rồi ghi kết luận; mất khoảng một phút.</span>') + '</div>' : '');
@@ -1186,13 +1208,13 @@ function stSend(s, X) {
     + '<li><b class="small">Soạn thư</b><div class="row" style="margin-top:4px"><button class="btn sm" data-a="email" data-id="' + id + '">' + ic('mail', 's') + 'Soạn email (Outlook / ứng dụng mail)</button><button class="btn sm ghost" data-a="mail-copy" data-id="' + id + '">Chép tiêu đề và nội dung</button></div></li>'
     + '<li><b class="small">Gửi thư từ hộp thư của bạn</b><div class="small muted">Nhớ đính kèm file ở bước 1.</div></li>'
     + '<li><b class="small">Ghi nhận đã gửi</b><label class="f" style="margin-top:4px">Đã gửi tới (email khách)<input type="text" id="sendto" value="' + esc(dv('sendto', s.sendTo || ctContacts(X.ct).to.join(', '))) + '"></label><div class="row"><button class="btn pri" data-a="mark-sent" data-id="' + id + '">' + ic('check', 's') + 'Tôi đã gửi xong, đánh dấu Đã gửi</button><span class="small muted">Chỉ bấm sau khi thư đã đi. Bảng kê chuyển sang "Đã gửi, chờ khách" và bắt đầu đếm hạn phản hồi ' + (p.phanhoi || 10) + ' ngày làm việc.</span></div></li></ol>'
-    + '<details><summary class="small b">Xem trước email</summary><iframe title="Xem trước email gửi khách" style="width:100%;height:600px;margin-top:8px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></details></section>';
+    + '<details><summary class="small b">Xem trước email</summary><iframe title="Xem trước email gửi khách" style="width:100%;height:min(600px,calc(100vh - 320px));min-height:300px;margin-top:8px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></details></section>';
   const resp = '<section class="card"><h2>Phản hồi của khách</h2>' + (s.due ? '<div class="' + (late ? 'alert warn' : 'small') + '">Hạn phản hồi ' + dshow(s.due) + ' (' + (p.phanhoi || 10) + ' ngày làm việc theo hợp đồng). ' + (late ? 'Đã quá hạn: theo hợp đồng, im lặng được hiểu là chấp nhận.' : '') + '</div>' : '<span class="small muted">Chưa gửi. Gửi xong, ghi phản hồi của khách ở đây.</span>')
     + (s.response ? '<div class="alert ' + (s.response.kind === 'disputed' ? 'warn' : 'ok') + '">' + esc(ST_NAME[s.response.kind] || s.response.kind) + (s.response.note ? ': ' + esc(s.response.note) : '') + ' · ' + esc(pname(s.response.by)) + ' ' + tshow(s.response.at) + '</div>' : '')
     + (kt && s.status === 'sent' ? '<div class="row"><button class="btn pri" data-a="resp" data-id="' + id + '" data-v="confirmed">Khách xác nhận</button><button class="btn" data-a="resp" data-id="' + id + '" data-v="disputed">Khách báo lệch</button>' + (late ? '<button class="btn" data-a="resp" data-id="' + id + '" data-v="silent">Ghi nhận chấp nhận do quá hạn</button>' : '') + '</div>' : '')
     + (kt && s.status === 'disputed' ? '<button class="btn pri" data-a="adjust" data-id="' + id + '">Mở lượt điều chỉnh (bản ' + ((s.version || 1) + 1) + ')</button><span class="small muted">Bản đã gửi giữ nguyên, chỉ đọc. Bản mới chạy lại chuỗi duyệt.</span>' : '') + '</section>';
   const top = '<section class="card" style="gap:10px"><div class="row"><h2>Gửi bảng kê cho khách</h2><span class="sp"></span>' + fileBtns + '</div>' + steps + status + chooser + '</section>';
-  const main = kt && ready ? (mode === 'manual' ? manual : mailInline(s, X)) : (sentSt ? resp + '<details class="card"><summary class="small b">Xem lại email đã gửi</summary><iframe title="Email đã gửi khách" style="width:100%;height:600px;margin-top:8px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></details>' : mailInline(s, X));
+  const main = kt && ready ? (mode === 'manual' ? manual : mailInline(s, X)) : (sentSt ? resp + '<details class="card"><summary class="small b">Xem lại email đã gửi</summary><iframe title="Email đã gửi khách" style="width:100%;height:min(600px,calc(100vh - 320px));min-height:300px;margin-top:8px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></details>' : mailInline(s, X));
   return top + main + (sentSt ? '' : resp);
 }
 /* khung xem trước email luôn hiện trong tab Gửi khách */
@@ -1203,7 +1225,7 @@ function mailInlineOld(s, X) {
   return '<section class="card"><div class="row"><h2>' + ic('mail', 's') + ' Email gửi khách</h2><span class="small muted">Theo mẫu thư gửi bảng kê của Tuân thủ</span><span class="sp"></span><button class="btn sm" data-a="mail-copy" data-id="' + s.id + '">Chép tiêu đề và nội dung</button></div>'
     + '<div class="col" style="gap:6px">' + (need ? '' : line('Gửi tới', esc(cts.to.join(', ')))) + (need ? '' : line('CC', cts.cc.length ? esc(cts.cc.join(', ')) : '<span class="muted">không có</span>')) + line('Tiêu đề', esc(mailSubj(s))) + line('Đính kèm', esc(fileName(s))) + '</div>'
     + (need ? '<div class="alert warn small col" style="gap:8px"><span>Hợp đồng chưa có email nhận. Nhập ở đây để lưu vào hợp đồng (Dataroom).</span><div class="g2"><label class="f">Gửi tới<input type="text" id="pv-to" placeholder="email1@khach.vn, email2@khach.vn" value="' + esc(dv('pv-to', '')) + '"></label><label class="f">CC<input type="text" id="pv-cc" value="' + esc(dv('pv-cc', cts.cc.join(', '))) + '"></label></div><div class="row"><button class="btn sm pri" data-a="mail-save" data-id="' + s.id + '">Lưu vào hợp đồng</button></div></div>' : '')
-    + '<iframe title="Xem trước email gửi khách" style="width:100%;height:600px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
+    + '<iframe title="Xem trước email gửi khách" style="width:100%;height:min(600px,calc(100vh - 320px));min-height:300px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
 }
 const mailCopy = async (d) => { const s = stOf(d.id); try { await navigator.clipboard.writeText(mailSubj(s) + '\n\n' + mailPlain(s)); toast('Đã chép'); } catch (e) { toast('Không chép được'); } };
 const mailSave = async (d) => {
@@ -1278,6 +1300,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.ctfile) onPdf(t.dataset.ctfile, t.files, false);
   if (t.dataset.ctadd) onPdf(t.dataset.ctadd, t.files, true);
   if (t.dataset.raw) onRaw(t.dataset.raw, t.files);
+  if (t.dataset.mfile) { onManualFile(t.dataset.mfile, t.files && t.files[0]); t.value = ''; }
   if (t.dataset.a === 'agentpick') { const wf = wfOf(t.dataset.id); const roles = JSON.parse(JSON.stringify(wf.roles || {})); roles[t.dataset.r] = Object.assign({}, roles[t.dataset.r], { agentId: t.value || null }); save('workflows/' + wf.id, { roles }, true); }
   if (t.dataset.a === 'test-st') S.draft['test-st'] = t.value;
   if (t.type === 'checkbox' && /^(hr|ck)-/.test(t.id) && route()[0] === 'setup') { const wf = wfOf(route()[1]); if (wf) { const grp = t.id.slice(0, 2) === 'hr' ? 'hard' : 'checks'; const rules = JSON.parse(JSON.stringify(wf.rules || {})); rules[grp] = Object.assign({}, rules[grp] || {}, { [t.id.slice(3)]: t.checked }); S.draft[t.id] = t.checked; save('workflows/' + wf.id, { rules }, true).catch(() => {}); } }
@@ -1437,6 +1460,37 @@ A['bk-warn'] = () => { S.draft['bk-warn'] = !S.draft['bk-warn']; render(); };
 A['bk-clr'] = () => { ['bk-q', 'bk-ky', 'bk-who', 'bk-f', 'bk-warn'].forEach((k) => delete S.draft[k]); render(); };
 A['ck-open'] = (d) => { S.draft['ck-open'] = S.draft['ck-open'] === d.v ? '' : d.v; render(); };
 A.lp = (d) => { S.draft['lp-' + d.k] = +d.v; render(); };
+/* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
+async function saveEdits(sid, mut, what) {
+  const s = stOf(sid); const E = JSON.parse(JSON.stringify(s.edits || {})); E.rows = E.rows || {}; E.restore = E.restore || {}; mut(E);
+  const X = stState(Object.assign({}, s, { edits: E })); const up = { edits: E, totals: X.T || s.totals };
+  if (s.manualFile) { up.manualFile = null; toast('Đã bỏ bản Excel tải lên vì bạn vừa sửa trên giao diện; tải lại bản Excel nếu vẫn muốn dùng'); }
+  await save('statements/' + sid, up, true); logEv(s.wf, what, '', sid);
+}
+A['row-restore'] = async (d) => { const n = await ask('Đưa dòng này lại vào bảng kê', 'Vì sao không đồng ý agent loại dòng này?', { btn: 'Đưa lại' }); if (!n) return; await saveEdits(d.id, (E) => { E.restore[d.x] = { note: n, by: S.me.id, at: nowISO() }; }, 'đưa lại dòng agent đã loại'); toast('Đã đưa dòng vào bảng kê, tổng tính lại'); };
+A['row-unrestore'] = async (d) => { await saveEdits(d.id, (E) => { delete E.restore[d.x]; }, 'bỏ đưa lại dòng'); };
+A['row-raw'] = async (d) => {
+  const s = stOf(d.id); const X = stState(s); const k = d.row[0], i = +d.row.slice(1); const o = ((k === 'f' ? X.L0.fullF : X.L0.fullH) || [])[i]; if (!o) return;
+  const f = {}; EDIT_FIELDS[k].forEach((c) => { if (c in o) f[c] = o[c]; });
+  await saveEdits(d.id, (E) => { E.rows[d.row] = { f, note: 'Về đúng như raw', by: S.me.id, at: nowISO() }; }, 'đưa dòng ' + d.row + ' về như raw'); toast('Dòng ' + d.row + ' dùng đúng số raw');
+};
+A['row-edit'] = (d) => {
+  const s = stOf(d.id); const X = stState(s); const k = d.row[0], i = +d.row.slice(1); const r = (k === 'f' ? X.L.flights : X.L.hotels)[i]; const I = k === 'f' ? C.FI : C.HI; const o = ((k === 'f' ? X.L0.fullF : X.L0.fullH) || [])[i] || {}; const ed = ((s.edits || {}).rows || {})[d.row] || {};
+  modal('<h2>Sửa dòng ' + esc(d.row) + '</h2><span class="small muted">Sửa trực tiếp trên bảng kê; số raw vẫn giữ để đối chiếu. Cấp duyệt sau và agent của họ thấy rõ ô nào kế toán sửa.</span>'
+    + '<div class="g2">' + EDIT_FIELDS[k].map((c) => '<label class="f">' + esc(c) + (o[c] != null && String(o[c]) !== String(r[I[c]]) ? '<small>raw: ' + esc(c === 'Tổng thành tiền' ? vnd(C.num(o[c])) : o[c]) + '</small>' : '') + '<input type="' + (c === 'Tổng thành tiền' || c === 'Số lượng đêm' ? 'number' : 'text') + '" data-ef="' + esc(c) + '" value="' + esc(r[I[c]] == null ? '' : r[I[c]]) + '"></label>').join('') + '</div>'
+    + '<label class="f">Lý do sửa (bắt buộc)<input type="text" id="ef-note" value="' + esc(ed.note || '') + '" placeholder="Ví dụ: raw ghi sai tên khách; khách xác nhận số tiền 1.250.000"></label>'
+    + '<div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">Lưu sửa</button></div>',
+  async (a, m, close) => {
+    if (a !== 'ok') return; const note = m.querySelector('#ef-note').value.trim(); if (!note) return toast('Cần ghi lý do sửa');
+    const f = Object.assign({}, ed.f || {}); m.querySelectorAll('[data-ef]').forEach((x) => { const c = x.dataset.ef; const num = x.type === 'number'; const v = num ? (x.value === '' ? '' : +x.value) : x.value; const cur = r[I[c]]; const same = num ? C.num(v) === C.num(cur) : String(v) === String(cur == null ? '' : cur); if (!same) f[c] = v; });
+    Object.keys(f).forEach((c) => { const raw = o[c]; if (raw != null && (typeof f[c] === 'number' ? C.num(raw) === f[c] : String(raw) === String(f[c])) && !(c === 'Tổng thành tiền' && String(r[I[c]]) !== String(raw))) delete f[c]; });
+    close(); await saveEdits(d.id, (E) => { if (Object.keys(f).length) E.rows[d.row] = { f, note, by: S.me.id, at: nowISO() }; else delete E.rows[d.row]; }, 'kế toán sửa dòng ' + d.row); toast('Đã lưu, tổng tính lại');
+  });
+};
+A.agt = (d) => { S.draft['agt-' + d.id] = d.v; render(); };
+A.ctt = (d) => { S.draft['ctt-' + d.id] = d.v; render(); };
+A['mf-drop'] = async (d) => { await save('statements/' + d.id, { manualFile: null }, true); toast('Dùng lại bản hệ thống'); };
+A['ld-on'] = (d, el) => { S.draft['ld-f'] = true; S.draft['lp-f'] = 0; location.hash = el.getAttribute('href'); };
 A.lxrr = (d) => { S.draft['lxrr-' + d.k] = d.v; render(); };
 A.ld = (d) => { S.draft['ld-' + d.k] = !S.draft['ld-' + d.k]; S.draft['lp-' + d.k] = 0; render(); };
 A.pg = (d) => { S.draft['pg-' + d.id] = +d.p; render(); };
@@ -1842,22 +1896,24 @@ async function agentBuild(sid) {
     const ver = (s.builds || 0) + 1;
     const planSave = Object.assign({}, j.plan); if (planSave.template && planSave.template.file) { const ref = tmpls.find((r) => r.path === planSave.template.file); planSave.template = Object.assign({}, planSave.template, { fileRef: ref ? { path: ref.path, src: ref.src, assetId: ref.assetId } : null }); }
     await save('statements/' + sid, { plan: planSave, build: { at: nowISO(), by: S.me.id, agentId: AG ? AG.id : null, agentName: AG ? AG.name : 'agent kế toán', model: m.name, skills: SK.used, note: String(j.note || ''), questions: (j.questions || []).map(String).slice(0, 10), summary: run.summary, steps, n: ver, fromPrev: prev ? prev.id : null }, builds: ver, notes: { flightRaw: run.summary.flight.inPeriod, hotelRaw: run.summary.hotel.inPeriod, excluded: run.summary.flight.excluded.concat(run.summary.hotel.excluded) }, totals: T, rowNotes: {}, acks: {}, reviews: {}, builtAt: nowISO() }, true);
-    S.lines[sid] = { flights: st.flights, hotels: st.hotels, fullF: st.fullF, fullH: st.fullH, exF: st.exF, exH: st.exH, hasEx: true };
+    delete S.lines[sid]; loadLines(sid);
     logEv(s.wf, 'agent dựng bảng kê', st.flights.length + ' vé, ' + st.hotels.length + ' phòng · ' + vnd(T.total) + ' đ · ' + steps + ' lượt công cụ', sid);
   } catch (e) { toast(e.message || 'Agent dựng chưa được'); await save('statements/' + sid, { buildError: { at: nowISO(), msg: String(e.message || e) } }, true).catch(() => {}); }
   finally { S.busy['build' + sid] = 0; render(); }
 }
 A['st-agentbuild'] = async (d) => { const s = stOf(d.id); if (Object.keys(s.rowNotes || {}).length && !(await ask('Dựng lại sẽ xoá các xử lý dòng hiện có', 'Lý do dựng lại', { btn: 'Dựng lại' }))) return; await agentBuild(d.id); };
 async function saveLines(sid, st) {
-  const old = await db.collection('stlines').where('sid', '==', sid).get(); for (const dd of old.docs) await db.doc('stlines/' + dd.id).delete();
+  const old = await db.collection('stlines').where('sid', '==', sid).get(); const hasBase = old.docs.some((dd) => /^B/.test(dd.data().kind || '')); for (const dd of old.docs) if (!/^B/.test(dd.data().kind || '')) await db.doc('stlines/' + dd.id).delete();
   const put = async (kind, rows) => { for (let n = 0; n * 100 < rows.length; n++) await db.doc('stlines/' + sid + '-' + kind + '-' + n).set({ sid, kind, n, rows: rows.slice(n * 100, n * 100 + 100).map((r) => JSON.stringify(r)) }); };
   await put('f', st.flights); await put('h', st.hotels);
   const putFull = async (kind, rows) => { for (let n = 0; n * 50 < rows.length; n++) await db.doc('stlines/' + sid + '-' + kind + '-' + n).set({ sid, kind, n, rows: rows.slice(n * 50, n * 50 + 50).map((r) => JSON.stringify(r)) }); };
   if (st.fullF) await putFull('F', st.fullF); if (st.fullH) await putFull('H', st.fullH);
   /* dòng raw bị loại khi dựng: chỉ để xem trên giao diện, không vào file bảng kê tải về hay gửi khách */
   if (st.exF) await putFull('XF', st.exF); if (st.exH) await putFull('XH', st.exH);
+  /* raw ban đầu (lần dựng đầu tiên): giữ lại qua các lần tải raw đã sửa, để cấp duyệt và agent so bản nộp với raw gốc */
+  if (!hasBase && st.fullF) { await putFull('BF', (st.fullF || []).concat(st.exF || [])); await putFull('BH', (st.fullH || []).concat(st.exH || [])); }
 }
-A['st-rebuild'] = async (d) => { const s = stOf(d.id); if (Object.keys(s.rowNotes || {}).length && !(await ask('Tải lại raw sẽ xoá các xử lý dòng hiện có', 'Lý do tải lại', { btn: 'Tải lại' }))) return; delete S.lines[d.id]; const ids = await db.collection('stlines').where('sid', '==', d.id).get(); for (const x of ids.docs) await db.doc('stlines/' + x.id).delete(); await save('statements/' + d.id, { totals: null, rowNotes: {}, acks: {}, reviews: {} }, true); S.lines[d.id] = { flights: [], hotels: [] }; render(); };
+A['st-rebuild'] = async (d) => { const s = stOf(d.id); if (Object.keys(s.rowNotes || {}).length && !(await ask('Tải lại raw sẽ xoá các xử lý dòng hiện có', 'Lý do tải lại', { btn: 'Tải lại' }))) return; delete S.lines[d.id]; const ids = await db.collection('stlines').where('sid', '==', d.id).get(); for (const x of ids.docs) if (!/^B/.test(x.data().kind || '')) await db.doc('stlines/' + x.id).delete(); await save('statements/' + d.id, { totals: null, rowNotes: {}, acks: {}, reviews: {}, edits: {}, manualFile: null }, true); S.lines[d.id] = { flights: [], hotels: [] }; render(); };
 const setRow = async (sid, row, val) => { const s = stOf(sid); const rn = Object.assign({}, s.rowNotes || {}); if (val) rn[row] = val; else delete rn[row]; const X = stState(Object.assign({}, s, { rowNotes: rn })); await save('statements/' + sid, { rowNotes: rn, totals: X.T || s.totals }, true); };
 A['row-ex'] = async (d) => { const n = await ask('Loại dòng ' + d.row + ' khỏi bảng kê', 'Lý do loại', { btn: 'Loại dòng' }); if (!n) return; await setRow(d.id, d.row, { act: 'exclude', note: n, by: S.me.id, role: S.acting, at: nowISO() }); logEv(stOf(d.id).wf, 'loại dòng ' + d.row, n, d.id); };
 A['row-keep'] = async (d) => { const n = await ask('Giữ dòng ' + d.row, 'Lý do giữ', { btn: 'Giữ dòng' }); if (!n) return; await setRow(d.id, d.row, { act: 'keep', note: n, by: S.me.id, role: S.acting, at: nowISO() }); };
@@ -1892,6 +1948,7 @@ A.review = async (d) => {
     if (has('dept')) extra.push('Chi theo phòng ban: ' + grp('Phòng ban'));
     if (has('title')) extra.push('Khách sạn theo chức danh: ' + grp('Chức danh hành khách', 'h') + '\nVé theo hạng ghế: ' + grp('Hạng ghế chuyến đi', 'f'));
     if (has('prev')) { const pv = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && x.totals && x.status !== 'superseded' && String(x.to) < String(s.from)).sort((a, b) => String(b.to).localeCompare(String(a.to)))[0]; extra.push(pv ? 'Kỳ trước ' + dshow(pv.from) + '–' + dshow(pv.to) + ' (' + (ST_NAME[pv.status] || pv.status) + '): tổng ' + JSON.stringify(pv.totals) : 'Chưa có kỳ trước để so.'); }
+    { const kc = ktChangesTxt(s, X); if (kc) extra.push('THAY ĐỔI CỦA KẾ TOÁN so với raw (kiểm kỹ từng thay đổi, nêu thay đổi nào không có căn cứ):\n' + kc); }
     const ckN = has('checks') ? ck : 'Chỉ số lượng (Kế toán, CAO đã xử lý chi tiết): ' + (X.checks.map((c) => c.label + ': ' + c.rows.length + ' dòng').join('; ') || 'không có');
     const topN = (has('top') ? top : '(không gửi: ngoài trọng tâm của bạn)') + (extra.length ? '\n' + extra.join('\n') : '');
     const others = Object.entries(s.reviews || {}).filter(([r]) => r !== d.r);
@@ -1938,7 +1995,71 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 /* file bảng kê gửi khách: theo mẫu agent dựng (file mẫu của khách nếu có).
    opt.forCustomer: bản gửi khách bỏ các sheet nội bộ (template.internalSheets, mặc định "CẢNH BÁO"); bản tải về giữ đủ để kế toán kiểm. */
 const INTERNAL_SHEETS = ['CẢNH BÁO'];
+
+/* ===== so bản nộp với raw ban đầu; thay đổi của kế toán; bản Excel sửa tay ===== */
+const rawKey = (o) => [o['Số vé'] || o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch'] || o['Trip ID'] || '', C.norm(o['Họ và tên Khách'] || ''), String(o['Ngày giao dịch'] || '').slice(0, 10), o['Tên khách sạn'] || ''].join('|');
+function rawChange(L) {
+  if (!L || !(L.baseF || []).length && !(L.baseH || []).length) return null;
+  const out = { added: [], removed: [], changed: [] };
+  [['Vé', L.baseF || [], (L.fullF || []).concat(L.exF || [])], ['Phòng', L.baseH || [], (L.fullH || []).concat(L.exH || [])]].forEach(([k, B, N]) => {
+    const m = {}; B.forEach((o) => { (m[rawKey(o)] = m[rawKey(o)] || []).push(o); });
+    N.forEach((o) => { const a = m[rawKey(o)]; if (!a || !a.length) { out.added.push({ k, o }); return; } const b = a.shift(); if (Math.abs(C.num(b['Tổng thành tiền']) - C.num(o['Tổng thành tiền'])) >= 1) out.changed.push({ k, o, from: C.num(b['Tổng thành tiền']) }); });
+    Object.values(m).forEach((a) => a.forEach((o) => out.removed.push({ k, o })));
+  });
+  out.n = out.added.length + out.removed.length + out.changed.length; return out;
+}
+const rawBrief = (o) => [o['Số vé'] || o['Mã giao dịch'] || '', o['Họ và tên Khách'] || '', o['Tên khách sạn'] || o['Tên dịch vụ (Hành trình)'] || '', vnd(C.num(o['Tổng thành tiền'])) + 'đ'].filter(Boolean).join(' · ');
+function ktChanges(s, X) {
+  const E = s.edits || {}; const rows = Object.entries(E.rows || {}).filter(([, e]) => Object.keys(e.f || {}).length); const rs = Object.entries(E.restore || {});
+  const sm = (s.build || {}).summary || {}; const exN = ['flight', 'hotel'].reduce((a, k) => a + ((sm[k] || {}).excluded || []).reduce((b, e) => b + e.n, 0), 0);
+  const man = Object.entries(X.rn || {}).filter(([, v]) => v.act === 'exclude');
+  return { rows, rs, exN, man, rc: rawChange(X.L0), mf: s.manualFile || null };
+}
+function ktChangesTxt(s, X) {
+  const c = ktChanges(s, X); const out = [];
+  if (c.rows.length) out.push('Kế toán sửa ' + c.rows.length + ' dòng: ' + c.rows.slice(0, 15).map(([id, e]) => id + ' ' + Object.entries(e.f).map(([f, v]) => f + '=' + v).join(', ') + ' (lý do: ' + e.note + ')').join('; '));
+  if (c.rs.length) out.push('Kế toán đưa lại ' + c.rs.length + ' dòng agent đã loại: ' + c.rs.slice(0, 15).map(([x, e]) => x + ' (' + e.note + ')').join('; '));
+  if (c.rc && c.rc.n) out.push('So với raw ban đầu (lần tải đầu), raw hiện tại: thêm ' + c.rc.added.length + ', bớt ' + c.rc.removed.length + ', đổi tiền ' + c.rc.changed.length + ' dòng. ' + c.rc.added.slice(0, 5).map((x) => '+ ' + rawBrief(x.o)).concat(c.rc.removed.slice(0, 5).map((x) => '− ' + rawBrief(x.o))).concat(c.rc.changed.slice(0, 5).map((x) => '~ ' + rawBrief(x.o) + ' (trước ' + vnd(x.from) + 'đ)')).join('; '));
+  if (c.mf) out.push('Kế toán tải bản Excel tự sửa (' + c.mf.name + '), khác bản hệ thống ' + (c.mf.n || 0) + ' ô: ' + (c.mf.diff || []).slice(0, 20).map((x) => x.sheet + '!' + x.cell + ' ' + x.a + ' → ' + x.b).join('; ') + '. File này sẽ gửi khách.');
+  return out.join('\n');
+}
+/* thẻ "Kế toán đã thay đổi" cho mọi vai trò ở tab Kiểm tra; với kế toán đang soạn có thêm nút làm */
+function changesCard(s, X, forKt) {
+  const c = ktChanges(s, X); const any = c.rows.length || c.rs.length || (c.rc && c.rc.n) || c.mf;
+  if (!any && !forKt) return '';
+  const li = (t, href) => '<div class="row small" style="gap:8px;padding:4px 0"><span style="flex:1">' + t + '</span>' + (href ? '<a class="lnk small" href="' + href + '">Xem</a>' : '') + '</div>';
+  const body = (c.exN ? li('Agent loại <b>' + c.exN + '</b> dòng raw theo quy tắc khi dựng' + (c.rs.length ? '; kế toán đưa lại <b>' + c.rs.length + '</b>' : '') + '. ' + (forKt ? 'Không đồng ý dòng nào thì bấm "Đưa lại".' : ''), '#st-' + s.id + '-ve') : '')
+    + (c.rows.length ? li('Kế toán sửa <b>' + c.rows.length + '</b> dòng trên giao diện (tô vàng, có lý do từng dòng)', '#st-' + s.id + '-ve') : '')
+    + (c.man.length ? li('Loại tay <b>' + c.man.length + '</b> dòng') : '')
+    + (c.rc && c.rc.n ? '<details class="small" style="padding:4px 0"><summary>Raw đã tải lại khác <b>raw ban đầu</b>: thêm ' + c.rc.added.length + ', bớt ' + c.rc.removed.length + ', đổi tiền ' + c.rc.changed.length + ' dòng</summary><div class="col" style="gap:2px;max-height:200px;overflow:auto;margin-top:6px">' + c.rc.added.map((x) => '<span>+ ' + esc(x.k + ' ' + rawBrief(x.o)) + '</span>').concat(c.rc.removed.map((x) => '<span class="muted">− ' + esc(x.k + ' ' + rawBrief(x.o)) + '</span>')).concat(c.rc.changed.map((x) => '<span>~ ' + esc(x.k + ' ' + rawBrief(x.o)) + ' <span class="muted">(trước ' + vnd(x.from) + 'đ)</span></span>')).join('') + '</div></details>' : '')
+    + (c.mf ? '<details class="small" style="padding:4px 0"' + (forKt ? '' : ' open') + '><summary>Bản Excel kế toán tự sửa <b>' + esc(c.mf.name) + '</b> (' + esc(pname(c.mf.by)) + ', ' + tshow(c.mf.at) + '): khác bản hệ thống <b>' + (c.mf.n || 0) + '</b> ô · file này sẽ gửi khách</summary><div class="tw" style="max-height:220px;overflow:auto;margin-top:6px"><table class="mini"><thead><tr><th>Sheet</th><th>Ô</th><th>Bản hệ thống</th><th>Bản kế toán</th></tr></thead><tbody>' + (c.mf.diff || []).map((x) => '<tr><td>' + esc(x.sheet) + '</td><td class="mono">' + esc(x.cell) + '</td><td class="mono">' + esc(x.a) + '</td><td class="mono"><b>' + esc(x.b) + '</b></td></tr>').join('') + '</tbody></table></div></details>' + (forKt ? '<div class="row" style="gap:6px"><a class="btn sm ghost" href="/_blob/' + esc(c.mf.assetId) + '" target="_blank" rel="noopener">Mở file</a><button class="btn sm ghost" data-a="mf-drop" data-id="' + s.id + '">Bỏ, dùng bản hệ thống</button></div>' : '') : '')
+    + (forKt ? '<div class="row" style="gap:6px;flex-wrap:wrap;padding-top:6px"><a class="btn sm" href="#st-' + s.id + '-ve" data-a="ld-on">Rà và sửa từng dòng</a><button class="btn sm ghost" data-a="st-rebuild" data-id="' + s.id + '" title="Sửa file raw gốc rồi tải lên; agent dựng lại, raw ban đầu vẫn giữ để đối chiếu">Tải raw đã sửa</button><label class="btn sm ghost" style="cursor:pointer" title="Tải bảng kê về, sửa trong Excel rồi tải lên; file này sẽ dùng để gửi khách">Tải bảng kê Excel đã sửa<input type="file" accept=".xlsx" hidden data-mfile="' + s.id + '"></label></div>' : '');
+  return forKt ? body : '<section class="card" style="gap:4px"><div class="row"><h2>Kế toán đã thay đổi so với raw</h2><span class="sp small muted">Cấp duyệt và agent của họ đều thấy</span></div>' + body + '</section>';
+}
+async function onManualFile(sid, f) {
+  const s = stOf(sid); if (!f) return; if (!assets) return toast('Trang này chưa lưu được file');
+  S.busy['mf' + sid] = 'Đang đọc bản Excel…'; render();
+  try {
+    const buf = await f.arrayBuffer(); const a = await assets.upload(new Blob([buf], { type: XLSX_MIME }));
+    let diff = [], n = 0;
+    try { const sys = await buildFile(Object.assign({}, s, { manualFile: null }), { system: true }); const A1 = XLSX.read(await sys.blob.arrayBuffer(), { type: 'array' }); const B1 = XLSX.read(buf, { type: 'array' });
+      const val = (c) => (c == null ? '' : typeof c.v === 'number' ? String(Math.round(c.v * 100) / 100) : String(c.v == null ? '' : c.v).trim());
+      new Set(A1.SheetNames.concat(B1.SheetNames)).forEach((sn) => { const wa = A1.Sheets[sn], wb2 = B1.Sheets[sn]; if (!wa || !wb2) { n++; if (diff.length < 200) diff.push({ sheet: sn, cell: '-', a: wa ? 'có sheet' : 'không có', b: wb2 ? 'có sheet' : 'không có' }); return; }
+        const keys = new Set(Object.keys(wa).concat(Object.keys(wb2)).filter((k) => k[0] !== '!')); keys.forEach((k) => { const x = val(wa[k]), y = val(wb2[k]); if (x !== y) { n++; if (diff.length < 200) diff.push({ sheet: sn, cell: k, a: x.slice(0, 60), b: y.slice(0, 60) }); } }); });
+    } catch (e) { diff = [{ sheet: '-', cell: '-', a: 'Không so được với bản hệ thống', b: String(e.message || e).slice(0, 80) }]; }
+    await save('statements/' + sid, { manualFile: { assetId: a.id, name: f.name, by: S.me.id, at: nowISO(), n, diff } }, true); logEv(s.wf, 'tải bảng kê Excel tự sửa', f.name + ' · khác ' + n + ' ô', sid);
+    toast(n ? 'Đã tải; khác bản hệ thống ' + n + ' ô. File này sẽ dùng để gửi khách' : 'Đã tải; giống bản hệ thống');
+  } catch (e) { toast('Chưa tải được: ' + ((e && e.message) || 'lỗi')); }
+  finally { S.busy['mf' + sid] = 0; render(); }
+}
 async function buildFile(s, opt) {
+  /* kế toán tải bản Excel đã sửa: dùng đúng file đó để tải về và gửi khách (bỏ sheet nội bộ khi gửi) */
+  if (s.manualFile && s.manualFile.assetId && !(opt && opt.system)) {
+    const r = await fetch('/_blob/' + s.manualFile.assetId); if (!r.ok) throw new Error('Không mở được bản Excel kế toán tải lên');
+    let buf = await r.arrayBuffer();
+    if (opt && opt.forCustomer) { try { const EJ = await loadExcelJS(); const wb = new EJ.Workbook(); await wb.xlsx.load(buf); const rm = ((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS; wb.worksheets.filter((w) => rm.includes(w.name)).forEach((w) => wb.removeWorksheet(w.id)); buf = await wb.xlsx.writeBuffer(); } catch (e) { /* giữ nguyên file */ } }
+    return { blob: new Blob([buf], { type: XLSX_MIME }), name: fileName(s) };
+  }
   const X = stState(s); if (X.empty) throw new Error('Chưa có dòng');
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
@@ -2151,7 +2272,11 @@ function vAgent(id) {
     + '<span class="col" style="gap:2px;padding:12px;border-radius:12px;background:var(--color-surface-secondary)"><span class="small muted">Ví dụ mới (người quyết khác agent)</span><b style="font-size:24px;line-height:32px">' + exNew + '</b><span class="small muted">có lý do, thêm được vào skill</span></span>'
     + '<span class="col" style="gap:2px;padding:12px;border-radius:12px;background:var(--color-surface-accent)"><span class="small muted">Đề xuất</span>' + (sugSk && sugSk.n ? '<b class="small">Thêm ' + sugSk.n + ' ví dụ vào skill ' + esc(sugSk.k.name) + '</b><a class="small" href="#skill-' + esc(sugSk.k.id) + '-soan">Mở trình soạn</a>' : '<b class="small">Chưa có</b><span class="small muted">Khi người quyết khác agent, gợi ý nâng skill hiện ở đây.</span>') + '</span></div>'
     + (dis.length ? '<details><summary class="small">Quyết định gần đây của người (' + dis.length + ')</summary><div class="list" style="margin-top:8px">' + dis.slice(-12).reverse().map(({ s, f }) => '<div class="small">' + tag(f.decision.v === 'agree' ? 'Đồng ý' : 'Không đồng ý', f.decision.v === 'agree' ? 'ok' : 'warn') + ' <b>' + esc(f.title) + '</b> · <a href="#st-' + s.id + '">' + esc(stLabel(s)) + '</a>' + (f.decision.note ? '<div class="muted">' + esc(pname(f.decision.by)) + ': ' + esc(f.decision.note) + '</div>' : '') + '</div>').join('') + '</div></details>' : '') + '</section>';
-  return '<div class="col" style="gap:16px;max-width:1080px">' + head + kenh + '<div class="g2" style="align-items:start">' + chiTiet + '<div class="col" style="gap:16px">' + skBox + quyen + '</div></div>' + moHinh + the + mucDung + soul + hl + '</div>';
+  /* gọn: chia tab, mỗi tab vừa một màn hình */
+  const AT = [['tq', 'Tổng quan'], ['cauhinh', 'Cấu hình'], ['hieuqua', 'Hiệu quả']]; const atb = S.draft['agt-' + id] || 'tq';
+  const anav = '<nav class="tabs">' + AT.map(([k, l]) => '<a href="#agent-' + id + '" data-a="agt" data-id="' + id + '" data-v="' + k + '" class="' + (atb === k ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>';
+  const abody = atb === 'cauhinh' ? moHinh + the + soul + kenh : atb === 'hieuqua' ? mucDung + hl : '<div class="g2" style="align-items:start">' + chiTiet + '<div class="col" style="gap:16px">' + skBox + quyen + '</div></div>';
+  return '<div class="col" style="gap:16px;max-width:1080px">' + head + anav + abody + '</div>';
 }
 A['ag-pause'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const p = a.status === 'paused'; await save('agents/' + d.id, { status: p ? 'active' : 'paused' }, true); logEv('', p ? 'chạy lại agent' : 'tạm dừng agent', a.name); toast(p ? 'Agent chạy lại.' : 'Đã tạm dừng. Bước được gắn dùng agent mặc định của mẫu cho tới khi chạy lại.'); };
 A['ag-own-open'] = (d) => { S.draft['ag-own-' + d.id] = 1; S.draft['ag-menu-' + d.id] = 0; render(); };
@@ -3321,7 +3446,7 @@ function vThreads(id, sub) {
   const left = chatLeft(id, sub, t, curAg);
   let main;
   if (id === 'viec') main = vBoard();
-  else if (id === 'tr') { const s2 = stOf(sub); main = s2 ? '<section class="card" style="padding:0;gap:0"><div class="row chathead"><span class="col" style="gap:0;flex:1;min-width:0"><b class="ell">Trao đổi · Bảng kê ' + esc(stLabel(s2)) + '</b><span class="small muted ell">' + esc((wfOf(s2.wf) || {}).name || '') + ' · ' + esc(stName(s2)) + '</span></span>' + chatMenu('tr:' + s2.id, 'tr:' + s2.id, [['#st-' + s2.id, 'Mở bảng kê']]) + '<a class="btn ghost sm" href="#st-' + s2.id + '">Mở bảng kê</a></div><div style="padding:12px 16px">' + vStTalk(s2) + '</div></section>' : '<div class="empty">Không mở được (bảng kê đã xoá hoặc bạn không còn quyền xem).</div>'; }
+  else if (id === 'tr') { const s2 = stOf(sub); main = s2 ? '<section class="card" style="padding:0;gap:0"><div class="row chathead"><span class="col" style="gap:0;flex:1;min-width:0"><b class="ell">Trao đổi · Bảng kê ' + esc(stLabel(s2)) + '</b><span class="small muted ell">' + esc((wfOf(s2.wf) || {}).name || '') + ' · ' + esc(stName(s2)) + '</span></span>' + chatMenu('tr:' + s2.id, 'tr:' + s2.id, [['#st-' + s2.id, 'Mở bảng kê']]) + '<a class="btn ghost sm" href="#st-' + s2.id + '">Mở bảng kê</a></div>' + vStTalk(s2, true) + '</section>' : '<div class="empty">Không mở được (bảng kê đã xoá hoặc bạn không còn quyền xem).</div>'; }
   else if (id === 'c') { const c = ctxFromKey(chatKeyOfRoute()); main = c ? chatPanel(c, true) : '<div class="empty">Không mở được cuộc chat này (bảng kê hoặc hợp đồng đã xoá, hoặc bạn không còn quyền xem).</div>'; }
   else if (isDm) main = vMyChat(sub || (curAg ? curAg.id : null));
   else if (id === 'moi' || (!t && D['th-new'])) {
@@ -3414,7 +3539,7 @@ A['mail-prev'] = (d) => {
   const line = (l, v) => '<div class="row small" style="gap:8px;align-items:flex-start"><b style="min-width:72px">' + l + '</b><span style="flex:1">' + v + '</span></div>';
   modal('<h2>Xem trước email gửi khách</h2><span class="small muted">Theo mẫu thư gửi bảng kê của Tuân thủ. Chỉ xem, không gửi.</span>'
     + '<div class="col" style="gap:6px">' + (cts.to.length ? line('Gửi tới', esc(cts.to.join(', '))) : '<div class="alert warn small col" style="gap:8px"><span>Hợp đồng chưa có email nhận. Nhập ở đây để lưu vào hợp đồng (Dataroom).</span><label class="f">Gửi tới<input type="text" id="pv-to" placeholder="email1@khach.vn, email2@khach.vn"></label><label class="f">CC<input type="text" id="pv-cc" value="' + esc(cts.cc.join(', ')) + '"></label><div class="row"><button class="btn sm pri" data-m="save">Lưu vào hợp đồng</button></div></div>') + line('CC', cts.cc.length ? esc(cts.cc.join(', ')) : '<span class="muted">không có</span>') + line('Tiêu đề', esc(mailSubj(s))) + line('Đính kèm', esc(fileName(s))) + '</div>'
-    + '<iframe title="Xem trước email" style="width:100%;height:520px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe>'
+    + '<iframe title="Xem trước email" style="width:100%;height:min(520px,calc(100vh - 320px));min-height:300px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe>'
     + '<div class="row"><button class="btn" data-m="copy">Chép tiêu đề và nội dung</button><button class="btn pri sp" data-m="close">Đóng</button></div>',
     async (a, m, close) => { if (a === 'save') { const list = (id) => String((m.querySelector(id) || {}).value || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean); const to = list('#pv-to'), cc = list('#pv-cc'); if (!to.length) return toast('Nhập email người nhận'); const bad = to.concat(cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!X.ct) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(X.ct, to, cc); close(); setTimeout(() => A['mail-prev'](d), 400); return; } if (a === 'copy') { try { await navigator.clipboard.writeText(mailSubj(s) + '\n\n' + mailPlain(s)); toast('Đã chép'); } catch (e) { toast('Không chép được'); } } });
 };
@@ -3511,7 +3636,7 @@ function mailInline(s, X) {
     : '<div class="col" style="gap:6px" class="small"><div class="small"><b>Gửi tới</b> ' + (cts.to.length ? esc(cts.to.join(', ')) : '<span class="muted">chưa có</span>') + '</div><div class="small"><b>CC</b> ' + (cts.cc.length ? esc(cts.cc.join(', ')) : '<span class="muted">không có</span>') + '</div><div class="small"><b>Tiêu đề</b> ' + esc(mailSubj(s)) + '</div><div class="small"><b>Đính kèm</b> ' + esc(fileName(s)) + '</div></div>';
   const send = canSend ? '<div class="row">' + (busy ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(busy) + '</span>' : '<span class="small muted" style="flex:1">Gửi từ hộp Gmail của bạn (Gmail đã kết nối với Claude), kèm file bảng kê. Lần đầu Claude sẽ hỏi cho phép. Gửi xong bảng kê tự chuyển sang "Đã gửi, chờ khách".</span>') + '<button class="btn pri" data-a="mail-send" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi email ngay</button></div>' : '';
   return '<section class="card">' + head + status + fields + send
-    + '<iframe title="Xem trước email gửi khách" style="width:100%;height:600px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
+    + '<iframe title="Xem trước email gửi khách" style="width:100%;height:min(600px,calc(100vh - 320px));min-height:300px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
 }
 const mailVals = (s) => { const id = s.id; const X = stState(s); const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] }; const g = (k, def) => { const el = $('#ms-' + k + '-' + id); return el ? el.value : dv('ms-' + k + '-' + id, def); }; return { X, to: mailList(g('to', cts.to.join(', '))), cc: mailList(g('cc', cts.cc.join(', '))), sj: String(g('sj', mailSubj(s)) || '').trim() || mailSubj(s), save: dv('ms-save-' + id, true) !== false }; };
 A['mail-save2'] = async (d) => { const s = stOf(d.id); const v = mailVals(s); const bad = v.to.concat(v.cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!v.X.ct || !v.X.ct.id) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(v.X.ct, v.to, v.cc); };
@@ -3782,7 +3907,7 @@ function stTimeline(s) {
   (S.evs || []).filter((e) => e.target === s.id && !skip.test(e.act || '')).forEach((e) => out.push({ at: e.at, k: 'ev', e }));
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
-function vStTalk(s) {
+function vStTalk(s, compact) {
   const tl = stTimeline(s); const ths = (S.ths || []).filter((t) => t.target && t.target.kind === 'st' && t.target.id === s.id && (t.members || []).includes(S.me.id));
   const ppl = stPeople(s).filter((u) => u !== S.me.id); const ags = stAgentsFor(s);
   const line = (x) => {
@@ -3794,6 +3919,12 @@ function vStTalk(s) {
     return '<div class="row" style="gap:8px;align-items:flex-start">' + (c.r === 'a' ? '<span class="av ai sm">' + esc(agIni(c.agentName || 'AI')) + '</span>' : avatar(c.uid, 'sm')) + '<span class="col" style="gap:2px;flex:1"><span class="small"><b>' + esc(c.r === 'a' ? c.agentName : pname(c.uid)) + '</b> <span class="muted">· ' + tshow(c.at) + '</span></span><div class="bubble' + (c.r === 'a' ? ' ai' : '') + '" style="max-width:100%">' + fmtAt(fmtMd(c.t)) + '</div></span></div>';
   };
   const open = stOpenTalk(s);
+  const inner = ''
+    + (open.length ? '<div class="alert warn small">' + open.map((o) => esc(pname(o.c.uid)) + ' hỏi ' + esc(pname(o.u)) + ', chưa trả lời').join(' · ') + '</div>' : '')
+    + '<div class="col talkbody" id="stc-body" style="gap:12px">' + (tl.map(line).join('') || '<span class="small muted">Chưa có gì.</span>') + (S.busy['stc' + s.id] ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy['stc' + s.id]) + '</span>' : '') + '</div>'
+    + '<div class="col" style="gap:6px;border-top:1px solid var(--color-border-secondary);padding-top:12px"><textarea id="stc-in" rows="2" placeholder="Bình luận… gõ @tên người để báo họ, @tên-agent để agent trả lời ngay tại đây">' + esc(S.draft['stc-in'] || '') + '</textarea>'
+    + '<div class="row" style="gap:4px;flex-wrap:wrap"><span class="small muted">Gắn tên:</span>' + ppl.map((u) => '<button type="button" class="lnk small" data-a="stc-at" data-v="' + esc(personHandle(u)) + '">' + esc(personHandle(u)) + '</button>').join(' ') + ags.map((a) => '<button type="button" class="lnk small" data-a="stc-at" data-v="' + esc(agHandle(a)) + '">' + esc(agHandle(a)) + '</button>').join(' ') + '<span class="sp"></span><button class="btn pri sm" data-a="stc-send" data-id="' + s.id + '"' + (S.busy['stc' + s.id] ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div></div>';
+  if (compact) return '<div class="col" style="gap:12px;padding:12px 16px">' + inner + '</div>';
   return '<div class="g75" style="align-items:start"><section class="card" style="gap:12px"><div class="row"><h2>Trao đổi &amp; lịch sử</h2><span class="sp small muted">Ai xem được bảng kê thì thấy mục này</span></div>'
     + (open.length ? '<div class="alert warn small">' + open.map((o) => esc(pname(o.c.uid)) + ' hỏi ' + esc(pname(o.u)) + ', chưa trả lời').join(' · ') + '</div>' : '')
     + '<div class="col talkbody" id="stc-body" style="gap:12px">' + (tl.map(line).join('') || '<span class="small muted">Chưa có gì.</span>') + (S.busy['stc' + s.id] ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy['stc' + s.id]) + '</span>' : '') + '</div>'
@@ -4196,7 +4327,7 @@ A['ct-imp'] = (d) => {
     });
 };
 A['side-tg'] = () => { S.sideMin = !S.sideMin; try { localStorage.setItem('hdbk-side-min', S.sideMin ? '1' : '0'); } catch (e) { /* bỏ qua */ } renderSide(); };
-A['prc-go'] = (d) => { const e = document.getElementById('prc-' + d.id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+A['prc-go'] = (d) => { S.draft['ctt-' + d.id] = 'phi'; render(); const e = document.getElementById('prc-' + d.id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 A['prc-edit'] = (d) => { S.draft['prc-ed-' + d.id] = 1; render(); };
 A['prc-cancel'] = (d) => { prcClear(d.id); render(); };
 A['prc-set'] = (d) => { S.draft[d.k] = d.v; render(); };

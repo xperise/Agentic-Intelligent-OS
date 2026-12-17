@@ -37,6 +37,27 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Kế toán sửa bảng kê trên giao diện / bằng Excel; so với raw ban đầu; gọn giao diện**
+  - Kế toán sửa trên giao diện (`s.edits`, áp trong `stState` qua `applyEdits`; raw gốc giữ ở `S.lines`, `X.L0`):
+    - "Đưa lại" dòng agent loại khi dựng (`row-restore`/`row-unrestore`, `edits.restore['xf3']`).
+    - "Sửa dòng" (`row-edit`: tên, phòng ban, hành trình/khách sạn, số vé, hoá đơn, ghi chú, thành tiền; bắt buộc lý do; `edits.rows['f0'].f`).
+    - "Về đúng như raw" (`row-raw`).
+    - Tổng tính lại khi lưu. Dòng đưa lại cũng vào file bảng kê (template dùng `L.fullF` đã áp sửa).
+  - Raw ban đầu: lần dựng đầu lưu `stlines` kind `BF`/`BH` (raw trong kỳ, gồm dòng bị loại). Không xoá khi tải raw đã sửa hay dựng lại. `rawChange()` so khoá (số vé/mã + tên + ngày) → thêm/bớt/đổi tiền.
+  - Bản Excel kế toán tự sửa (`onManualFile`, input `data-mfile`):
+    - Lưu asset ở `s.manualFile` {assetId, name, n, diff}. So từng ô với bản hệ thống (`buildFile(..., {system:true})`).
+    - `buildFile` dùng file này để tải về và gửi khách (bỏ sheet nội bộ khi gửi). Sửa trên giao diện hoặc tải lại raw thì bỏ file này (`mf-drop` bỏ tay).
+  - Một chỗ cho kế toán: khung Nộp có mục "Thay đổi so với raw" (`changesCard(s, X, true)`):
+    - Số dòng agent loại / đã đưa lại / đã sửa, raw tải lại khác raw ban đầu, bản Excel tự sửa.
+    - Nút "Rà và sửa từng dòng" (mở Chi tiết bảng kê, lọc dòng khác raw), "Tải raw đã sửa", "Tải bảng kê Excel đã sửa".
+    - Bị trả về thì sửa tại chỗ rồi nộp lại như cũ.
+  - Cấp duyệt: tab Kiểm tra có thẻ "Kế toán đã thay đổi so với raw". Agent rà soát nhận thêm `ktChangesTxt` (sửa, đưa lại, raw tải lại, bản Excel) để kiểm căn cứ.
+  - Gọn giao diện:
+    - Hợp đồng chia tab Tham số / Phí & chiết khấu / Gửi bảng kê / Lịch sử (`ctt`). Bảng tham số và trang PDF cuộn trong khung.
+    - Agent chia tab Tổng quan / Cấu hình / Hiệu quả (`agt`).
+    - Khung Nộp: mục đã xong thu thành một dòng (`gateItem` 4 tham số).
+    - Khung xem email cao theo màn hình. Thanh các bước một hàng. Trao đổi trong Trò chuyện không lồng thẻ (`vStTalk(s, true)`).
+
 - 2026-12-17 — **Thanh các bước của bảng kê gọn một hàng**
   - Mỗi ô 3 dòng một hàng chữ (tên bước · người + giờ · agent), cắt "…" khi dài, rê chuột xem đủ (`title`). Email chỉ giữ phần trước @, giờ bỏ năm. "Agent của CAO" → "Agent CAO".
   - CSS `.chain`: không xuống dòng, ô co đều (`flex:1 1 0; min-width:96px`), cuộn ngang nếu màn hình hẹp.
