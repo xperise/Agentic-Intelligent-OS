@@ -37,6 +37,15 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Thẻ "Phí dịch vụ & chiết khấu kỳ này" khớp bảng kê (Toshiba T11)**
+  - Giá trị dịch vụ lấy trước phí, từ raw `Thành tiền` qua `L.fullF`/`L.fullH`. Nếu thiếu thì lấy `Tổng thành tiền − Tổng phí dịch vụ`. Trước đây lấy `Tổng thành tiền` (đã gồm phí) nên phí % bị tính trên cả phí.
+  - Áp dụng cho cả chi tiêu ở nhóm chiết khấu.
+  - Phí vé "theo từng vé" tính mỗi chiều bay: vé khứ hồi (tên có "khứ hồi" hoặc có Ngày về) tính 2 lần, giống back-office. Nhãn mức đổi thành "đ/vé/chiều".
+  - Thêm cột "Phí trên raw" (tổng `Tổng phí dịch vụ` back-office đã tính, bảng kê gửi khách dùng số này) và nhãn "Lệch" khi biểu khác raw.
+  - Kiểm bằng raw Toshiba T11, theo biểu ra đúng số raw:
+    - KS nội địa: 1% × 129.489.345 = 1.294.893.
+    - Vé nội địa: 69 khứ hồi × 40.000 + 38 một chiều × 20.000 = 3.520.000.
+
 - 2026-12-17 — **Lấy hợp đồng đã kích hoạt từ workflow khác (ví dụ từ workflow test sang workflow chính thức)**
   - Nút "Lấy hợp đồng từ workflow khác":
     - Luôn có ở tab Hợp đồng.
