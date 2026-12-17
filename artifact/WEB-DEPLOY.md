@@ -37,6 +37,23 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Đối chiếu raw → bảng kê final; phân quyền xem workflow; Skills cho người dùng; agent nhiều workflow**
+  - Thẻ "Đối chiếu raw → bảng kê final" (`reconCard`) ở đầu tab Kiểm tra & agent, theo từng dịch vụ:
+    - Raw của khách trong kỳ (số dòng, tiền).
+    - Trừ từng nhóm dòng agent loại theo quy tắc hợp đồng / hồ sơ khách (lý do, số dòng, tiền, mã ví dụ, nút Hỏi agent).
+    - Trừ dòng người loại tay.
+    - Ra bảng kê final, gắn nhãn Khớp hoặc Lệch.
+    - Kèm phí dịch vụ và chiết khấu theo hợp đồng, và kết quả khớp hoá đơn MISA.
+    - Số lấy từ `build.summary`.
+  - Phân quyền xem:
+    - `S._wfs`/`_cts`/`_sts` là bản đủ. `S.wfs`/`cts`/`sts` chỉ còn workflow mình thiết lập hoặc giữ vai trò (`wfVisible`), cùng hợp đồng và bảng kê của chúng.
+    - Chủ tổ chức vẫn thấy hết.
+    - Người chưa ở workflow nào thấy thông báo "Bạn chưa được thêm vào workflow nào".
+  - Skills cho người dùng:
+    - Menu người dùng có Skills, lọc mặc định "Agent của tôi dùng".
+    - `canSkill(k)` cho sửa skill mà agent của mình đang dùng, lưu thẳng phiên bản mới, không cần duyệt.
+  - Agent gắn ở nhiều workflow: `agentUses`/`agWf` xếp workflow đang chạy và kích hoạt gần nhất lên trước. Danh sách Trợ lý hiện đủ mọi workflow, không chỉ workflow đầu.
+
 - 2026-12-17 — **Phí kỳ này khớp tuyệt đối số bảng kê (bỏ lệch 1 đ)**
   - `pricingCalc` tính từng dòng và làm tròn từng dòng đúng công thức mẫu bảng kê:
     - Phí %: phí chưa VAT = ROUND(Thành tiền chưa VAT × %), VAT phí = ROUND(phí × VAT%).

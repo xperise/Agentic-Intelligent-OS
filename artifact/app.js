@@ -35,7 +35,7 @@ const BASE_ROLE_N = ROLES.length;
 /* vai trò tự tạo trong từng workflow (wf.customRoles) được nạp vào danh sách vai trò chung */
 function syncRoles() {
   ROLES.length = BASE_ROLE_N; const seen = new Set(ROLES.map((r) => r.id));
-  S.wfs.forEach((w) => (w.customRoles || []).forEach((r) => { if (seen.has(r.id)) return; seen.add(r.id); ROLES.push({ id: r.id, name: r.name, req: false, custom: true, wf: w.id, agent: 'Agent ' + r.name, steps: [] }); RNAME[r.id] = r.name; if (typeof CZ_ROLE !== 'undefined') CZ_ROLE[r.id] = r.name; }));
+  (S._wfs || S.wfs).forEach((w) => (w.customRoles || []).forEach((r) => { if (seen.has(r.id)) return; seen.add(r.id); ROLES.push({ id: r.id, name: r.name, req: false, custom: true, wf: w.id, agent: 'Agent ' + r.name, steps: [] }); RNAME[r.id] = r.name; if (typeof CZ_ROLE !== 'undefined') CZ_ROLE[r.id] = r.name; }));
 }
 const rolesOfWf = (wf) => ROLES.filter((r) => !r.custom || r.wf === (wf && wf.id));
 const MODELS = [
@@ -126,6 +126,12 @@ const ctOf = (id) => S.cts.find((c) => c.id === id);
 const stOf = (id) => S.sts.find((s) => s.id === id);
 const isAdmin = (wf) => !!(S.me && wf && ((wf.admins || []).includes(S.me.id) || wf.createdBy === S.me.id || (S.me.email && (wf.adminEmails || []).some((e) => String(e).toLowerCase() === String(S.me.email).toLowerCase())))) || S.owner;
 const inRole = (wf, r) => { if (!S.me || !wf || !wf.roles || !wf.roles[r]) return false; return (wf.roles[r].people || []).some((p) => p.uid === S.me.id || (p.email && S.me.email && p.email.toLowerCase() === S.me.email.toLowerCase())); };
+/* phân quyền xem: chỉ thấy workflow mình thiết lập hoặc giữ vai trò (chủ tổ chức thấy hết), cùng hợp đồng và bảng kê của các workflow đó */
+const wfVisible = (w) => !!w && (isAdmin(w) || rolesOfWf(w).some((r) => inRole(w, r.id)));
+function visApply() {
+  const W = (S._wfs || S.wfs || []); S.wfs = W.filter(wfVisible); const ok = new Set(S.wfs.map((w) => w.id));
+  if (S._cts) S.cts = S._cts.filter((c) => ok.has(c.wf)); if (S._sts) S.sts = S._sts.filter((x) => ok.has(x.wf));
+}
 const canAct = (wf, r) => r === 'admin' ? isAdmin(wf) : (inRole(wf, r) || isAdmin(wf));
 const acts = (wf, r) => S.acting === r && canAct(wf, r);
 const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (isAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
@@ -154,9 +160,9 @@ async function start() {
   const err = (e) => { clearTimeout(timer); S.ready = true; S.loadNote = 'Mất kết nối kho dữ liệu (' + ((e && e.code) || 'lỗi') + ').'; render(); };
   db.doc('org/main').onSnapshot((s) => { S.org = s.exists ? Object.assign({}, s.data()) : null; fin('o', s); }, err);
   db.doc(TPL_DOC).onSnapshot((s) => { S.tplCfg = s.exists ? Object.assign({}, s.data()) : null; schedule(); }, () => {});
-  db.collection('workflows').onSnapshot((q) => { S.wfs = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); syncRoles(); needProfiles(S.wfs.flatMap((w) => [w.createdBy].concat(Object.values(w.roles || {}).flatMap((r) => (r.people || []).map((p) => p.uid))))); fin('w', q); }, err);
-  db.collection('contracts').onSnapshot((q) => { S.cts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); fin('c', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
-  db.collection('statements').onSnapshot((q) => { S.sts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); needProfiles(S.sts.flatMap((s) => (s.approvals || []).map((a) => a.uid))); fin('s', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
+  db.collection('workflows').onSnapshot((q) => { S._wfs = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); syncRoles(); visApply(); needProfiles(S._wfs.flatMap((w) => [w.createdBy].concat(Object.values(w.roles || {}).flatMap((r) => (r.people || []).map((p) => p.uid))))); fin('w', q); }, err);
+  db.collection('contracts').onSnapshot((q) => { S._cts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); visApply(); fin('c', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
+  db.collection('statements').onSnapshot((q) => { S._sts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); visApply(); needProfiles(S.sts.flatMap((s) => (s.approvals || []).map((a) => a.uid))); fin('s', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
   db.collection('skills').onSnapshot((q) => { S.skills = q.docs.map((d) => normSkill(Object.assign({ id: d.id }, d.data()))); S.skLoaded = 1; schedule(); }, () => {});
   db.collection('agents').onSnapshot((q) => { S.agents = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); needProfiles(S.agents.map((a) => a.owner)); schedule(); }, () => {});
   db.collection('threads').onSnapshot((q) => { S.ths = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); schedule(); }, () => {});
@@ -254,9 +260,9 @@ function roleBar(wf, rid) {
   return '<header class="wiz" style="padding-bottom:14px"><div class="row"><div class="col" style="gap:2px"><span class="small muted">Nhận vai trò · ' + esc(wf ? wf.name : '') + '</span><span style="font-size:18px;line-height:24px;font-weight:700">' + esc(RNAME[rid] || '') + '</span></div><a class="btn sp" href="#chat-viec">Để sau</a></div></header>';
 }
 const SNAV_FULL = [['#home', 'home', 'Tổng quan'], ['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#agents', 'spark', 'Agents'], ['#skills', 'layers', 'Skills'], ['#dataroom', 'folder', 'Dataroom'], ['#members', 'team', 'Thành viên'], ['#log', 'log', 'Nhật ký']];
-const SNAV_USER = [['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#dataroom', 'folder', 'Dataroom'], ['#agents', 'spark', 'Agent & cài đặt']];
+const SNAV_USER = [['#chat', 'chat', 'Trò chuyện'], ['#workflows', 'wf', 'Quy trình'], ['#dataroom', 'folder', 'Dataroom'], ['#agents', 'spark', 'Agent & cài đặt'], ['#skills', 'layers', 'Skills']];
 /* menu theo vai trò: người thiết lập và quản trị thấy đủ; người dùng thường 4 mục. Ẩn menu chỉ để gọn, quyền vẫn kiểm ở từng trang */
-const snav = () => (S.owner || S.wfs.some(isAdmin) || !S.wfs.length ? SNAV_FULL : SNAV_USER);
+const snav = () => (S.owner || S.wfs.some(isAdmin) || !(S._wfs || S.wfs).length ? SNAV_FULL : SNAV_USER);
 const NAV_OF = { home: '#home', workflows: '#workflows', wf: '#workflows', ct: '#workflows', hopdong: '#dataroom', st: '#workflows', bangke: '#workflows', stnew: '#workflows', mychat: '#chat', chat: '#chat', agents: '#agents', agent: '#agents', skills: '#skills', skill: '#skills', dataroom: '#dataroom', members: '#members', log: '#log' };
 function renderSide() {
   const cur = NAV_OF[route()[0]] || '#home';
@@ -396,12 +402,12 @@ function setupCheck(wf) {
 
 /* ================= danh sách workflow ================= */
 function vWorkflows() {
-  return '<div class="row" style="align-items:flex-end"><div class="col" style="gap:6px"><h1>Workflows</h1><p class="sub">Mọi workflow của công ty: đang chạy, đang thiết lập, tạm dừng. Bấm một workflow để vào xem, thao tác và kiểm tra.</p></div><a class="btn pri sp" href="#new">' + ic('plus', 's') + 'Tạo workflow mới</a></div>'
+  return '<div class="row" style="align-items:flex-end"><div class="col" style="gap:6px"><h1>Workflows</h1><p class="sub">' + (S.owner ? 'Mọi workflow của công ty' : 'Workflow bạn thiết lập hoặc giữ vai trò') + ': đang chạy, đang thiết lập, tạm dừng. Bấm một workflow để vào xem, thao tác và kiểm tra.</p></div><a class="btn pri sp" href="#new">' + ic('plus', 's') + 'Tạo workflow mới</a></div>'
     + (S.wfs.length ? S.wfs.map((w) => { const sts = S.sts.filter((s) => s.wf === w.id && s.status !== 'superseded'); const ppl = [w.createdBy].concat(ROLES.flatMap((r) => (((w.roles || {})[r.id] || {}).people || []).map((p) => p.uid))).filter((v, i, a) => v && a.indexOf(v) === i);
       return '<article class="card big" style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) auto;gap:20px;align-items:center;' + (w.status === 'active' ? 'border:2px solid var(--color-border-primary,var(--color-action-theme-primary))' : '') + '"><div class="col" style="gap:4px"><div class="row" style="gap:8px"><span style="font-size:17px;line-height:24px;font-weight:700">' + esc(w.name) + '</span>' + tag(w.status === 'active' ? 'Đang chạy' : w.status === 'paused' ? 'Tạm dừng' : 'Đang thiết lập', w.status === 'active' ? 'ok' : w.status === 'paused' ? '' : 'warn') + '</div><span class="small muted">Từ mẫu xperise · ' + (w.status === 'draft' ? 'dừng ở bước ' + (w.step || 1) + '/6' : 'kích hoạt ' + dshow(w.activatedAt)) + '</span><div class="row" style="gap:4px;margin-top:4px">' + ppl.slice(0, 6).map((u) => avatar(u, 'sm')).join('') + '<span class="small muted">' + ppl.length + ' người</span></div></div>'
         + '<div class="g4" style="gap:8px">' + [['Hợp đồng', S.cts.filter((c) => c.wf === w.id).length], ['Bảng kê đang chạy', sts.filter((s) => ['draft', 'returned', 'review', 'submitted', 'cao_ok', 'hod_ok', 'approved'].includes(s.status)).length], ['Đã gửi khách', sts.filter((s) => ['sent', 'confirmed', 'silent', 'disputed'].includes(s.status)).length], ['Lượt gọi AI', ((w.usage || {}).calls || 0)]].map(([l, n]) => '<span class="col" style="gap:0;padding:8px 10px;border-radius:10px;background:var(--color-surface-secondary)"><b style="font-size:18px;line-height:24px">' + n + '</b><span class="small muted">' + l + '</span></span>').join('') + '</div>'
         + (w.status === 'draft' ? '<div class="row" style="gap:6px;flex-wrap:nowrap">' + (isAdmin(w) ? '<button class="btn ghost sm dan" data-a="wf-del" data-id="' + w.id + '">Xoá</button>' : '') + '<a class="btn" href="#setup-' + w.id + '-' + (w.step || 1) + '">Tiếp tục thiết lập</a></div>' : '<a class="btn pri" href="#wf-' + w.id + '-tongquan">Mở workflow</a>') + '</article>'; }).join('')
-      : '<div class="empty">Chưa có workflow. <a class="btn pri" href="#new">Tạo workflow đầu tiên</a></div>')
+      : ((S._wfs || []).length && !S.owner ? '<div class="empty">Bạn chưa được thêm vào workflow nào. Nhờ người thiết lập workflow thêm bạn vào một vai trò.</div>' : '<div class="empty">Chưa có workflow. <a class="btn pri" href="#new">Tạo workflow đầu tiên</a></div>'))
     + '<p class="small muted" style="margin:0">Workflow, skill và agent đều là tài sản của công ty. Người tạo nghỉ thì workflow vẫn chạy, chỉ cần giao lại vai trò.</p>';
 }
 const RUN_ST = ['draft', 'returned', 'review', 'submitted', 'cao_ok', 'hod_ok', 'approved'];
@@ -891,7 +897,7 @@ function vStatement(id, tab) {
   const kpis = '<div class="g4">' + k('Tổng cộng (gồm VAT)', vnd(T.total), 'đ · chưa VAT ' + vnd(T.ex)) + k('Vé máy bay', vnd(T.flight), T.flightN + ' dòng') + k('Khách sạn', vnd(T.hotel), T.hotelN + ' dòng') + k('Đã loại khỏi bảng kê', Object.keys(X.ex).length, 'dòng, mỗi dòng có lý do') + '</div>';
   const tabs = '<nav class="tabs">' + STABS.map(([k2, l]) => '<a href="#st-' + id + '-' + k2 + '" class="' + (k2 === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>';
   let body = '';
-  if (tab === 'kiemtra') body = buildCard(s, X) + prcCard(s, X) + stChecks(s, X);
+  if (tab === 'kiemtra') body = buildCard(s, X) + reconCard(s, X) + prcCard(s, X) + stChecks(s, X);
   else if (tab === 've' || tab === 'phong') body = stLines(s, X, tab === 've' ? 'f' : 'h');
   else if (tab === 'phongban') { const D = C.byDept(X.L, X.p.vat || 8, X.ex); body = '<section class="card"><div class="tw"><table><thead><tr><th>Phòng ban</th><th>Cost center</th><th>Dịch vụ</th><th class="n">Chưa VAT</th><th class="n">VAT</th><th class="n">Tổng</th></tr></thead><tbody>' + D.map((d) => '<tr><td>' + esc(d.dept) + '</td><td class="small">' + esc(d.cc || '') + '</td><td>' + esc(d.svc) + '</td><td class="n">' + vnd(d.ex) + '</td><td class="n">' + vnd(d.vat) + '</td><td class="n"><b>' + vnd(d.total) + '</b></td></tr>').join('') + '<tr><td colspan="3"><b>Tổng thanh toán</b></td><td class="n"><b>' + vnd(T.ex) + '</b></td><td class="n"><b>' + vnd(T.vat) + '</b></td><td class="n"><b>' + vnd(T.total) + '</b></td></tr></tbody></table></div></section>'; }
   else if (tab === 'gui') body = stSend(s, X);
@@ -900,6 +906,41 @@ function vStatement(id, tab) {
 }
 /* ================= hoá đơn MISA: kế toán tải "Bảng kê hoá đơn đã sử dụng" từ MeInvoice, máy ghép theo cột Số hóa đơn của raw =================
    Kế hoạch dùng nguồn "invoices" (chỉ hoá đơn có dòng trong bảng kê) để đổ sheet Hóa đơn; INVOICE VMB/KS lấy cột Số hóa đơn của từng dòng. */
+/* đối chiếu raw → bảng kê final: raw của khách trong kỳ, trừ từng nhóm dòng loại theo quy tắc hợp đồng / hồ sơ khách (agent dựng) và dòng người loại tay, ra đúng bảng kê final; cộng phí dịch vụ và chiết khấu theo hợp đồng */
+function reconCard(s, X) {
+  const b = s.build; const sm = (b && b.summary) || null; const L = X.L || {}; const ex = X.ex || {};
+  const head = '<div class="row"><h2>Đối chiếu raw → bảng kê final</h2><span class="sp small muted">Theo quy tắc hợp đồng và hồ sơ khách</span></div>';
+  if (!sm) return '<section class="card">' + head + '<span class="small muted">Bảng kê này chưa có bản dựng của agent nên chưa có số đối chiếu. Kế toán tải lại raw để agent dựng lại.</span></section>';
+  const kinds = [['flight', 'Vé máy bay', 'f', L.fullF || [], L.flights || [], C.FI], ['hotel', 'Khách sạn', 'h', L.fullH || [], L.hotels || [], C.HI]];
+  const ask = (q) => '<button class="btn ghost sm" data-a="chat-q" data-t="' + esc(q) + '">Hỏi agent</button>';
+  let ok = true;
+  const blocks = kinds.map(([k, lab, pre, full, rows, I]) => {
+    const x = sm[k]; if (!x || !x.used) return '';
+    const ac = ((((s.plan || {}).select || {})[k]) || {}).amountColumn; const am = (o, r) => (o ? C.amountOf(o, ac) : C.num(r[I['Tổng thành tiền']]));
+    const man = []; rows.forEach((r, i) => { if (ex[pre + i]) man.push(full[i] ? C.amountOf(full[i], ac) : C.num(r[I['Tổng thành tiền']])); });
+    const manAmt = Math.round(man.reduce((a, v) => a + v, 0));
+    const finN = rows.length - man.length; const finAmt = Math.round(rows.reduce((a, r, i) => a + (ex[pre + i] ? 0 : am(full[i], r)), 0));
+    const exN = (x.excluded || []).reduce((a, e) => a + e.n, 0); const exAmt = (x.excluded || []).reduce((a, e) => a + (e.amount || 0), 0);
+    const calcN = x.inPeriod - exN - man.length; const calcAmt = Math.round(x.amountInPeriod - exAmt - manAmt);
+    const good = calcN === finN && Math.abs(calcAmt - finAmt) < 1; if (!good) ok = false;
+    const tr = (t, n, a, cls, extra) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + t + '</td><td class="num">' + n + '</td><td class="num">' + a + '</td><td>' + (extra || '') + '</td></tr>';
+    return '<div class="col" style="gap:6px"><b>' + lab + '</b><div class="tw"><table><thead><tr><th>Bước</th><th>Dòng</th><th>Tiền (đ)</th><th></th></tr></thead><tbody>'
+      + tr('Raw của khách trong kỳ' + (x.companyRows > x.inPeriod ? ' <span class="small muted">(ngoài kỳ ' + (x.companyRows - x.inPeriod) + ' dòng, không tính)</span>' : ''), x.inPeriod, vnd(x.amountInPeriod))
+      + (x.excluded || []).map((e) => tr('− ' + esc(e.reason) + ((e.sample || []).length ? '<div class="small muted">ví dụ ' + esc(e.sample.join(', ')) + '</div>' : ''), '−' + e.n, e.amount ? '−' + vnd(e.amount) : '0', '', ask('Bảng kê ' + stLabel(s) + ': vì sao loại nhóm "' + e.reason + '" (' + e.n + ' dòng, ' + vnd(e.amount) + ' đ) khỏi ' + lab.toLowerCase() + '? Quy tắc nào trong hợp đồng hoặc hồ sơ khách? Liệt kê các dòng.'))).join('')
+      + (man.length ? tr('− Người loại tay (tab ' + lab + ')', '−' + man.length, '−' + vnd(manAmt)) : '')
+      + tr('<b>= Bảng kê final</b>', '<b>' + finN + '</b>', '<b>' + vnd(finAmt) + '</b>', '', good ? tag('Khớp', 'ok') : tag('Lệch ' + vnd(calcAmt - finAmt) + ' đ / ' + (calcN - finN) + ' dòng', 'err') + ' ' + ask('Bảng kê ' + stLabel(s) + ': raw trong kỳ trừ các dòng loại không ra đúng bảng kê final phần ' + lab.toLowerCase() + ' (lệch ' + vnd(calcAmt - finAmt) + ' đ, ' + (calcN - finN) + ' dòng). Tìm dòng gây lệch.'))
+      + '</tbody></table></div></div>';
+  }).join('');
+  const P = stPricing(s, X.ct); const R = pricingCalc(P, L, ex);
+  const inv = sm.invoices;
+  const tail = '<div class="col" style="gap:4px">'
+    + (R ? '<span class="small"><b>Phí dịch vụ theo hợp đồng:</b> ' + vnd(R.feeTotal) + ' đ · <b>Chiết khấu:</b> ' + vnd(R.rebTotal) + ' đ <span class="muted">(chi tiết ở thẻ dưới)</span></span>' : '<span class="small muted">Khách chưa có cấu hình phí dịch vụ và chiết khấu.</span>')
+    + (inv ? '<span class="small"><b>Hoá đơn MISA:</b> ' + inv.used + '/' + inv.loaded + ' hoá đơn khớp dòng' + (inv.unused ? ' · ' + inv.unused + ' hoá đơn không có dòng' : '') + (inv.missing ? ' · ' + (Array.isArray(inv.missing) ? inv.missing.length : inv.missing) + ' dòng thiếu hoá đơn' : '') + ' <span class="muted">(chi tiết ở danh sách kiểm tra)</span></span>' : '')
+    + ((sm.errors || []).length ? '<div class="alert warn small"><b>Lỗi khi dựng:</b> ' + esc(sm.errors.slice(0, 5).join('; ')) + '</div>' : '') + '</div>';
+  return '<section class="card" style="gap:10px;border-color:' + (ok ? 'var(--color-action-accent-primary)' : 'var(--color-action-danger-primary,#c53030)') + '">' + head
+    + '<span class="small muted">Mỗi dòng raw trong kỳ hoặc vào bảng kê, hoặc bị loại có lý do. Bấm "Hỏi agent" để agent chỉ ra quy tắc và các dòng cụ thể.' + (b.agentName ? ' Agent dựng: ' + esc(b.agentName) + ' · lần ' + b.n + ' · ' + tshow(b.at) + '.' : '') + '</span>'
+    + '<div class="g2" style="align-items:start">' + blocks + '</div>' + tail + '</section>';
+}
 function buildCard(s, X) {
   const b = s.build; const kt = acts(X.wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
   if (!b) return s.plan ? '' : '<div class="alert small">Bảng kê này dựng theo cách cũ (máy lọc theo quy tắc cố định). Tải lại raw để agent dựng theo hồ sơ và mẫu của khách.</div>';
@@ -1842,6 +1883,9 @@ A.adjust = async (d) => {
 /* ================= agents & skills (tài sản công ty) ================= */
 const SK_KIND = { extract: 'Đọc tài liệu', config: 'Cấu hình', build: 'Lập bảng kê', review: 'Rà soát', send: 'Gửi & duyệt', coord: 'Điều phối', general: 'Chung' };
 const REF_GROUP = { '': 'Luôn dùng', 'khach-hang': 'Hồ sơ từng khách', 'mau-bang-ke': 'Mẫu bảng kê từng khách' };
+/* skill: người dùng sửa được skill mà agent của họ đang dùng (giai đoạn này không cần duyệt), người thiết lập sửa được mọi skill */
+const skMine = (k) => !!k && myAgents().some((a) => (a.skills || []).includes(k.id));
+const canSkill = (k) => canAsset(k) || skMine(k);
 const canAsset = (doc) => S.owner || S.wfs.some(isAdmin) || !!(doc && S.me && doc.owner === S.me.id);
 const curV = (sk) => (sk.versions || []).find((v) => v.v === sk.current) || (sk.versions || []).slice(-1)[0] || { v: 0, instructions: '', examples: [], ref: '' };
 /* tài liệu kèm skill: lưu đầy đủ ở phiên bản đổi tài liệu, các phiên bản sau trỏ về bằng refsFrom để không phình dữ liệu */
@@ -1902,7 +1946,9 @@ A['seed-starter'] = async () => {
 };
 const starterBox = () => (!S.agents.length && canAsset(null)) ? '<div class="alert ai"><b>Chưa có agent nào.</b> Tạo bộ khởi đầu: 4 agent cho Kế toán, CAO, Head of Demand, CEO kèm 4 skill khởi đầu (đọc hợp đồng, rà soát bảng kê, định mức công tác, quan hệ khách hàng), gắn thêm các skill đối soát đã nhập theo đúng vai trò, rồi gắn agent vào các vai trò chưa có agent. Bạn sửa được hết sau đó.<div class="row" style="margin-top:8px"><button class="btn ai" data-a="seed-starter">Tạo bộ khởi đầu</button></div></div>' : '';
 const agentRuns = (id) => { let n = 0; S.sts.forEach((s) => Object.values(s.reviews || {}).forEach((rv) => { if (rv.agentId === id) n++; })); return n; };
-const agentUses = (id) => { const out = []; S.wfs.forEach((w) => rolesOfWf(w).forEach((r) => { if (((w.roles || {})[r.id] || {}).agentId === id) out.push(w.name + ' · ' + r.name); })); return out; };
+/* workflow mới nhất, đang chạy trước: agent gắn ở nhiều workflow thì hiện đủ, workflow chính đứng đầu */
+const wfsByRecent = () => S.wfs.slice().sort((a, b) => (b.status === 'active') - (a.status === 'active') || String(b.activatedAt || b.createdAt || '').localeCompare(String(a.activatedAt || a.createdAt || '')));
+const agentUses = (id) => { const out = []; wfsByRecent().forEach((w) => rolesOfWf(w).forEach((r) => { if (((w.roles || {})[r.id] || {}).agentId === id) out.push(w.name + ' · ' + r.name); })); return out; };
 
 /* ===== trang agent (G2) ===== */
 const AG_CAPS = { opus: ['Dùng công cụ', 'Suy nghĩ mở rộng', 'Đọc ảnh/PDF'], sonnet: ['Dùng công cụ', 'Suy nghĩ mở rộng', 'Đọc ảnh/PDF'], haiku: ['Dùng công cụ', 'Đọc ảnh/PDF'] };
@@ -2025,7 +2071,7 @@ function mdRules(txt) {
 }
 const isBkSkill = (k) => refsOf(k, curV(k)).some((r) => /^khach-hang\//.test(r.path || ''));
 function skTabs(k, sub) {
-  const T = [['', 'Tổng quan']].concat(canAsset(k) ? [['soan', 'Soạn và chạy thử']] : []).concat(isBkSkill(k) ? [['hoso', 'Hồ sơ quy tắc theo khách'], ['mau', 'Mẫu bảng kê']] : []);
+  const T = [['', 'Tổng quan']].concat(canSkill(k) ? [['soan', 'Soạn và chạy thử']] : []).concat(isBkSkill(k) ? [['hoso', 'Hồ sơ quy tắc theo khách'], ['mau', 'Mẫu bảng kê']] : []);
   if (sub === 'cai') return '';
   return '<nav class="tabs line" aria-label="Phần của skill">' + T.map(([s2, l]) => '<a href="#skill-' + k.id + (s2 ? '-' + s2 : '') + '" class="' + ((sub || '') === s2 ? 'on' : '') + '"' + ((sub || '') === s2 ? ' aria-current="page"' : '') + '>' + l + '</a>').join('') + '</nav>';
 }
@@ -2052,7 +2098,7 @@ function vSkHoSo(k) {
     + (secs.length ? secs.map((s) => '<div class="col" style="gap:6px"><span class="eyebrow">' + (s.n ? 'Chặng ' + s.n + ' · ' : '') + esc(s.title) + '</span>' + s.items.map((i) => { const L = RL[i.lab]; return '<div class="row" style="gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;' + (i.lab === 'Chưa rõ' ? 'background:var(--color-surface-warning)' : i.lab === 'Đề xuất' ? 'background:var(--color-surface-accent)' : 'background:var(--color-surface-secondary)') + '"><span style="flex:none;min-width:118px">' + (L ? tag(L[1], L[0]) : tag('Ghi chú')) + '</span><span class="small" style="flex:1">' + mdi(i.t) + '</span></div>'; }).join('') + '</div>').join('') : '<span class="small muted">Không có quy tắc khớp bộ lọc.</span>')
     + (md.ask.length && !lbF && !stF ? '<div class="col" style="gap:6px;padding:12px;border-radius:12px;border:1px solid var(--color-action-warning-primary)"><b class="small">Cần xác nhận · agent không tự quyết, đưa lựa chọn cho người</b><ol class="small" style="margin:0;padding-left:18px">' + md.ask.map((a) => '<li>' + mdi(a) + '</li>').join('') + '</ol></div>' : '')
     + (md.src ? '<span class="small muted">Nguồn: ' + mdi(md.src) + '</span>' : '')
-    + (canAsset(k) ? '<span class="small muted">Sửa hồ sơ ở tab Tổng quan và soạn › Tài liệu tham chiếu (tệp ' + esc(selC.r.path) + '), rồi lưu thành phiên bản mới.</span>' : '') + '</section>' : '<div class="empty">Skill chưa có hồ sơ khách.</div>';
+    + (canSkill(k) ? '<span class="small muted">Sửa hồ sơ ở tab Tổng quan và soạn › Tài liệu tham chiếu (tệp ' + esc(selC.r.path) + '), rồi lưu thành phiên bản mới.</span>' : '') + '</section>' : '<div class="empty">Skill chưa có hồ sơ khách.</div>';
   return '<div class="alert small">Agent đọc quy tắc chung trước, rồi đọc hồ sơ của khách đang làm. Hồ sơ chỉ ghi phần khác với quy tắc chung; khi hai bên khác nhau, hồ sơ khách thắng. Mục chưa rõ thì agent hỏi, không tự quyết.</div>'
     + '<div class="row"><span class="eyebrow" style="flex:1">Agent làm theo 6 chặng · bấm một chặng để chỉ xem quy tắc của chặng đó</span><span class="small muted">Agent chặng 1–5 · Người chặng 6</span></div>' + stageCards
     + '<div class="row" style="gap:8px;flex-wrap:wrap"><div class="pill-btns"><button data-a="k1-lb" data-v="" class="' + (!lbF ? 'on' : '') + '">Tất cả <span style="opacity:.7">' + all.length + '</span></button>' + labs.map(([l, n]) => '<button data-a="k1-lb" data-v="' + l + '" class="' + (lbF === l ? 'on' : '') + '" title="' + esc(RL[l][2]) + '">' + l + ' <span style="opacity:.7">' + n + '</span></button>').join('') + '</div><span class="small muted sp">' + labs.map(([l]) => RL[l][1] + ': ' + RL[l][2]).join(' · ') + '</span></div>'
@@ -2100,7 +2146,7 @@ const skIni = (n) => String(n || 'SK').split(/\s+/).filter(Boolean).slice(0, 2).
 const skInst = (id) => S.agents.filter((a) => (a.skills || []).includes(id));
 const SK_ST = (k) => k.status === 'archived' ? ['Đã lưu trữ', ''] : k.status === 'off' ? ['Ngừng dùng', 'warn'] : (k.current ? ['Dùng trong công ty', 'ok'] : ['Nháp', 'info']);
 function skHead(k, sub) {
-  const cur = curV(k); const can = canAsset(k); const D = S.draft; const menu = D['sk-menu-' + k.id]; const st = SK_ST(k);
+  const cur = curV(k); const can = canSkill(k); const D = S.draft; const menu = D['sk-menu-' + k.id]; const st = SK_ST(k);
   const src = k.pack ? 'Nhập từ ' + esc(k.pack.name || 'bộ skill') : 'Tạo trong ' + esc((S.org && S.org.short) || 'công ty');
   return '<a class="small" href="#skills">‹ Skills</a><section class="card" style="gap:10px"><div class="row" style="gap:14px;align-items:flex-start"><span class="ic40" style="width:56px;height:56px;font-size:18px;border-radius:16px">' + esc(skIni(k.name)) + '</span>'
     + '<div class="col" style="gap:4px;flex:1;min-width:0"><span class="row" style="gap:8px"><h1 style="margin:0">' + esc(k.name) + '</h1>' + tag(st[0], st[1]) + tag(SK_KIND[k.kind] || 'Chung') + '</span>'
@@ -2113,7 +2159,7 @@ function skHead(k, sub) {
 }
 const skSteps = (txt) => { const ls = String(txt || '').split(/\n+/).map((l) => l.trim()).filter(Boolean); const num = ls.filter((l) => /^(\d+[.)]|[-*•])\s+/.test(l)); return (num.length >= 2 ? num : ls).map((l) => l.replace(/^(\d+[.)]|[-*•])\s+/, '')); };
 function vSkOverview(k) {
-  const id = k.id; const D = S.draft; const cur = curV(k); const can = canAsset(k); const inst = skInst(id);
+  const id = k.id; const D = S.draft; const cur = curV(k); const can = canSkill(k); const inst = skInst(id);
   const steps = skSteps(cur.instructions); const more = D['sk-more-' + id];
   const refs = refsOf(k, cur); const sug = skillSuggestions(id);
   const md = '<section class="card" style="gap:10px"><div class="row"><b style="flex:1">SKILL.md · hướng dẫn agent làm theo</b><span class="small muted">' + (cur.at ? 'sửa lần cuối ' + dshow(cur.at) + ' bởi ' + esc(pname(cur.by)) : '') + '</span></div>'
@@ -2158,8 +2204,8 @@ function vSkill(id, sub, sub2) {
   if ((sub === 'hoso' || sub === 'mau') && isBkSkill(k)) return '<div class="col" style="gap:16px">' + skHead(k, sub) + (sub === 'hoso' ? vSkHoSo(k) : vSkMau(k)) + '</div>';
   if (sub === 'cai') { const X = S.draft['si-' + id]; if (X && (X.for || '') !== (sub2 || '')) delete S.draft['si-' + id]; return '<div class="col" style="gap:16px">' + skHead(k, 'cai') + vSkInstall(k, sub2) + '</div>'; }
   delete S.draft['si-' + id];
-  if (sub !== 'soan' || !canAsset(k)) return '<div class="col" style="gap:16px">' + skHead(k, '') + vSkOverview(k) + '</div>';
-  const can = canAsset(k); const cur = curV(k);
+  if (sub !== 'soan' || !canSkill(k)) return '<div class="col" style="gap:16px">' + skHead(k, '') + vSkOverview(k) + '</div>';
+  const can = canSkill(k); const cur = curV(k);
   const vs = +(S.draft['sk-v-' + id] || cur.v); const shown = (k.versions || []).find((v) => v.v === vs) || cur;
   const sug = skillSuggestions(id);
   const ex = dv('sk-ex-' + id, (cur.examples || []).join('\n\n'));
@@ -2296,9 +2342,9 @@ A['sk-import'] = async (d) => {
   } catch (e) { toast('Nhập bộ skill lỗi: ' + e.message); } finally { S.busy.skimp = 0; render(); }
 };
 function vSkills() {
-  const q = C.norm(S.draft['sk-q'] || ''); const f = S.draft['sk-f'] || 'all';
-  const fit = (k, x) => x === 'all' ? k.status !== 'archived' : x === 'arch' ? k.status === 'archived' : k.status !== 'archived' && (k.kind || 'general') === x;
-  const fl = [['all', 'Tất cả']].concat(Object.entries(SK_KIND).filter(([kk]) => kk === 'general' || S.skills.some((x) => x.kind === kk))).concat([['arch', 'Đã lưu trữ']]);
+  const q = C.norm(S.draft['sk-q'] || ''); const f = S.draft['sk-f'] || (canAsset(null) ? 'all' : 'mine');
+  const fit = (k, x) => x === 'mine' ? k.status !== 'archived' && skMine(k) : x === 'all' ? k.status !== 'archived' : x === 'arch' ? k.status === 'archived' : k.status !== 'archived' && (k.kind || 'general') === x;
+  const fl = [['mine', 'Agent của tôi dùng'], ['all', 'Tất cả']].concat(Object.entries(SK_KIND).filter(([kk]) => kk === 'general' || S.skills.some((x) => x.kind === kk))).concat([['arch', 'Đã lưu trữ']]);
   const list = S.skills.filter((k) => fit(k, f) && (!q || C.norm(k.name + ' ' + (k.desc || '')).includes(q)));
   return '<div class="row" style="align-items:flex-end"><div class="col" style="gap:6px"><h1>Skills</h1><p class="sub">Hướng dẫn viết sẵn để agent làm theo, kèm ví dụ đã duyệt và tài liệu tham chiếu. Mọi skill là tài sản của ' + esc((S.org && S.org.short) || 'công ty') + ': người viết là người phụ trách, không phải chủ sở hữu.</p></div>' + (canAsset(null) ? '<span class="sp row" style="gap:8px"><button class="btn" data-a="sk-import"' + (S.busy.skimp ? ' disabled' : '') + '>' + (S.busy.skimp ? 'Đang nhập…' : 'Nhập bộ skill đối soát') + '</button><button class="btn pri" data-a="sk-new">Tạo skill</button></span>' : '') + '</div>' + starterBox()
     + '<div class="row"><input type="search" id="sk-q" data-lq2="1" placeholder="Tìm skill…" value="' + esc(S.draft['sk-q'] || '') + '" style="flex:1 1 280px;width:auto"><div class="chips">' + fl.map(([k, l]) => '<button data-a="sk-f" data-v="' + k + '" class="' + (f === k ? 'on' : '') + '" aria-pressed="' + (f === k) + '">' + l + ' <span class="muted">' + S.skills.filter((x) => fit(x, k)).length + '</span></button>').join('') + '</div></div>'
@@ -2670,7 +2716,7 @@ document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'c
 /* ===== Trợ lý của tôi: chat riêng với agent của mình (hỏi mọi thứ, đề xuất duyệt hộ, đề xuất sửa skill, hỏi và nhờ agent khác) ===== */
 const myAgents = () => S.agents.filter((a) => a.status !== 'archived' && (a.owner === (S.me && S.me.id) || S.wfs.some((w) => rolesOfWf(w).some((r) => ((w.roles || {})[r.id] || {}).agentId === a.id && inRole(w, r.id)))));
 const isMyAgent = (a) => myAgents().some((x) => x.id === a.id);
-const agWf = (a) => S.wfs.find((w) => rolesOfWf(w).some((r) => ((w.roles || {})[r.id] || {}).agentId === a.id)) || null;
+const agWf = (a) => wfsByRecent().find((w) => rolesOfWf(w).some((r) => ((w.roles || {})[r.id] || {}).agentId === a.id)) || null;
 const findAgent = (q) => { const n = C.norm(String(q || '').replace(/^@/, '')); return S.agents.find((a) => a.id === q) || S.agents.find((a) => C.norm(a.name) === n || agHandle(a) === '@' + n.replace(/[^a-z0-9]+/g, '-')) || S.agents.find((a) => n && C.norm(a.name).includes(n)); };
 function myTasksAll() { const keep = S.acting; const out = []; const roles = new Set(['admin']); S.wfs.forEach((w) => rolesOfWf(w).forEach((r) => { if (inRole(w, r.id)) roles.add(r.id); })); roles.forEach((r) => { S.acting = r; try { tasks().forEach((t) => out.push({ vaiTro: RNAME[r] || r, viec: t.t, chiTiet: t.d, workflow: t.wf && t.wf.name, link: t.href })); } catch (e) { /* bỏ qua */ } }); S.acting = keep; return out; }
 const stBrief = (s) => ({ id: s.id, ten: stLabel(s), khach: s.customerName, trangThai: ST_NAME[s.status] || s.status, dangO: s.at ? RNAME[s.at] : null, tong: (s.totals || {}).total || null, workflow: (wfOf(s.wf) || {}).name });
@@ -2780,7 +2826,7 @@ document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'd
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'dm-in') S.draft['dm-in'] = e.target.value; });
 /* đề xuất sửa skill do agent soạn: người phụ trách skill duyệt */
 function skProposals(k) {
-  const P = (k.proposals || []).filter((p) => p.status === 'pending'); if (!P.length) return ''; const can = canAsset(k); const cur = curV(k);
+  const P = (k.proposals || []).filter((p) => p.status === 'pending'); if (!P.length) return ''; const can = canSkill(k); const cur = curV(k);
   return '<section class="card" style="gap:10px;border-color:var(--color-action-accent-primary)"><b>Bản nháp agent đề xuất · ' + P.length + '</b>' + P.map((p) => { const open = S.draft['skp-' + p.id]; return '<div class="col" style="gap:6px;padding-top:8px;border-top:1px solid var(--color-border-secondary)"><span class="small"><b>' + esc(p.agentName) + '</b> soạn theo lời ' + esc(pname(p.by)) + ' · ' + tshow(p.at) + ' · dựa trên v' + (p.base || '?') + (p.base && p.base !== cur.v ? ' ' + tag('skill đã đổi sang v' + cur.v, 'warn') : '') + '</span><span class="small">' + esc(p.note) + '</span>'
     + '<button type="button" class="lnk" data-a="tg" data-k="skp-' + p.id + '">' + (open ? 'Ẩn so sánh' : 'Xem so sánh') + '</button>' + (open ? '<div class="g2"><div class="col" style="gap:4px"><span class="small muted">Hiện hành v' + cur.v + '</span><div class="card flat small" style="white-space:pre-wrap;max-height:320px;overflow:auto;padding:10px">' + esc(cur.instructions || '') + '</div></div><div class="col" style="gap:4px"><span class="small muted">Bản nháp</span><div class="card flat small" style="white-space:pre-wrap;max-height:320px;overflow:auto;padding:10px;background:var(--color-surface-accent)">' + esc(p.instructions) + '</div></div></div>' : '')
     + (can ? '<div class="row" style="gap:8px"><button class="btn sm pri" data-a="skp-ok" data-id="' + k.id + '" data-p="' + p.id + '">Áp dụng thành v' + (Math.max(0, ...(k.versions || []).map((v) => v.v)) + 1) + '</button><button class="btn sm ghost" data-a="skp-no" data-id="' + k.id + '" data-p="' + p.id + '">Bỏ</button></div>' : '<span class="small muted">Chờ ' + esc(pname(k.owner)) + ' duyệt.</span>') + '</div>'; }).join('') + '</section>';
@@ -2937,7 +2983,7 @@ function vThreads(id, sub) {
   const nW = tasks().length + unreadN();
   const left = '<aside class="col" style="gap:12px"><button class="btn pri" data-a="th-new">' + ic('plus', 's') + 'Cuộc trò chuyện mới</button>'
     + '<section class="card" style="padding:8px;gap:2px"><a class="czrow' + (id === 'viec' ? ' on' : '') + '" href="#chat-viec"><span class="av sm" style="background:var(--color-action-theme-primary)">' + ic('check', 's') + '</span><span class="col" style="gap:0;flex:1"><b class="small">Việc của tôi</b><span class="small muted">Việc chờ và thông báo</span></span>' + (nW ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + nW + '</span>' : '') + '</a></section>'
-    + '<section class="card" style="padding:8px;gap:2px"><span class="eyebrow" style="padding:4px 8px">Trợ lý</span>' + (dms.map((g) => '<a class="czrow' + (curAg && curAg.id === g.id ? ' on' : '') + '" href="#chat-dm-' + esc(g.id) + '"><span class="av ai sm">' + esc(agIni(g.name)) + '</span><span class="col" style="gap:0;flex:1;min-width:0"><b class="small">' + esc(g.name) + '</b><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(isMyAgent(g) ? (agentUses(g.id)[0] || 'trợ lý riêng') : 'agent chung') + '</span></span>' + (g.status === 'paused' ? tag('Tạm dừng', 'warn') : '') + (unread(g) ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + unread(g) + '</span>' : '') + '</a>').join('') || '<span class="small muted" style="padding:8px">Chưa có agent.</span>') + '</section>'
+    + '<section class="card" style="padding:8px;gap:2px"><span class="eyebrow" style="padding:4px 8px">Trợ lý</span>' + (dms.map((g) => '<a class="czrow' + (curAg && curAg.id === g.id ? ' on' : '') + '" href="#chat-dm-' + esc(g.id) + '"><span class="av ai sm">' + esc(agIni(g.name)) + '</span><span class="col" style="gap:0;flex:1;min-width:0"><b class="small">' + esc(g.name) + '</b><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(isMyAgent(g) ? (agentUses(g.id).join(' · ') || 'trợ lý riêng') : 'agent chung') + '</span></span>' + (g.status === 'paused' ? tag('Tạm dừng', 'warn') : '') + (unread(g) ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + unread(g) + '</span>' : '') + '</a>').join('') || '<span class="small muted" style="padding:8px">Chưa có agent.</span>') + '</section>'
     + '<section class="card" style="padding:8px;gap:2px"><span class="eyebrow" style="padding:4px 8px">Cuộc trò chuyện</span>' + (list.map((x) => { const last = (x.msgs || []).slice(-1)[0]; return '<a class="czrow' + (t && t.id === x.id ? ' on' : '') + '" href="#chat-' + esc(x.id) + '"><span class="av sm">' + esc(agIni(x.title || '?')) + '</span><span class="col" style="gap:0;flex:1;min-width:0"><b class="small">' + esc(x.title || 'Không tên') + '</b><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (last ? esc((last.r === 'u' ? pname(last.uid) : last.agentName || '') + ': ' + last.t).slice(0, 80) : (x.members || []).length + ' người · ' + (x.agents || []).length + ' agent') + '</span></span></a>'; }).join('') || '<span class="small muted" style="padding:8px">Chưa có. Bấm "Cuộc trò chuyện mới" để chat với đồng nghiệp và agent của họ.</span>') + '</section></aside>';
   let main;
   if (id === 'viec') main = vMyWork();
