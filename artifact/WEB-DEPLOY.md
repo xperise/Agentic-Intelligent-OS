@@ -37,6 +37,29 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Xem như người cụ thể; Trò chuyện kiểu claude.ai; Agents & Skills một mục; Agent và người; giới thiệu workflow; xoá skill/agent; gộp Thành viên; Dataroom gộp hợp đồng chép; bấm dòng mở thẳng**
+  - Ô "Đang xem như" (`pvSwitch`, `pvOpen`, `pvSet`), cho người thiết lập:
+    - Có tìm kiếm, gồm Người thiết lập (bạn), Vai trò chung (trùng tên thì ghi kèm workflow) và Người cụ thể (`pvPeople`).
+    - Chọn một người: `S.asUid`/`S.asEmail` (lưu `hdbk-as`). `viewMe()` thay `S.me` trong `inRole`, `myAgents`; `personAdmin()`, `wfVisible`, `myRoles` theo người đó; `visApply()` chạy lại.
+    - Thao tác vẫn ghi tên người thật.
+  - Trò chuyện:
+    - Mỗi cuộc chat (kể cả cuộc cũ trong `past`) là một dòng, đặt tên theo câu hỏi đầu, nhóm theo Đã ghim / Hôm nay / 7 ngày / 30 ngày / Cũ hơn.
+    - Lọc theo dự án bằng một ô chọn. Bỏ chip loại, bỏ nút đồng hồ, bỏ tiêu đề trang.
+    - Ghim và xếp dự án vào menu ⋯ (`chatMenu`). Chat mới là một danh sách agent có tìm kiếm cộng "Nhóm mới" (`chatNewPick`). `ch-go` mở cuộc cũ.
+  - Agents & Skills: gộp thành một mục menu, hai tab con (`asTabs`).
+  - Agent và người (`agMark`, `ctAgMark`, `agDecisions`, `agreeCard`):
+    - Khi người duyệt hoặc trả về bảng kê/hợp đồng, ghi kèm kết luận agent lúc đó (`agentVerdict`). Dữ liệu cũ suy ra từ `againstAgent`/`quick`.
+    - Thẻ hiện tỷ lệ cùng ý, Agent Đạt → người trả về, Agent trả về → người duyệt, theo vai trò, và các lần khác ý kèm lý do. Đặt ở Tổng quan workflow và Tổng quan (quản trị).
+  - Giới thiệu workflow (`introCard`, `introMake`):
+    - AI viết mục đích, ai làm gì (tên, vai trò, agent), việc chạy thế nào. Lưu `wf.intro`; tự viết lại khi người hoặc vai trò đổi (`introSig`).
+    - Hiện ở trang Nhận vai trò, đầu nhóm chat workflow và Tổng quan workflow. Nhận vai trò thì nhóm chat báo chào mừng.
+  - Xoá skill (`sk-del`, gỡ khỏi agent) và xoá agent (`ag-del`, gỡ khỏi vai trò và nhóm). Chỉ người thiết lập hoặc người phụ trách.
+  - Thành viên:
+    - Bảng tài khoản của shim gộp vào bảng Thành viên. Shim lộ `window.hdbkOrg` (list, isAdmin, resend, setAdmin, update, del) và phát sự kiện `hdbk-org`.
+    - Cột Trạng thái có Chờ đăng nhập / Quản trị. Khung chi tiết có thao tác tài khoản. Ô mời người thu gọn.
+  - Dataroom: hợp đồng chép (`copiedFrom`) gộp một dòng, ghi các workflow đang dùng (`ctGroup`).
+  - Bấm một dòng bảng kê (tab Bảng kê theo khách) hoặc hợp đồng (Dataroom) mở thẳng trang chi tiết, không còn khung xổ bên phải.
+
 - 2026-12-17 — **Đóng vai = giao diện thật của vai trò; Bảng việc; Trò chuyện hợp nhất (lịch sử chat, nhóm workflow, chat mới, đính kèm)**
   - Đóng vai: người thiết lập chọn vai trò khác ở "Đang làm với vai trò" thì menu, nút, trang y như người giữ vai trò đó thấy.
     - `realAdmin()` = quyền thật; `isAdmin()` = quyền hiển thị, trả false khi `S.pv`. `applyPv()` đặt `S.pv` và `S.owner`, thêm class `asrole` vào body.

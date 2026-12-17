@@ -499,20 +499,29 @@
       if (admin && INV.del === p.id) return '<tr><td colspan="4"><b>Xoá tài khoản ' + esc(p.name || p.email || '') + '?</b> <span class="small muted">Gỡ khỏi mọi vai trò và quyền người thiết lập ở các workflow; agent họ phụ trách chuyển sang bạn. Lịch sử duyệt cũ vẫn giữ. Không hoàn tác được.</span></td><td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm" data-inv="del-cancel">Huỷ</button><button class="btn sm dan" data-inv="del-ok" data-id="' + esc(p.id) + '"' + (INV.busy ? ' disabled' : '') + '>Xoá hẳn</button></div></td></tr>';
       return '<tr><td><b>' + esc(p.name || (p.email ? p.email.split('@')[0] : 'Thành viên')) + '</b>' + (me ? ' <span class="small muted">(bạn)</span>' : '') + '</td><td class="small">' + esc(p.email || '—') + '</td><td>' + st + '</td><td>' + role + '</td><td><div class="row" style="gap:6px;justify-content:flex-end">' + acts.join('') + '</div></td></tr>';
     }).join('');
-    return '<div class="row" style="align-items:flex-start"><div class="col" style="gap:4px"><h2>Mời người tham gia trang</h2><p class="sub">Người được mời nhận email có link đăng nhập. Bấm vào là vào trang và đặt mật khẩu, lần sau chỉ cần email và mật khẩu. Ai có email cũng tự đăng ký được ở màn hình đăng nhập.</p></div>'
-      + '<button class="btn sm sp" data-inv="copy">Sao chép link trang</button></div>'
+    // danh sách tài khoản nay gộp vào bảng Thành viên của app (qua window.hdbkOrg); ở đây chỉ còn ô mời người
+    return '<details' + (INV.open || INV.msg ? ' open' : '') + ' id="inv-det"><summary class="row" style="cursor:pointer;gap:8px;list-style:none"><b style="flex:1">+ Mời người tham gia trang</b><span class="small muted">Người được mời nhận email có link đăng nhập</span></summary><div class="col" style="gap:12px;margin-top:12px">'
       + '<div class="row" style="align-items:flex-end;gap:12px">'
       + '<label class="f" style="flex:2 1 240px">Email<input type="email" id="inv-email" placeholder="ten@congty.vn" value="' + esc(INV.email) + '"></label>'
       + '<label class="f" style="flex:2 1 200px">Họ tên (không bắt buộc)<input type="text" id="inv-name" placeholder="Nguyễn Văn A" value="' + esc(INV.name) + '"></label>'
       + (admin ? '<label class="chk" style="flex:1 1 160px;padding-bottom:10px"><input type="checkbox" id="inv-admin"' + (INV.admin ? ' checked' : '') + '><span>Quản trị toàn trang</span></label>' : '')
-      + '<button class="btn pri" data-inv="send"' + (INV.busy ? ' disabled' : '') + '>' + (INV.busy ? 'Đang gửi…' : 'Gửi lời mời') + '</button></div>'
+      + '<button class="btn pri" data-inv="send"' + (INV.busy ? ' disabled' : '') + '>' + (INV.busy ? 'Đang gửi…' : 'Gửi lời mời') + '</button><button class="btn" data-inv="copy">Sao chép link trang</button></div>'
       + (INV.msg ? '<div class="alert ' + (INV.tone || 'info') + '">' + INV.msg + '</div>' : '')
-      + (L == null ? '<p class="small muted">Đang tải danh sách…</p>'
-        : '<div class="tw"><table><thead><tr><th>Người dùng</th><th>Email</th><th>Trạng thái</th><th>Quyền</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="muted">Chưa có ai.</td></tr>') + '</tbody></table></div>')
-      + '<p class="small muted">Quản trị toàn trang có quyền như người thiết lập ở mọi workflow. Để giao việc, thêm người vào vai trò ở bước Vai trò của workflow (người đã mời ở đây tìm được theo tên hoặc email).</p>';
+      + '<p class="small muted">Quản trị toàn trang có quyền như người thiết lập ở mọi workflow. Cấp/gỡ quản trị, sửa, xoá tài khoản: bấm vào người trong bảng bên dưới.</p></div></details>';
   }
-  function invPaint() { const el = document.getElementById('hdbk-invite'); if (el) { el.innerHTML = invHtml(); invBind(el); } }
+  function invPaint() { const el = document.getElementById('hdbk-invite'); if (el) { el.innerHTML = invHtml(); invBind(el); } window.dispatchEvent(new Event('hdbk-org')); }
+  // cho app vẽ trạng thái tài khoản và thao tác quản trị ngay trong bảng Thành viên
+  window.hdbkOrg = {
+    get list() { return INV.list; },
+    isAdmin: () => !!(profile && profile.is_admin), meId: () => profile && profile.id, bot: BOT_MAIL,
+    load: () => invLoad(),
+    resend: async (email, name) => { const e = await sendLink(email, name); return e ? 'Chưa gửi lại được (' + (e.message || e) + '). Thử lại sau ít phút.' : 'Đã gửi lại link tới ' + email; },
+    setAdmin: async (id, on) => { const { error } = await sb.rpc('set_site_admin', { p_id: id, p_admin: !!on }); if (error) throw error; await invLoad(); },
+    update: async (id, name, email) => { const j = await membersApi('update', { id, name, email }); await invLoad(); return j; },
+    del: async (id) => { const j = await membersApi('delete', { id }); await invLoad(); return j; },
+  };
   function invBind(el) {
+    const det = el.querySelector('#inv-det'); if (det) det.ontoggle = () => { INV.open = det.open; };
     const e = el.querySelector('#inv-email'), n = el.querySelector('#inv-name'), a = el.querySelector('#inv-admin');
     if (e) e.oninput = () => { INV.email = e.value; };
     if (n) n.oninput = () => { INV.name = n.value; };
