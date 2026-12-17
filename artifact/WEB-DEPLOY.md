@@ -37,6 +37,18 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Khung Nộp rõ ràng: máy kiểm vào từng bước; nút tải về / tải lên rõ; "raw" → "file gốc"**
+  - Máy kiểm (`ckGroup`, `ckList`) nằm ngay trong khung Nộp của kế toán:
+    - Mục "Xử lý n dòng lỗi" liệt kê từng nhóm lỗi, nút "Xử lý từng dòng" mở dòng với Loại / Giữ tại chỗ.
+    - Mục "Xác nhận đã xem n nhóm cảnh báo" có nút "Xác nhận đã xem" từng nhóm.
+    - Mục đã xong thu gọn. Thẻ Máy kiểm ở tab Kiểm tra chỉ để xem lại.
+  - Mục "Agent thay đổi gì so với file gốc?" chia 3 dòng:
+    - Sửa ngay trên trang: Xem và sửa từng dòng.
+    - Hoặc sửa bằng Excel: ⬇ Tải bảng kê về → ⬆ Tải lên bảng kê đã sửa.
+    - File gốc bị sai?: ⬆ Tải lên lại file gốc.
+    - Bỏ nút "Tải lại raw" trùng ở chân khung.
+  - Đổi chữ "raw" ở giao diện thành "file gốc" (file xuất từ hệ thống vé, khách sạn); prompt agent giữ nguyên.
+
 - 2026-12-18 — **Dễ tìm chỗ kế toán sửa bảng kê**
   - Bảng kê ở bước Kế toán (nháp / bị trả về) mà người xem có quyền Kế toán nhưng đang ở vai khác: hiện dòng báo kèm nút "Làm với vai Kế toán" (`as-kt` → `pvSet('role','ketoan')`), mở đúng khung Nộp có các nút sửa.
   - Thẻ "Kế toán đã thay đổi so với raw" luôn hiện ở tab Kiểm tra cho các vai khác; chưa có thay đổi thì ghi "Chưa có".
