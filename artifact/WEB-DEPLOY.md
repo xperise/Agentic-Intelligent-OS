@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Mô tả ngắn từng thẻ ở tab Kiểm tra, theo vai**
+  - `HINTS` + `hintOf(k, s)` cho các thẻ: Máy kiểm, Agent rà soát, Đối chiếu file gốc → bảng kê, Phí dịch vụ & chiết khấu, Kế toán đã thay đổi. Mỗi thẻ có hai dòng: thẻ để làm gì, và vai đang làm cần làm gì. Ba nhóm vai: Kế toán / người duyệt (CAO, CEO, vai tuỳ biến) / người chỉ xem. CSS `.hint`.
+  - Khung Nộp: mục lỗi và mục cảnh báo có một dòng giải thích máy kiểm (quy tắc tự động, không dùng AI) và việc cần làm.
+
 - 2026-12-18 — **Khung Nộp rõ ràng: máy kiểm vào từng bước; nút tải về / tải lên rõ; "raw" → "file gốc"**
   - Máy kiểm (`ckGroup`, `ckList`) nằm ngay trong khung Nộp của kế toán:
     - Mục "Xử lý n dòng lỗi" liệt kê từng nhóm lỗi, nút "Xử lý từng dòng" mở dòng với Loại / Giữ tại chỗ.

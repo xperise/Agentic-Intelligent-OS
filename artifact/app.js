@@ -881,12 +881,12 @@ function pricingPanel(ct, wf, can) {
 const stPricing = (s, ct) => prcNorm(s && s.pricingSnap !== undefined ? s.pricingSnap : ct && ct.pricing);
 function prcCard(s, X) {
   const snap = s.pricingSnap !== undefined; const P = stPricing(s, X.ct); const R = pricingCalc(P, X.L, X.ex);
-  if (!R) return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2></div><div class="small muted">Khách chưa có cấu hình phí dịch vụ và chiết khấu. Đặt ở trang hợp đồng <a href="#ct-' + esc(X.ct.id || '') + '">' + esc(ctName(X.ct) || 'của khách') + '</a>.</div></section>';
+  if (!R) return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2></div>' + hintOf('prc', s) + '<div class="small muted">Khách chưa có cấu hình phí dịch vụ và chiết khấu. Đặt ở trang hợp đồng <a href="#ct-' + esc(X.ct.id || '') + '">' + esc(ctName(X.ct) || 'của khách') + '</a>.</div></section>';
   const fr = R.fees.map((f) => '<tr><td>' + esc(f.label) + '</td><td class="num">' + f.n + '</td><td class="num">' + vnd(f.amt) + '</td><td>' + (f.set ? esc(f.rule) : tag('Chưa cấu hình', f.n ? 'warn' : '')) + '</td><td class="num"><b>' + vnd(f.fee) + '</b>' + (f.fee ? '<div class="small muted">chưa VAT ' + vnd(f.feeEx) + '</div>' : '') + '</td></tr>').join('');
   /* back-office tính phí trên từng dòng raw không làm tròn từng dòng; chỉ báo khi lệch quá phần làm tròn (mỗi dòng tối đa 1 đ), nghĩa là cấu hình trên app khác back-office */
   const bad = R.fees.filter((f) => f.set && f.raw != null && Math.abs(f.raw - f.fee) > f.n);
   const gr = R.groups.map((g) => '<tr><td>' + esc(g.label) + '</td><td class="num">' + vnd(g.spend) + '</td><td>' + (g.none ? '<span class="muted">Không chiết khấu</span>' : !g.spend ? '<span class="muted">Không phát sinh</span>' : g.tier ? 'Bậc ' + g.tierIdx + '/' + g.nTier + ': ' + String(g.tier.rate).replace('.', ',') + '%' : '<span class="muted">Chưa đạt bậc 1</span>') + (g.next && g.spend ? '<div class="small muted">Còn ' + vnd(g.next.from - g.spend) + ' đ tới bậc kế (' + String(g.next.rate).replace('.', ',') + '%)</div>' : '') + '</td><td class="num"><b>' + vnd(g.rebate) + '</b></td></tr>').join('');
-  return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2><span class="sp small muted">' + (snap ? 'Theo bản lúc gửi khách (' + tshow((P || {}).at) + ')' : 'Theo cấu hình hiện hành của khách, chốt khi gửi') + ' · <a href="#ct-' + esc(X.ct.id) + '">xem cấu hình</a></span></div>'
+  return '<section class="card"><div class="row"><h2>Phí dịch vụ & chiết khấu kỳ này</h2><span class="sp small muted">' + (snap ? 'Theo bản lúc gửi khách (' + tshow((P || {}).at) + ')' : 'Theo cấu hình hiện hành của khách, chốt khi gửi') + ' · <a href="#ct-' + esc(X.ct.id) + '">xem cấu hình</a></span></div>' + hintOf('prc', s)
     + '<div class="tw"><table><thead><tr><th>Phí dịch vụ</th><th>Dòng</th><th>Giá trị dịch vụ (đ)</th><th>Mức (gồm VAT)</th><th>Phí (đ)</th></tr></thead><tbody>' + fr + '<tr><td colspan="4"><b>Cộng phí dịch vụ</b></td><td class="num"><b>' + vnd(R.feeTotal) + '</b></td></tr></tbody></table></div>'
     + '<div class="tw"><table><thead><tr><th>Nhóm chiết khấu</th><th>Chi tiêu kỳ (đ)</th><th>Bậc áp dụng</th><th>Chiết khấu (đ)</th></tr></thead><tbody>' + (gr || '<tr><td colspan="4" class="muted">Chưa có nhóm chiết khấu.</td></tr>') + '<tr><td colspan="3"><b>Cộng chiết khấu</b></td><td class="num"><b>' + vnd(R.rebTotal) + '</b></td></tr></tbody></table></div>'
     + (bad.length ? '<div class="alert warn small"><b>Cấu hình phí khác back-office:</b> ' + bad.map((f) => esc(f.label) + ' (app ' + vnd(f.fee) + ' đ, back-office ' + vnd(f.raw) + ' đ)').join('; ') + '. Kiểm lại mức phí của khách ở trang hợp đồng hoặc Điều khoản DN trên back-office.</div>' : '')
@@ -1002,7 +1002,7 @@ function vStatement(id, tab) {
 /* đối chiếu raw → bảng kê final: raw của khách trong kỳ, trừ từng nhóm dòng loại theo quy tắc hợp đồng / hồ sơ khách (agent dựng) và dòng người loại tay, ra đúng bảng kê final; cộng phí dịch vụ và chiết khấu theo hợp đồng */
 function reconCard(s, X) {
   const b = s.build; const sm = (b && b.summary) || null; const L = X.L || {}; const ex = X.ex || {};
-  const head = '<div class="row"><h2>Đối chiếu file gốc → bảng kê</h2><span class="sp small muted">Theo quy tắc hợp đồng và hồ sơ khách</span></div>';
+  const head = '<div class="row"><h2>Đối chiếu file gốc → bảng kê</h2><span class="sp small muted">Theo quy tắc hợp đồng và hồ sơ khách</span></div>' + hintOf('recon', s);
   if (!sm) return '<section class="card">' + head + '<span class="small muted">Bảng kê này chưa có bản dựng của agent nên chưa có số đối chiếu. Kế toán tải lại raw để agent dựng lại.</span></section>';
   const kinds = [['flight', 'Vé máy bay', 'f', L.fullF || [], L.flights || [], C.FI], ['hotel', 'Khách sạn', 'h', L.fullH || [], L.hotels || [], C.HI]];
   const ask = (q) => '<button class="btn ghost sm" data-a="chat-q" data-t="' + esc(q) + '">Hỏi agent</button>';
@@ -1063,6 +1063,25 @@ function ckGroup(s, X, c, kt) {
     + (ex ? '<div class="tw" style="max-height:320px;overflow:auto"><table><tbody>' + c.rows.slice(0, 60).map((r) => rowBrief(s, X, r, kt)).join('') + '</tbody></table></div>' + (c.rows.length > 60 ? '<span class="small muted">Hiện 60 / ' + c.rows.length + ' dòng</span>' : '') : '') + '</div>';
 }
 const ckList = (s, X, sev, kt) => X.checks.filter((c) => !sev || c.sev === sev).map((c) => ckGroup(s, X, c, kt)).join('') || (sev ? '' : '<div class="alert ok">Máy kiểm không thấy lỗi hay cảnh báo nào.</div>');
+
+/* mô tả ngắn mỗi thẻ ở tab Kiểm tra: thẻ để làm gì + vai đang làm cần làm gì (mỗi vai một việc) */
+const HINTS = {
+  may: ['Quy tắc tự động (không dùng AI) soát từng dòng: dòng trùng, số tiền âm hoặc 0, thiếu số hoá đơn, thiếu phòng ban, vượt định mức theo hợp đồng.',
+    { ketoan: 'Xử lý hết Lỗi (loại dòng, hoặc giữ kèm lý do) và bấm "Xác nhận đã xem" từng nhóm Cảnh báo. Làm ngay trong khung Nộp ở trên.', duyet: 'Xem kế toán xử lý lỗi và cảnh báo có hợp lý không (dòng đã loại, lý do giữ). Không cần thao tác; thấy sai thì Trả về kèm lý do.', khac: 'Chỉ để xem.' }],
+  agent: ['Agent của từng vai đọc bảng kê, hợp đồng và skill rồi nêu phát hiện. Agent chỉ đề xuất, người quyết.',
+    { ketoan: 'Cho agent kế toán rà trước khi nộp, rồi bấm Đồng ý hoặc Không đồng ý từng phát hiện.', duyet: 'Đọc kết luận agent ở bước của bạn, Đồng ý hoặc Không đồng ý từng phát hiện, rồi Duyệt hoặc Trả về.', khac: 'Chỉ để xem kết luận các agent.' }],
+  recon: ['Dòng của khách trong file gốc, trừ từng nhóm agent loại theo quy tắc hợp đồng, ra đúng bảng kê. "Khớp" là cộng trừ ra đúng tổng.',
+    { ketoan: 'Kiểm lý do loại có đúng hợp đồng không; không đồng ý thì "Đưa lại" dòng ở tab Chi tiết bảng kê.', duyet: 'Xem số dòng loại và lý do; nghi ngờ thì bấm "Hỏi agent".', khac: 'Chỉ để xem.' }],
+  prc: ['Phí dịch vụ và chiết khấu kỳ này tính theo biểu phí trong hợp đồng, so với phí trên file gốc.',
+    { ketoan: 'Phí lệch thì xem dòng khác file gốc ở tab Chi tiết bảng kê, hoặc sửa biểu phí ở trang hợp đồng.', duyet: 'Xem phí và chiết khấu kỳ này đã đúng hợp đồng chưa.', khac: 'Chỉ để xem.' }],
+  changes: ['Những gì kế toán đã sửa so với file gốc: sửa dòng, đưa lại dòng agent loại, tải file gốc hay bảng kê Excel đã sửa.',
+    { ketoan: 'Sửa ở khung Nộp phía trên.', duyet: 'Kiểm từng thay đổi có lý do hợp lý không; không hợp lý thì Trả về.', khac: 'Chỉ để xem.' }],
+};
+function hintOf(k, s) {
+  const H = HINTS[k]; if (!H) return ''; const wf = wfOf(s.wf) || {}; const r = S.acting;
+  const who = r === 'ketoan' && canAct(wf, 'ketoan') ? 'ketoan' : r && r !== 'admin' && canAct(wf, r) ? 'duyet' : 'khac';
+  return '<div class="hint"><span>' + esc(H[0]) + '</span><span><b>' + esc(RNAME[r] || 'Bạn') + ':</b> ' + esc(H[1][who]) + '</span></div>';
+}
 function stChecks(s, X) {
   const wf = X.wf; const kt = acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
   const notes = s.notes || {};
@@ -1075,7 +1094,7 @@ function stChecks(s, X) {
       + (dcs ? '<div class="small">' + tag(dcs.v === 'agree' ? 'Đồng ý' : 'Không đồng ý', dcs.v === 'agree' ? 'ok' : 'warn') + ' ' + esc(pname(dcs.by)) + (dcs.note ? ': ' + esc(dcs.note) : '') + '</div>' : (acts(wf, r.id) && roleNow === r.id ? '<div class="row" style="margin-top:6px"><button class="btn sm" data-a="dec" data-id="' + s.id + '" data-r="' + r.id + '" data-i="' + i + '" data-v="agree">Đồng ý' + (f.action === 'exclude' ? ' và loại dòng' : '') + '</button><button class="btn sm" data-a="dec" data-id="' + s.id + '" data-r="' + r.id + '" data-i="' + i + '" data-v="disagree">Không đồng ý</button></div>' : '')) + '</div>'; }).join('') + '</section>'; }).join('');
   const m = roleNow && agentOf(wf, roleNow);
   const runBtn = roleNow && acts(wf, roleNow) && m ? '<button class="btn ai" data-a="review" data-id="' + s.id + '" data-r="' + roleNow + '"' + (S.busy['rv' + s.id] ? ' disabled' : '') + '>' + ic('spark', 's') + '' + (S.busy['rv' + s.id] ? 'Agent đang rà…' : ((s.reviews || {})[roleNow] ? 'Cho ' + RNAME[roleNow] + ' agent rà lại' : 'Cho agent của ' + RNAME[roleNow] + ' rà soát')) + '</button>' : '';
-  return info + '<div class="g75"><section class="card"><h2>Máy kiểm</h2>' + cks + '</section><div class="col" style="gap:16px"><section class="card"><div class="row"><h2>Agent rà soát</h2><span class="sp"></span>' + runBtn + '</div><span class="small muted">Agent đề xuất, bạn quyết. Chi tiết thì hỏi agent.</span></section>' + reviews + '</div></div>';
+  return info + '<div class="g75"><section class="card"><h2>Máy kiểm</h2>' + hintOf('may', s) + cks + '</section><div class="col" style="gap:16px"><section class="card"><div class="row"><h2>Agent rà soát</h2><span class="sp"></span>' + runBtn + '</div>' + hintOf('agent', s) + '</section>' + reviews + '</div></div>';
 }
 function rowBrief(s, X, r, kt) {
   if (!r.id) return '<tr><td>' + esc(r.why) + '</td></tr>';
@@ -1143,8 +1162,8 @@ function stActions(s, X, needCeo) {
     if (needK && !rvK) block.push('Agent kế toán chưa rà soát');
     if (openK) block.push('Còn đề xuất của agent chưa quyết định');
     if (H.contract_active !== false) items.push(gateItem(X.ct.status === 'active', X.ct.status === 'active' ? 'Hợp đồng của khách đã kích hoạt' : 'Hợp đồng của khách chưa kích hoạt', X.ct.status === 'active' ? '' : '<div class="row small muted">Hợp đồng phải qua chặng 1–2 rồi kích hoạt. <a class="btn sm ghost" href="#ct-' + X.ct.id + '">Mở hợp đồng</a></div>'));
-    if (H.errors_resolved !== false) items.push(gateItem(!X.openErr, X.openErr ? 'Xử lý ' + X.openErr + ' dòng lỗi của máy kiểm (loại dòng hoặc giữ kèm lý do)' : 'Không còn dòng lỗi', X.checks.some((c) => c.sev === 'error') ? '<div class="col" style="gap:6px">' + ckList(s, X, 'error', true) + '</div>' : '', !!X.openErr));
-    if (H.warn_ack !== false) items.push(gateItem(!X.openWarn, X.openWarn ? 'Xác nhận đã xem ' + X.openWarn + ' nhóm cảnh báo' : 'Đã xác nhận các nhóm cảnh báo', X.checks.some((c) => c.sev !== 'error') ? '<div class="col" style="gap:6px">' + ckList(s, X, 'warn', true) + '</div>' : '', !!X.openWarn));
+    if (H.errors_resolved !== false) items.push(gateItem(!X.openErr, X.openErr ? 'Xử lý ' + X.openErr + ' dòng lỗi của máy kiểm (loại dòng hoặc giữ kèm lý do)' : 'Không còn dòng lỗi', X.checks.some((c) => c.sev === 'error') ? '<div class="col" style="gap:6px"><span class="small muted">Máy kiểm là quy tắc tự động (không dùng AI) soát từng dòng. Lỗi phải xử lý hết mới nộp được: loại dòng, hoặc giữ kèm lý do.</span>' + ckList(s, X, 'error', true) + '</div>' : '', !!X.openErr));
+    if (H.warn_ack !== false) items.push(gateItem(!X.openWarn, X.openWarn ? 'Xác nhận đã xem ' + X.openWarn + ' nhóm cảnh báo' : 'Đã xác nhận các nhóm cảnh báo', X.checks.some((c) => c.sev !== 'error') ? '<div class="col" style="gap:6px"><span class="small muted">Cảnh báo không chặn nộp nhưng cần bạn xem: bấm "Xem dòng" để kiểm, đúng rồi thì "Xác nhận đã xem".</span>' + ckList(s, X, 'warn', true) + '</div>' : '', !!X.openWarn));
     items.push(gateItem(true, 'Agent thay đổi gì so với file gốc? Không đồng ý thì sửa ở đây', changesCard(s, X, true), s.status === 'returned' || !!s.manualFile || !!Object.keys((s.edits || {}).rows || {}).length));
     if (needK) items.push(gateItem(!!rvK, rvK ? 'Agent kế toán đã rà soát' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
     if (fsK.length) items.push(gateItem(!openK, openK ? 'Quyết ' + openK + ' đề xuất của agent (đã quyết ' + (fsK.length - openK) + '/' + fsK.length + ')' : 'Đã quyết ' + fsK.length + ' đề xuất của agent', openK ? findList(s, 'ketoan', true) : ''));
@@ -2032,7 +2051,7 @@ function ktChangesTxt(s, X) {
 /* thẻ "Kế toán đã thay đổi" cho mọi vai trò ở tab Kiểm tra; với kế toán đang soạn có thêm nút làm */
 function changesCard(s, X, forKt) {
   const c = ktChanges(s, X); const any = c.rows.length || c.rs.length || (c.rc && c.rc.n) || c.mf;
-  if (!any && !forKt) return '<section class="card" style="gap:4px"><div class="row"><h2>Kế toán đã thay đổi so với file gốc</h2><span class="sp small muted">Cấp duyệt và agent của họ đều thấy</span></div><span class="small muted">Chưa có: kế toán chưa sửa dòng, chưa đưa lại dòng agent loại, chưa tải lên bảng kê Excel hay file gốc đã sửa.' + (c.exN ? ' Agent loại ' + c.exN + ' dòng raw theo quy tắc khi dựng (xem ở Chi tiết bảng kê).' : '') + '</span></section>';
+  if (!any && !forKt) return '<section class="card" style="gap:4px"><div class="row"><h2>Kế toán đã thay đổi so với file gốc</h2><span class="sp small muted">Cấp duyệt và agent của họ đều thấy</span></div>' + hintOf('changes', s) + '<span class="small muted">Chưa có: kế toán chưa sửa dòng, chưa đưa lại dòng agent loại, chưa tải lên bảng kê Excel hay file gốc đã sửa.' + (c.exN ? ' Agent loại ' + c.exN + ' dòng raw theo quy tắc khi dựng (xem ở Chi tiết bảng kê).' : '') + '</span></section>';
   const li = (t, href) => '<div class="row small" style="gap:8px;padding:4px 0"><span style="flex:1">' + t + '</span>' + (href ? '<a class="lnk small" href="' + href + '">Xem</a>' : '') + '</div>';
   const body = (c.exN ? li('Agent loại <b>' + c.exN + '</b> dòng của file gốc theo quy tắc khi dựng' + (c.rs.length ? '; kế toán đưa lại <b>' + c.rs.length + '</b>' : '') + '. ' + (forKt ? 'Không đồng ý dòng nào thì bấm "Đưa lại".' : ''), '#st-' + s.id + '-ve') : '')
     + (c.rows.length ? li('Kế toán sửa <b>' + c.rows.length + '</b> dòng trên giao diện (tô vàng, có lý do từng dòng)', '#st-' + s.id + '-ve') : '')
@@ -2043,7 +2062,7 @@ function changesCard(s, X, forKt) {
       + '<div class="row fixrow"><b class="small">Sửa ngay trên trang</b><a class="btn sm pri" href="#st-' + s.id + '-ve" data-a="ld-on">Xem và sửa từng dòng</a><span class="small muted">đưa lại dòng agent loại, sửa số, đưa dòng về đúng như file gốc</span></div>'
       + '<div class="row fixrow"><b class="small">Hoặc sửa bằng Excel</b><button class="btn sm ghost" data-a="export" data-id="' + s.id + '" title="Tải bảng kê hiện tại về máy để sửa">' + ic('down', 's') + 'Tải bảng kê về</button><span class="small muted">sửa xong</span><label class="btn sm ghost" style="cursor:pointer" title="Tải bảng kê đã sửa lên; file này sẽ dùng để gửi khách">' + ic('upload', 's') + 'Tải lên bảng kê đã sửa<input type="file" accept=".xlsx" hidden data-mfile="' + s.id + '"></label></div>'
       + '<div class="row fixrow"><b class="small">File gốc bị sai?</b><button class="btn sm ghost" data-a="st-rebuild" data-id="' + s.id + '" title="File gốc là file xuất từ hệ thống đặt vé / khách sạn">' + ic('upload', 's') + 'Tải lên lại file gốc</button><span class="small muted">file xuất từ hệ thống vé, khách sạn; agent dựng lại, bản gốc đầu tiên vẫn giữ để đối chiếu</span></div></div>' : '');
-  return forKt ? body : '<section class="card" style="gap:4px"><div class="row"><h2>Kế toán đã thay đổi so với file gốc</h2><span class="sp small muted">Cấp duyệt và agent của họ đều thấy</span></div>' + body + '</section>';
+  return forKt ? body : '<section class="card" style="gap:4px"><div class="row"><h2>Kế toán đã thay đổi so với file gốc</h2><span class="sp small muted">Cấp duyệt và agent của họ đều thấy</span></div>' + hintOf('changes', s) + '' + body + '</section>';
 }
 async function onManualFile(sid, f) {
   const s = stOf(sid); if (!f) return; if (!assets) return toast('Trang này chưa lưu được file');
