@@ -196,7 +196,8 @@ async function loadLines(sid) {
     const q = await db.collection('stlines').where('sid', '==', sid).get();
     const parts = q.docs.map((d) => d.data()).sort((a, b) => (a.kind === b.kind ? a.n - b.n : a.kind < b.kind ? -1 : 1));
     const L = { flights: [], hotels: [], fullF: [], fullH: [] };
-    parts.forEach((p) => { ({ f: L.flights, h: L.hotels, F: L.fullF, H: L.fullH })[p.kind].push(...p.rows.map((r) => JSON.parse(r))); });
+    parts.forEach((p) => { const T = ({ f: L.flights, h: L.hotels, F: L.fullF, H: L.fullH, XF: (L.exF = L.exF || []), XH: (L.exH = L.exH || []) })[p.kind]; if (T) T.push(...p.rows.map((r) => JSON.parse(r))); });
+    L.hasEx = parts.some((p) => p.kind === 'XF' || p.kind === 'XH');
     S.lines[sid] = L;
   } catch (e) { S.lines[sid] = { error: true, flights: [], hotels: [] }; }
   schedule();
@@ -1082,7 +1083,18 @@ function stLines(s, X, kind) {
       + '<td>' + (n ? tag(n.act === 'exclude' ? 'Đã loại' : 'Giữ', n.act === 'exclude' ? 'err' : 'ok') : (kt ? '<button class="btn sm ghost" data-a="row-ex" data-id="' + s.id + '" data-row="' + id + '">Loại</button>' : '')) + '</td></tr>'
       + (open && d.length ? '<tr class="diffdet"><td></td><td colspan="' + (cols.length + 2) + '"><table class="mini"><thead><tr><th>Mục</th><th>Raw (trước)</th><th>Bảng kê (sau)</th><th>Vì sao</th></tr></thead><tbody>' + d.map((x) => '<tr><td><b>' + esc(x.f) + '</b></td><td class="mono">' + esc(x.a) + '</td><td class="mono"><b>' + esc(x.b) + '</b></td><td class="small">' + esc(x.why) + '</td></tr>').join('') + '</tbody></table></td></tr>' : '')
       + (open && !d.length ? '<tr class="diffdet"><td></td><td colspan="' + (cols.length + 2) + '" class="small muted">Dòng này giữ nguyên như raw.</td></tr>' : ''); };
-  return (exN ? '<div class="alert small row" style="gap:8px">' + ic('info', 's') + '<span style="flex:1">Ngoài các dòng dưới đây, <b>' + exN + ' dòng raw</b> bị loại theo quy tắc khi dựng: ' + esc(exR.map((e) => e.reason + ' (' + e.n + ')').join('; ')) + '.</span><a class="btn sm ghost" href="#st-' + s.id + '-kiemtra">Xem đối chiếu raw → final</a></div>' : '')
+  /* dòng raw bị loại khi dựng: chỉ hiện trên giao diện, không có trong file bảng kê tải về hay gửi khách */
+  const XR = (kind === 'f' ? X.L.exF : X.L.exH) || []; const xOpen = S.draft['lxr-' + kind]; const xr = S.draft['lxrr-' + kind] || '';
+  const xcols = cols.filter(([c]) => XR.some((o) => o[c] != null && o[c] !== ''));
+  const xList = XR.map((o, i) => [o, i]).filter(([o]) => !xr || o.__lyDo === xr);
+  const exBox = exN ? '<section class="card" style="gap:8px;border-color:var(--color-border-warning,#f0c36d)"><div class="row" style="gap:8px">' + ic('info', 's') + '<span style="flex:1"><b>' + exN + ' dòng raw bị loại theo quy tắc khi dựng</b> (không có trong bảng kê): ' + esc(exR.map((e) => e.reason + ' (' + e.n + ')').join('; ')) + '</span>'
+      + (XR.length ? '<button class="btn sm" data-a="tg" data-k="lxr-' + kind + '" aria-expanded="' + !!xOpen + '">' + (xOpen ? 'Ẩn' : 'Xem từng dòng') + '</button>' : '<a class="btn sm ghost" href="#st-' + s.id + '-kiemtra">Xem đối chiếu</a>') + '</div>'
+      + (!XR.length ? '<span class="small muted">Bảng kê này dựng trước khi có lưu dòng bị loại. Tải lại raw và dựng lại để xem từng dòng.</span>' : '')
+      + (xOpen && XR.length ? '<span class="small muted">Chỉ để kiểm tra trên giao diện; file bảng kê tải về và gửi khách không có các dòng này.</span>'
+        + (exR.length > 1 ? '<div class="pill-btns">' + [['', 'Tất cả ' + XR.length]].concat(exR.map((e) => [e.reason, e.reason + ' ' + e.n])).map(([v, l]) => '<button data-a="lxrr" data-k="' + kind + '" data-v="' + esc(v) + '" class="' + (xr === v ? 'on' : '') + '">' + esc(l) + '</button>').join('') + '</div>' : '')
+        + '<div class="tw" style="max-height:420px;overflow:auto"><table><thead><tr><th>#</th><th>Lý do loại</th>' + xcols.map(([c, n]) => '<th class="' + n + '">' + esc(c) + '</th>').join('') + '</tr></thead><tbody>'
+        + xList.slice(0, 300).map(([o, i]) => '<tr class="x0"><td class="mono small">x' + (i + 1) + '</td><td class="small">' + tag(o.__lyDo || 'Loại', 'err') + '</td>' + xcols.map(([c, n]) => '<td class="' + n + '">' + esc(c === 'Tổng thành tiền' ? vnd(C.num(o[c])) : (o[c] == null ? '' : o[c])) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' + (xList.length > 300 ? '<span class="small muted">Hiện 300 / ' + xList.length + ' dòng.</span>' : '') : '') + '</section>' : '';
+  return exBox
     + '<section class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><input type="search" id="lq-' + kind + '" data-lq="' + kind + '" placeholder="Tìm tên, phòng ban, số vé…" value="' + esc(S.draft['lq-' + kind] || '') + '" style="max-width:320px">'
     + '<label class="chk small"><input type="checkbox" data-a="ld" data-k="' + kind + '"' + (onlyD ? ' checked' : '') + '> Chỉ dòng khác raw <b>(' + nDiff + ')</b></label><span class="small muted sp">' + idx.length + ' / ' + rows.length + ' dòng</span></div>'
     + '<div class="tw"><table><thead><tr><th>#</th><th>So với raw</th>' + cols.map(([c, n]) => '<th class="' + n + '">' + esc(c) + '</th>').join('') + '<th></th></tr></thead><tbody>'
@@ -1419,6 +1431,7 @@ A['bk-warn'] = () => { S.draft['bk-warn'] = !S.draft['bk-warn']; render(); };
 A['bk-clr'] = () => { ['bk-q', 'bk-ky', 'bk-who', 'bk-f', 'bk-warn'].forEach((k) => delete S.draft[k]); render(); };
 A['ck-open'] = (d) => { S.draft['ck-open'] = S.draft['ck-open'] === d.v ? '' : d.v; render(); };
 A.lp = (d) => { S.draft['lp-' + d.k] = +d.v; render(); };
+A.lxrr = (d) => { S.draft['lxrr-' + d.k] = d.v; render(); };
 A.ld = (d) => { S.draft['ld-' + d.k] = !S.draft['ld-' + d.k]; S.draft['lp-' + d.k] = 0; render(); };
 A.pg = (d) => { S.draft['pg-' + d.id] = +d.p; render(); };
 
@@ -1816,14 +1829,14 @@ async function agentBuild(sid) {
     const pickC = (o, cols) => cols.map((k) => { const v = o[k]; return v == null ? '' : (v instanceof Date ? C.dstr(v) : v); });
     const plain = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v instanceof Date ? C.dstr(v) : v]));
     const sel = (j.plan || {}).select || {}; const withAmt = (o, kind) => { if (kind === 'hotel') return o; const col = (sel[kind] || {}).amountColumn; const v = o['Tổng thành tiền']; if ((col && col !== 'Tổng thành tiền') || v == null || v === '' || C.num(v) === 0) return Object.assign({}, o, { 'Tổng thành tiền': C.amountOf(o, col && col !== 'Tổng thành tiền' ? col : 'Thành tiền (đã VAT)') }); return o; };
-    const st = { flights: run.data.flight.map((o) => pickC(withAmt(o, 'flight'), C.FLIGHT_COLS)), hotels: run.data.hotel.map((o) => pickC(withAmt(o, 'hotel'), C.HOTEL_COLS)), fullF: run.data.flight.map(plain), fullH: run.data.hotel.map(plain) };
+    const st = { flights: run.data.flight.map((o) => pickC(withAmt(o, 'flight'), C.FLIGHT_COLS)), hotels: run.data.hotel.map((o) => pickC(withAmt(o, 'hotel'), C.HOTEL_COLS)), fullF: run.data.flight.map(plain), fullH: run.data.hotel.map(plain), exF: ((run.sel.flight || {}).exRows || []).map((x) => Object.assign({ __lyDo: x.reason }, plain(x.o))), exH: ((run.sel.hotel || {}).exRows || []).map((x) => Object.assign({ __lyDo: x.reason }, plain(x.o))) };
     S.busy['build' + sid] = 'Đang lưu ' + (st.flights.length + st.hotels.length) + ' dòng…'; render();
     await saveLines(sid, st);
     const T = C.totals(st, pnum(ct).vat || 8, {});
     const ver = (s.builds || 0) + 1;
     const planSave = Object.assign({}, j.plan); if (planSave.template && planSave.template.file) { const ref = tmpls.find((r) => r.path === planSave.template.file); planSave.template = Object.assign({}, planSave.template, { fileRef: ref ? { path: ref.path, src: ref.src, assetId: ref.assetId } : null }); }
     await save('statements/' + sid, { plan: planSave, build: { at: nowISO(), by: S.me.id, agentId: AG ? AG.id : null, agentName: AG ? AG.name : 'agent kế toán', model: m.name, skills: SK.used, note: String(j.note || ''), questions: (j.questions || []).map(String).slice(0, 10), summary: run.summary, steps, n: ver, fromPrev: prev ? prev.id : null }, builds: ver, notes: { flightRaw: run.summary.flight.inPeriod, hotelRaw: run.summary.hotel.inPeriod, excluded: run.summary.flight.excluded.concat(run.summary.hotel.excluded) }, totals: T, rowNotes: {}, acks: {}, reviews: {}, builtAt: nowISO() }, true);
-    S.lines[sid] = { flights: st.flights, hotels: st.hotels, fullF: st.fullF, fullH: st.fullH };
+    S.lines[sid] = { flights: st.flights, hotels: st.hotels, fullF: st.fullF, fullH: st.fullH, exF: st.exF, exH: st.exH, hasEx: true };
     logEv(s.wf, 'agent dựng bảng kê', st.flights.length + ' vé, ' + st.hotels.length + ' phòng · ' + vnd(T.total) + ' đ · ' + steps + ' lượt công cụ', sid);
   } catch (e) { toast(e.message || 'Agent dựng chưa được'); await save('statements/' + sid, { buildError: { at: nowISO(), msg: String(e.message || e) } }, true).catch(() => {}); }
   finally { S.busy['build' + sid] = 0; render(); }
@@ -1835,6 +1848,8 @@ async function saveLines(sid, st) {
   await put('f', st.flights); await put('h', st.hotels);
   const putFull = async (kind, rows) => { for (let n = 0; n * 50 < rows.length; n++) await db.doc('stlines/' + sid + '-' + kind + '-' + n).set({ sid, kind, n, rows: rows.slice(n * 50, n * 50 + 50).map((r) => JSON.stringify(r)) }); };
   if (st.fullF) await putFull('F', st.fullF); if (st.fullH) await putFull('H', st.fullH);
+  /* dòng raw bị loại khi dựng: chỉ để xem trên giao diện, không vào file bảng kê tải về hay gửi khách */
+  if (st.exF) await putFull('XF', st.exF); if (st.exH) await putFull('XH', st.exH);
 }
 A['st-rebuild'] = async (d) => { const s = stOf(d.id); if (Object.keys(s.rowNotes || {}).length && !(await ask('Tải lại raw sẽ xoá các xử lý dòng hiện có', 'Lý do tải lại', { btn: 'Tải lại' }))) return; delete S.lines[d.id]; const ids = await db.collection('stlines').where('sid', '==', d.id).get(); for (const x of ids.docs) await db.doc('stlines/' + x.id).delete(); await save('statements/' + d.id, { totals: null, rowNotes: {}, acks: {}, reviews: {} }, true); S.lines[d.id] = { flights: [], hotels: [] }; render(); };
 const setRow = async (sid, row, val) => { const s = stOf(sid); const rn = Object.assign({}, s.rowNotes || {}); if (val) rn[row] = val; else delete rn[row]; const X = stState(Object.assign({}, s, { rowNotes: rn })); await save('statements/' + sid, { rowNotes: rn, totals: X.T || s.totals }, true); };

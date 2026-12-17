@@ -160,13 +160,13 @@
     const lo = C.dkey(from), hi = C.dkey(to);
     ['flight', 'hotel'].forEach((kind) => {
       const k = sel[kind]; const rows = (raw && raw[kind]) || []; const cols = C.rawCols(rows);
-      const R = { rows: [], excluded: [], inPeriod: 0, byStatus: {}, amountInPeriod: 0, used: !!k, companyRows: 0, dateUnparsed: 0, dateMin: null, dateMax: null };
+      const R = { rows: [], excluded: [], exRows: [], inPeriod: 0, byStatus: {}, amountInPeriod: 0, used: !!k, companyRows: 0, dateUnparsed: 0, dateMin: null, dateMax: null };
       out[kind] = R; if (!k || !rows.length) return;
       const need = [k.dateColumn, k.statusColumn, k.amountColumn].concat((k.exclude || []).flatMap((e) => (e.when || []).map((c) => c.column))).concat((k.sortBy || []).map((x) => x.column)).concat(k.dropZeroGroups ? [k.dropZeroGroups.groupBy] : []).filter(Boolean);
       need.forEach((c) => { if (!cols.includes(c)) out.errors.push(kind + ': không có cột "' + c + '" trong raw'); });
       if (!cols.includes(companyCol) && companies.length) out.errors.push(kind + ': không có cột "' + companyCol + '"');
       const amt = (o) => C.amountOf(o, k.amountColumn);
-      const ex = {}; const exAdd = (reason, o) => { const e = ex[reason] = ex[reason] || { reason, n: 0, amount: 0, sample: [] }; e.n++; e.amount += amt(o); if (e.sample.length < 3) e.sample.push(String(o['Mã giao dịch'] || o['Mã giao dịch (Chiều đi)'] || o['Số vé'] || o['Trip ID'] || '')); };
+      const ex = {}; const exAdd = (reason, o) => { R.exRows.push({ reason, o }); const e = ex[reason] = ex[reason] || { reason, n: 0, amount: 0, sample: [] }; e.n++; e.amount += amt(o); if (e.sample.length < 3) e.sample.push(String(o['Mã giao dịch'] || o['Mã giao dịch (Chiều đi)'] || o['Số vé'] || o['Trip ID'] || '')); };
       let cand = [];
       const coOk = (v) => { const n = norm(v); return !companies.length || companies.some((c) => c && (n === c || (c.length >= 3 && (n.includes(c) || (n.length >= 3 && c.includes(n)))))); };
       let dMin = 0, dMax = 0;

@@ -37,6 +37,13 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Lưu và xem từng dòng raw bị loại khi dựng (chỉ trên giao diện)**
+  - `core.js` `C.select`: ghi `R.exRows` [{reason, o}] cho mỗi dòng bị loại (trạng thái, quy tắc loại, nhóm hoàn bù trừ 0).
+  - `agentBuild` lưu thêm `exF`/`exH` (dòng raw + `__lyDo`) vào `stlines` kind `XF`/`XH`. `loadLines` đọc vào `L.exF`/`L.exH`, cờ `L.hasEx`.
+  - Tab Chi tiết bảng kê (Vé máy bay / Khách sạn): khung "n dòng raw bị loại theo quy tắc khi dựng" có nút "Xem từng dòng", lọc theo lý do, bảng gồm lý do và các cột raw.
+  - KHÔNG đưa vào file bảng kê tải về hay gửi khách: export và mẫu chỉ dùng `L.flights`/`L.hotels`.
+  - Bảng kê dựng trước bản này chưa có danh sách: tải lại raw và dựng lại.
+
 - 2026-12-17 — **"Xem như" hiện đủ người**
   - `pvPeople` trước đây bỏ người chỉ có email trong vai trò (mời bằng email). Nay ghép email với tài khoản (`hdbkOrg.list`, `S.prof`) để lấy id và tên; không có tài khoản thì vẫn hiện theo email (id `e:<email>`, `inRole` khớp theo email). Gộp trùng người giữ nhiều vai trò.
   - Shim: quản trị tải danh sách tài khoản ngay khi vào trang.
