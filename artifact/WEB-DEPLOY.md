@@ -37,6 +37,17 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Lấy hợp đồng đã kích hoạt từ workflow khác (ví dụ từ workflow test sang workflow chính thức)**
+  - Nút "Lấy hợp đồng từ workflow khác":
+    - Luôn có ở tab Hợp đồng.
+    - Có ở đầu trang workflow khi workflow chưa có hợp đồng.
+    - Chỉ người thiết lập hoặc chủ tổ chức dùng được, và workflow phải đang chạy.
+  - Danh sách lấy từ hợp đồng `status: 'active'` ở các workflow khác.
+  - Chép thành bản mới với `wf` của workflow đích, giữ `status: 'active'`, tham số, cfg, pricing, contacts và `files`/`assetId` (dùng chung tệp trong kho).
+  - Bản chép ghi thêm `copiedFrom`, `copiedFromWf`, `copiedAt`, `copiedBy`, và lịch sử "lấy từ workflow khác". Bỏ `gate`, `gateLock`, `gateN`.
+  - Hợp đồng đã lấy rồi thì không chọn lại được (đánh dấu "Đã lấy").
+  - Bản gốc và các bảng kê ở workflow cũ giữ nguyên. Bảng kê ở workflow mới tính "kỳ trước" theo hợp đồng mới, nên không thấy bảng kê đã làm ở workflow test.
+
 - 2026-12-16 — **Chọn "Cách duyệt" cho mọi bước duyệt, mọi vai trò**
   - Trang Tuỳ biến: ô Cách duyệt (Không dùng agent / Một bước / Hai bước) hiện ở mọi bước duyệt, kể cả bước gán Kế toán và bước 1.2 Duyệt tham số. Bước làm việc (1.1, 2.x, 3.1, gửi khách) hiện ghi chú: agent theo Chế độ, Cách duyệt chỉ có ở bước duyệt.
   - Chặng 3: bỏ loại trừ Kế toán trong `splitStep`, chuỗi bước bảng kê và hình bước (bước duyệt gán Kế toán tách được agent → người).

@@ -426,7 +426,7 @@ const wfMeta = (wf) => { const G = stagesOf(wf); const ur = usedRoles(wf); const
 function wfHead(wf, tab) {
   const nCt = S.cts.filter((c) => c.wf === wf.id && ['submitted', 'approved', 'returned'].includes(c.status)).length; const nT = wfTasks(wf).length;
   return '<div class="wfhead"><div class="row"><div class="col" style="gap:2px"><a class="small b" href="#workflows">‹ Tất cả workflow</a><div class="row" style="gap:8px"><span style="font-size:20px;line-height:28px;font-weight:700">' + esc(wf.name) + '</span>' + (isAdmin(wf) || S.owner ? '<button class="btn ghost sm" data-a="wf-rename" data-id="' + wf.id + '" title="Đổi tên workflow">Đổi tên</button>' : '') + tag(wf.status === 'active' ? 'Đang chạy' : wf.status === 'paused' ? 'Tạm dừng' : 'Đang thiết lập', wf.status === 'active' ? 'ok' : 'warn') + '</div><span class="small muted">' + wfMeta(wf) + '</span></div><span class="sp"></span>'
-    + (canAct(wf, 'ketoan') && wf.status === 'active' ? '<button class="btn" data-a="ct-new" data-id="' + wf.id + '">' + ic('upload', 's') + 'Tải hợp đồng</button><button class="btn pri" data-a="go-stnew" data-id="' + wf.id + '">' + ic('file', 's') + 'Nộp bảng kê</button>' : '') + '</div>'
+    + (canAct(wf, 'ketoan') && wf.status === 'active' ? '<button class="btn" data-a="ct-new" data-id="' + wf.id + '">' + ic('upload', 's') + 'Tải hợp đồng</button>' + (ctImpOk(wf) && !S.cts.some((c) => c.wf === wf.id) && ctImpSrc(wf).length ? '<button class="btn" data-a="ct-imp" data-id="' + wf.id + '">' + ic('layers', 's') + 'Lấy hợp đồng từ workflow khác</button>' : '') + '<button class="btn pri" data-a="go-stnew" data-id="' + wf.id + '">' + ic('file', 's') + 'Nộp bảng kê</button>' : '') + '</div>'
     + '<nav class="tabs" aria-label="Các phần của workflow">' + WTABS.map(([k, l]) => { const n = k === 'hopdong' ? nCt : k === 'hopviec' ? nT : 0; return '<a href="#wf-' + wf.id + '-' + k + '" class="' + (k === tab ? 'on' : '') + '"' + (k === tab ? ' aria-current="page"' : '') + '>' + l + (n ? '<span class="cnt">' + n + '</span>' : '') + '</a>'; }).join('') + '</nav></div>';
 }
 function vWf(id, tab) {
@@ -505,7 +505,7 @@ function vWf(id, tab) {
         : (sts.length ? '<div class="small muted" style="padding:32px;text-align:center">Không có bảng kê nào khớp bộ lọc. <button class="btn ghost sm" data-a="bk-clr">Xoá lọc</button></div>' : '<div class="empty" style="margin:16px">Chưa có bảng kê. ' + (acts(wf, 'ketoan') ? '<a class="btn pri" href="#stnew-' + id + '">Tạo bảng kê</a>' : 'Kế toán tạo bảng kê khi đến kỳ.') + '</div>'))
       + '<div class="small muted" style="padding:10px 16px;border-top:1px solid var(--color-border-tertiary)">Hiện ' + list.length + ' / ' + sts.length + ' bảng kê. Bấm một dòng để xem diễn biến; bản đã thay bằng bản điều chỉnh không hiện ở đây.</div></section>' + panel + '</div>';
   } else if (tab === 'hopdong') {
-    body = '<section class="card"><div class="row"><h2>Hợp đồng trong workflow</h2><span class="sp small muted">Chỉ hợp đồng dùng trong workflow này</span></div>' + (cts.length ? '<div class="tw"><table><thead><tr><th>Khách · số HĐ</th><th>Tệp</th><th>Kỳ bảng kê thực tế</th><th>Trạng thái</th><th></th></tr></thead><tbody>' + cts.map((c) => '<tr class="click" data-go="#ct-' + c.id + '"><td><b>' + esc(ctName(c)) + '</b><div class="small muted">' + esc((c.params && c.params.so && c.params.so.v) || '') + '</div></td><td class="small">' + esc(c.fileName || '') + (c.pages ? ' · ' + c.pages + ' trang' : '') + '</td><td class="small">' + ((c.cfg || {}).split === 1 ? '1 đợt/tháng' : '2 đợt/tháng') + '</td><td>' + tag(ctStName(c) || c.status, CT_TONE[c.status]) + '</td><td style="width:90px">' + (ctCanDel(c, wf) ? '<button class="btn ghost sm" data-a="ct-del" data-id="' + c.id + '">Xoá</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="empty">Chưa có hợp đồng. ' + (acts(wf, 'ketoan') ? '<button class="btn pri" data-a="ct-new" data-id="' + id + '">Tải hợp đồng</button>' : '') + '</div>') + '</section>';
+    body = '<section class="card"><div class="row"><h2>Hợp đồng trong workflow</h2><span class="sp small muted">Chỉ hợp đồng dùng trong workflow này</span>' + (ctImpOk(wf) ? '<button class="btn" data-a="ct-imp" data-id="' + wf.id + '">' + ic('layers', 's') + 'Lấy hợp đồng từ workflow khác</button>' : '') + '</div>' + (cts.length ? '<div class="tw"><table><thead><tr><th>Khách · số HĐ</th><th>Tệp</th><th>Kỳ bảng kê thực tế</th><th>Trạng thái</th><th></th></tr></thead><tbody>' + cts.map((c) => '<tr class="click" data-go="#ct-' + c.id + '"><td><b>' + esc(ctName(c)) + '</b><div class="small muted">' + esc((c.params && c.params.so && c.params.so.v) || '') + '</div></td><td class="small">' + esc(c.fileName || '') + (c.pages ? ' · ' + c.pages + ' trang' : '') + '</td><td class="small">' + ((c.cfg || {}).split === 1 ? '1 đợt/tháng' : '2 đợt/tháng') + '</td><td>' + tag(ctStName(c) || c.status, CT_TONE[c.status]) + '</td><td style="width:90px">' + (ctCanDel(c, wf) ? '<button class="btn ghost sm" data-a="ct-del" data-id="' + c.id + '">Xoá</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="empty">Chưa có hợp đồng. ' + (acts(wf, 'ketoan') ? '<button class="btn pri" data-a="ct-new" data-id="' + id + '">Tải hợp đồng</button>' : '') + '</div>') + '</section>';
   } else if (tab === 'hopviec') {
     const all = wfTasks(wf); const rf = S.draft['hv-r'] || 'all'; const f = S.draft['hv-f'] || 'mine';
     const base = all.filter((t) => rf === 'all' || t.role === rf);
@@ -3682,6 +3682,29 @@ A['wf-rename'] = (d) => {
       if (S.wfs.some((w) => w.id !== wf.id && String(w.name || '').trim().toLowerCase() === v.toLowerCase()) ) return toast('Đã có workflow khác tên "' + v + '". Chọn tên khác để khỏi nhầm.');
       close(); await save('workflows/' + wf.id, { name: v }, true); logEv(wf.id, 'đổi tên workflow', (wf.name || '') + ' → ' + v); toast('Đã đổi tên thành "' + v + '"'); });
   setTimeout(() => { const i = document.getElementById('wfr-name'); if (i) { i.focus(); i.select(); i.onkeydown = (e) => { if (e.key === 'Enter') { const b = i.closest('[role=dialog]').querySelector('[data-m=ok]'); b && b.click(); } }; } }, 0);
+};
+/* lấy hợp đồng đã kích hoạt từ workflow khác (ví dụ workflow test sang workflow chính thức): chép nguyên tham số, cách dựng, phí & chiết khấu, email khách và tệp gốc, giữ trạng thái đang hiệu lực, không phải duyệt và kích hoạt lại. Bản ở workflow cũ giữ nguyên. */
+const ctImpOk = (wf) => !!wf && wf.status === 'active' && (isAdmin(wf) || S.owner);
+const ctImpSrc = (wf) => S.cts.filter((c) => c.wf !== wf.id && c.status === 'active' && wfOf(c.wf));
+A['ct-imp'] = (d) => {
+  const wf = wfOf(d.id); if (!ctImpOk(wf)) return toast('Chỉ người thiết lập workflow được lấy hợp đồng từ workflow khác');
+  const have = new Set(S.cts.filter((c) => c.wf === wf.id).map((c) => c.copiedFrom).filter(Boolean));
+  const src = ctImpSrc(wf);
+  if (!src.length) return toast('Không có hợp đồng đang hiệu lực ở workflow khác');
+  const row = (c) => { const done = have.has(c.id); return '<label class="row small" style="gap:10px;padding:8px 0;border-top:1px solid var(--color-border-secondary)"><input type="checkbox" data-ci="' + esc(c.id) + '"' + (done ? ' disabled' : ' checked') + '><span style="flex:1"><b>' + esc(ctName(c)) + '</b><span class="muted"> · ' + esc((c.params && c.params.so && c.params.so.v) || c.fileName || '') + '</span><div class="muted">' + esc((wfOf(c.wf) || {}).name || '') + (c.pricing ? ' · có phí & chiết khấu' : '') + '</div></span>' + (done ? tag('Đã lấy', 'ok') : tag('Đang hiệu lực', 'ok')) + '</label>'; };
+  modal('<h2>Lấy hợp đồng từ workflow khác</h2><span class="small muted">Chép hợp đồng đang hiệu lực sang <b>' + esc(wf.name || '') + '</b>: giữ nguyên tham số, cách dựng bảng kê, phí & chiết khấu, email khách và tệp gốc. Hợp đồng dùng được ngay, không phải duyệt hay kích hoạt lại. Bản ở workflow cũ và các bảng kê đã làm ở đó giữ nguyên.</span><div class="col" style="gap:0;max-height:50vh;overflow:auto">' + src.map(row).join('') + '</div><div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">Lấy hợp đồng đã chọn</button></div>',
+    async (a, m, close) => {
+      if (a !== 'ok') return; const ids = [...m.querySelectorAll('input[data-ci]:checked:not(:disabled)')].map((x) => x.dataset.ci);
+      if (!ids.length) return toast('Chọn ít nhất một hợp đồng'); close();
+      for (const id of ids) {
+        const c = ctOf(id); if (!c) continue; const from = wfOf(c.wf) || {};
+        const x = JSON.parse(JSON.stringify(c)); ['id', 'gate', 'gateLock', 'gateN'].forEach((k) => delete x[k]);
+        Object.assign(x, { wf: wf.id, copiedFrom: c.id, copiedFromWf: c.wf, copiedAt: nowISO(), copiedBy: S.me && S.me.id, history: pushHist(c.history, 'lấy từ workflow khác', (from.name || '') + ' → ' + (wf.name || '')) });
+        await db.collection('contracts').doc(rid()).set(x);
+        logEv(wf.id, 'lấy hợp đồng từ workflow khác', ctName(c) + ' (từ ' + (from.name || '') + ')');
+      }
+      toast('Đã lấy ' + ids.length + ' hợp đồng · dùng được ngay để dựng bảng kê'); location.hash = '#wf-' + wf.id + '-hopdong';
+    });
 };
 A['side-tg'] = () => { S.sideMin = !S.sideMin; try { localStorage.setItem('hdbk-side-min', S.sideMin ? '1' : '0'); } catch (e) { /* bỏ qua */ } renderSide(); };
 A['prc-go'] = (d) => { const e = document.getElementById('prc-' + d.id); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
