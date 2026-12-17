@@ -938,7 +938,7 @@ function vStatement(id, tab) {
   (g3 ? g3.steps.map((b, i) => Object.assign({ code: codeOf(g3, i) }, b)) : ch).forEach((x) => {
     if (!x.approval || !x.role) return;
     if (!inCh.has(x.code)) { steps.push([x.code + ' ' + (RNAME[x.role] || x.name), [], x.role, x.cond === 'vuot_nguong' ? 'bỏ qua: chưa vượt ngưỡng' : 'bỏ qua: không có cảnh báo']); return; }
-    if (splitFor(wf, x.role, s) && agentOf(wf, x.role)) steps.push([x.code + 'a Agent của ' + (RNAME[x.role] || x.role), ['@' + x.role + '#agent'], '', 'agent:' + x.role]);
+    if (splitFor(wf, x.role, s) && agentOf(wf, x.role)) steps.push([x.code + 'a Agent ' + (RNAME[x.role] || x.role), ['@' + x.role + '#agent'], '', 'agent:' + x.role]);
     steps.push([x.code + (splitFor(wf, x.role, s) && agentOf(wf, x.role) ? 'b ' : ' ') + (RNAME[x.role] || x.name), ['@' + x.role], x.role]);
   });
   steps.push([b5.code + ' Gửi khách', ['approved'], 'ketoan'], ['Khách phản hồi', ['sent', 'disputed'], ''], ['Chốt', ['confirmed', 'silent'], '']);
@@ -950,8 +950,12 @@ function vStatement(id, tab) {
   const chain = '<div class="chain">' + steps.map(([t, ss, r, extra], i) => {
     if (extra && !String(extra).startsWith('agent:')) return '<div class="st" style="opacity:.5"><b>' + esc(t) + '</b><span class="small muted">' + esc(extra) + '</span></div>';
     const ag = extra ? String(extra).slice(6) : null; const ap = ag ? null : (s.approvals || []).filter((a) => a.role === r && a.act === 'duyệt').slice(-1)[0]; const rv = ag && (s.reviews || {})[ag];
-    const sub = ag ? (rv && rvFresh(s, ag) ? esc((VERDICT[verdictOf(rv)] || [''])[0]) + ' · ' + tshow(rv.at) : esc((agentOf(wf, ag) || {}).name || 'agent')) : (ap ? esc(apWho(ap)) + ' · ' + tshow(ap.at) : (r ? esc(holders(wf, r)) : ''));
-    return '<div class="st ' + ((['confirmed', 'silent'].includes(s.status) || i < ci || ci < 0 && s.status === 'superseded') ? 'done' : i === ci ? 'cur' : '') + '"><b>' + esc(t) + '</b><span class="small muted">' + sub + '</span>' + (!ag && r && agentOf(wf, r) && !splitFor(wf, r, s) ? '<span class="small" style="color:var(--color-action-accent-primary)">+ ' + esc(agentOf(wf, r).name) + '</span>' : '') + '</div>'; }).join('') + '</div>';
+    /* gọn: mỗi ô 3 dòng một hàng chữ, email chỉ giữ phần trước @, giờ bỏ năm; rê chuột xem đủ */
+    const sh = (x) => String(x || '').replace(/([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]+/g, '$1'); const tt = (x) => tshow(x).replace(/\/\d{4}/, '');
+    const subF = ag ? (rv && rvFresh(s, ag) ? (VERDICT[verdictOf(rv)] || [''])[0].replace(/^Agent: /, '') + ' · ' + tshow(rv.at) : (agentOf(wf, ag) || {}).name || 'agent') : (ap ? apWho(ap) + ' · ' + tshow(ap.at) : (r ? holders(wf, r) : ''));
+    const subS = ag ? (rv && rvFresh(s, ag) ? (VERDICT[verdictOf(rv)] || [''])[0].replace(/^Agent: /, '') + ' · ' + tt(rv.at) : (agentOf(wf, ag) || {}).name || 'agent') : (ap ? sh(apWho(ap)) + ' · ' + tt(ap.at) : (r ? sh(holders(wf, r)) : ''));
+    const agl = !ag && r && agentOf(wf, r) && !splitFor(wf, r, s) ? agentOf(wf, r).name : '';
+    return '<div class="st ' + ((['confirmed', 'silent'].includes(s.status) || i < ci || ci < 0 && s.status === 'superseded') ? 'done' : i === ci ? 'cur' : '') + '" title="' + esc(t + (subF ? '\n' + subF : '') + (agl ? '\n+ ' + agl : '')) + '"><b>' + esc(t) + '</b><span class="small muted">' + esc(subS || ' ') + '</span>' + (agl ? '<span class="small" style="color:var(--color-action-accent-primary)">+ ' + esc(agl) + '</span>' : '') + '</div>'; }).join('') + '</div>';
   const kt = acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
   const head = '<div><span class="crumb"><a href="#wf-' + s.wf + '-bangke">' + esc(wf.name || '') + ' › Bảng kê theo khách</a></span><div class="row"><h1>Bảng kê ' + esc(stLabel(s)) + '</h1>' + tag(stName(s), stTone(s)) + chatBtn() + (isAdmin(wf) ? '<button class="btn sm dan" data-a="st-del" data-id="' + s.id + '">Xoá bảng kê</button>' : '') + '</div><p class="sub">' + esc(s.customerName || '') + ' · từ ' + dshow(s.from) + ' đến ' + dshow(s.to) + ' · HĐ ' + esc(s.contractNo || '') + '</p></div>' + chain
     + (s.status === 'returned' && s.returnNote ? '<div class="alert err"><b>Bị trả về:</b> ' + esc(s.returnNote) + '</div>' : '')

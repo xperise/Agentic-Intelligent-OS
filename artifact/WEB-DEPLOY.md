@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Thanh các bước của bảng kê gọn một hàng**
+  - Mỗi ô 3 dòng một hàng chữ (tên bước · người + giờ · agent), cắt "…" khi dài, rê chuột xem đủ (`title`). Email chỉ giữ phần trước @, giờ bỏ năm. "Agent của CAO" → "Agent CAO".
+  - CSS `.chain`: không xuống dòng, ô co đều (`flex:1 1 0; min-width:96px`), cuộn ngang nếu màn hình hẹp.
+
 - 2026-12-17 — **Trao đổi & lịch sử gọn trong một màn hình**
   - Dòng thời gian của tab Trao đổi & lịch sử (cả khi mở trong Trò chuyện) nằm trong khung cuộn `.talkbody` (cao tối đa màn hình − 330px, tối thiểu 280px). Ô bình luận luôn ở đáy khung.
   - `afterRender`: mở lần đầu hoặc có tin mới thì cuộn xuống cuối; còn lại giữ chỗ đang đọc (`S.tbPos`).
