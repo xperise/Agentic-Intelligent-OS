@@ -37,6 +37,13 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Phí kỳ này khớp tuyệt đối số bảng kê (bỏ lệch 1 đ)**
+  - `pricingCalc` tính từng dòng và làm tròn từng dòng đúng công thức mẫu bảng kê:
+    - Phí %: phí chưa VAT = ROUND(Thành tiền chưa VAT × %), VAT phí = ROUND(phí × VAT%).
+    - Phí số tiền: mức × số lượng × số chiều; phí chưa VAT = ROUND(mức × chiều / (1+VAT)) × số lượng.
+  - Bỏ cột "Phí trên raw". Back-office không làm tròn từng dòng nên có thể lệch 1 đ.
+  - Chỉ cảnh báo "Cấu hình phí khác back-office" khi lệch quá phần làm tròn (hơn 1 đ mỗi dòng).
+
 - 2026-12-17 — **Thẻ "Phí dịch vụ & chiết khấu kỳ này" khớp bảng kê (Toshiba T11)**
   - Giá trị dịch vụ lấy trước phí, từ raw `Thành tiền` qua `L.fullF`/`L.fullH`. Nếu thiếu thì lấy `Tổng thành tiền − Tổng phí dịch vụ`. Trước đây lấy `Tổng thành tiền` (đã gồm phí) nên phí % bị tính trên cả phí.
   - Áp dụng cho cả chi tiêu ở nhóm chiết khấu.
