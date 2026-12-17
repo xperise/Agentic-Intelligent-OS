@@ -3007,7 +3007,7 @@ async function dmSend(a, text) {
   finally { S.busy.dm = 0; S.chatPending = ''; render(); }
   chatPersist(key, { kind: 'dm', target: a.id });
 }
-const DM_TOOL_VI = { viec_cua_toi: 'xem việc của bạn', tim: 'tìm', xem_bang_ke: 'xem bảng kê', xem_hop_dong: 'xem hợp đồng', xem_skill: 'đọc skill', de_xuat_duyet: 'soạn quyết định', de_xuat_sua_skill: 'soạn bản nháp skill', hoi_agent: 'hỏi agent khác', nho_agent: 'nhờ agent khác' };
+const DM_TOOL_VI = { de_xuat_quy_tac: 'soạn đề xuất quy tắc', nut_thao_tac: 'đưa nút thao tác', viec_cua_toi: 'xem việc của bạn', tim: 'tìm', xem_bang_ke: 'xem bảng kê', xem_hop_dong: 'xem hợp đồng', xem_skill: 'đọc skill', de_xuat_duyet: 'soạn quyết định', de_xuat_sua_skill: 'soạn bản nháp skill', hoi_agent: 'hỏi agent khác', nho_agent: 'nhờ agent khác' };
 function actCard(a, mi, ai2, x) {
   const done = x.done ? '<span class="small muted">' + esc(x.done) + '</span>' : '';
   if (x.t === 'st' || x.t === 'ct') { const isA = x.act === 'duyet'; return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid ' + (isA ? 'var(--color-action-positive-primary)' : 'var(--color-action-warning-primary)') + '"><span class="small"><b>' + (isA ? 'Đề xuất duyệt' : 'Đề xuất trả về') + '</b> · ' + (x.t === 'st' ? 'bảng kê ' : 'hợp đồng ') + esc(x.label) + ' · vai ' + esc(RNAME[x.r] || x.r) + '</span><span class="small muted">' + esc(x.note) + '</span>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm ' + (isA ? 'pri' : 'dan') + '" data-a="dm-act" data-id="' + a.id + '" data-m="' + mi + '" data-i="' + ai2 + '">' + (x.t === 'ct' && isA ? 'Mở hợp đồng để duyệt' : isA ? 'Xác nhận duyệt' : 'Xác nhận trả về') + '</button><a class="btn sm ghost" href="#' + (x.t === 'st' ? 'st-' : 'ct-') + esc(x.id) + '">Xem trước</a><button class="btn sm ghost" data-a="dm-skip" data-id="' + a.id + '" data-m="' + mi + '" data-i="' + ai2 + '">Bỏ qua</button></div>') + '</div>'; }
@@ -3218,7 +3218,7 @@ function chatEntries() {
   });
   dmAgents().forEach((a) => { const n = a.owner === me ? (a.inbox || []).filter((q) => q.status === 'open').length : 0; if (n && !out.some((e) => e.fkey === 'dm:' + a.id)) out.push({ key: 'dm:' + a.id, fkey: 'dm:' + a.id, i: -1, type: 'mine', title: n + ' việc nhờ ' + a.name, meta: a.name, at: nowISO(), href: '#chat-dm-' + a.id, wf: (agWf(a) || {}).id, unread: n }); });
   const bySt = {}; (S.stc || []).forEach((c) => { if (c.uid === me || c.replyTo === me || (c.mentions || []).includes(me)) (bySt[c.sid] = bySt[c.sid] || []).push(c); });
-  Object.entries(bySt).forEach(([sid, L]) => { const s2 = stOf(sid); if (!s2) return; const l = L.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-1)[0]; out.push({ key: 'tr:' + sid, fkey: 'tr:' + sid, i: -1, type: 'group', title: String(l.t || l.q || 'Trao đổi').replace(/\s+/g, ' ').slice(0, 70), meta: 'Trao đổi trên bảng kê ' + stLabel(s2), at: l.at || '', href: '#st-' + sid + '-traodoi', wf: s2.wf }); });
+  Object.entries(bySt).forEach(([sid, L]) => { const s2 = stOf(sid); if (!s2) return; const l = L.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-1)[0]; out.push({ key: 'tr:' + sid, fkey: 'tr:' + sid, i: -1, type: 'group', title: String(l.t || l.q || 'Trao đổi').replace(/\s+/g, ' ').slice(0, 70), meta: 'Trao đổi trên bảng kê ' + stLabel(s2), at: l.at || '', href: '#chat-tr-' + sid, wf: s2.wf }); });
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 const chPrefs = () => (S.prefs || {});
@@ -3244,21 +3244,20 @@ const todoBtn = (m, src) => '<button type="button" class="lnk small" data-a="tod
 function chatLeft(id, sub, t, curAg) {
   const D = S.draft; const q = C.norm(D['chl-q'] || ''); const pf = D['chl-f'] || 'all'; const pins = chPrefs().chatPin || [];
   const hv = S.draft['hist-view'];
-  const base = id === 'c' ? 'c:' + chatKeyOfRoute() : id === 'dm' ? 'dm:' + ((curAg && curAg.id) || sub) : t ? 'th:' + t.id : '';
+  const base = id === 'tr' ? 'tr:' + sub : id === 'c' ? 'c:' + chatKeyOfRoute() : id === 'dm' ? 'dm:' + ((curAg && curAg.id) || sub) : t ? 'th:' + t.id : '';
   const ck = id === 'c' ? chatKeyOfRoute() : id === 'dm' && curAg ? dmKey(curAg) : '';
   const curKey = base && hv && hv.k === ck ? base + '#' + hv.i : base;
-  const all = chatEntries(); const list = all.filter((e) => (pf === 'all' || chFolder(e) === pf) && (!q || C.norm(e.title + ' ' + e.meta).includes(q)));
+  const all = chatEntries(); const list = all.filter((e) => !q || C.norm(e.title + ' ' + e.meta + ' ' + chFolderName(chFolder(e))).includes(q));
   const row = (e) => '<button type="button" class="czrow chl' + (e.key === curKey ? ' on' : '') + '" data-a="ch-go" data-h="' + esc(e.href) + '" data-k="' + esc(e.ck || '') + '" data-i="' + e.i + '" title="' + esc(e.title + ' — ' + e.meta) + '"><span class="col" style="gap:0;flex:1;min-width:0;text-align:left"><span class="ell">' + (e.type === 'group' ? ic('team', 's') + ' ' : '') + esc(e.title) + '</span><span class="small muted ell">' + esc(e.meta) + '</span></span>' + (e.unread ? '<span class="nb">' + e.unread + '</span>' : '') + '</button>';
-  const now = Date.now(); const age = (e) => (now - (Date.parse(e.at) || 0)) / 864e5;
-  const B = [['Đã ghim', (e) => pins.includes(e.key)], ['Hôm nay', (e) => age(e) < 1], ['7 ngày qua', (e) => age(e) < 7], ['30 ngày qua', (e) => age(e) < 30], ['Cũ hơn', () => true]];
-  const used = new Set(); const secs = B.map(([l, fn]) => { const L = list.filter((e) => !used.has(e.key) && fn(e)); L.forEach((e) => used.add(e.key)); return [l, L]; }).filter(([, L]) => L.length);
+  /* nhóm theo workflow / dự án (người dùng đổi được ở menu ⋯ của cuộc chat), mục ghim lên đầu; trong nhóm xếp theo thời gian */
+  const G = {}; list.forEach((e) => { const f = pins.includes(e.key) ? '!pin' : chFolder(e); (G[f] = G[f] || []).push(e); });
+  const secs = Object.keys(G).sort((a, b) => (a === '!pin' ? -1 : b === '!pin' ? 1 : a === 'chung' ? 1 : b === 'chung' ? -1 : String(G[b][0].at).localeCompare(String(G[a][0].at)))).map((f) => [f === '!pin' ? 'Đã ghim' : chFolderName(f), G[f], f]);
   const nW = tasks().length + unreadN() + (S.todos || []).filter((x) => x.uid === S.me.id && x.status !== 'xong').length;
   const fs = chFolders().filter((f) => all.some((e) => chFolder(e) === f));
   return '<aside class="col chleft" style="gap:8px"><button class="btn pri" data-a="th-new">' + ic('plus', 's') + 'Chat mới</button>'
     + '<a class="czrow' + (id === 'viec' ? ' on' : '') + '" href="#chat-viec">' + ic('check', 's') + '<span style="flex:1">Bảng việc</span>' + (nW ? '<span class="nb">' + nW + '</span>' : '') + '</a>'
     + '<input type="search" id="chl-q" data-lq2="1" placeholder="Tìm cuộc chat…" value="' + esc(D['chl-q'] || '') + '">'
-    + (fs.length > 1 ? '<select data-dk="chl-f" aria-label="Lọc theo dự án"><option value="all">Mọi dự án</option>' + fs.map((f) => '<option value="' + esc(f) + '"' + (pf === f ? ' selected' : '') + '>' + esc(chFolderName(f)) + '</option>').join('') + '</select>' : '')
-    + (secs.length ? secs.map(([l, L]) => { const more = D['chl-more-' + l]; return '<div class="col" style="gap:0"><span class="chsec">' + esc(l) + '</span>' + (more ? L : L.slice(0, 12)).map(row).join('') + (L.length > 12 ? '<button type="button" class="lnk small" style="padding:4px 8px;text-align:left" data-a="tg" data-k="chl-more-' + esc(l) + '">' + (more ? 'Thu gọn' : 'Xem thêm ' + (L.length - 12)) + '</button>' : '') + '</div>'; }).join('') : '<span class="small muted" style="padding:8px">' + (all.length ? 'Không có cuộc chat khớp.' : 'Chưa có cuộc chat nào. Bấm Chat mới để bắt đầu.') + '</span>')
+    + (secs.length ? secs.map(([l, L, f]) => { const more = D['chl-more-' + l]; const isWf = f.indexOf('wf:') === 0; return '<div class="col" style="gap:0"><span class="chsec row" style="gap:6px">' + ic(f === '!pin' ? 'pin' : isWf ? 'wf' : f === 'chung' ? 'chat' : 'folder', 's') + '<span style="flex:1">' + esc(l) + '</span><span class="muted" style="font-weight:400">' + L.length + '</span></span>' + (more ? L : L.slice(0, 12)).map(row).join('') + (L.length > 12 ? '<button type="button" class="lnk small" style="padding:4px 8px;text-align:left" data-a="tg" data-k="chl-more-' + esc(l) + '">' + (more ? 'Thu gọn' : 'Xem thêm ' + (L.length - 12)) + '</button>' : '') + '</div>'; }).join('') : '<span class="small muted" style="padding:8px">' + (all.length ? 'Không có cuộc chat khớp.' : 'Chưa có cuộc chat nào. Bấm Chat mới để bắt đầu.') + '</span>')
     + '</aside>';
 }
 A['ch-go'] = (d) => { if (+d.i >= 0 && d.k) { S.draft['hist-view'] = { k: d.k, i: +d.i }; if (!CHATS[d.k]) chatLoad(d.k); } else delete S.draft['hist-view']; if (location.hash === d.h) render(); else location.hash = d.h; };
@@ -3292,12 +3291,13 @@ function ensureWfGroups() {
 function vThreads(id, sub) {
   const D = S.draft; const list = thMine(); const dms = dmAgents();
   if (!id) id = 'viec';
-  const isDm = id === 'dm'; const t = id && id !== 'moi' && id !== 'viec' && id !== 'c' && !isDm ? thOf(id) : null; const curAg = isDm ? (dms.find((x) => x.id === sub) || dms[0]) : null;
+  const isDm = id === 'dm'; const t = id && id !== 'moi' && id !== 'viec' && id !== 'c' && id !== 'tr' && !isDm ? thOf(id) : null; const curAg = isDm ? (dms.find((x) => x.id === sub) || dms[0]) : null;
   const unread = (g) => g.owner === S.me.id ? (g.inbox || []).filter((q) => q.status === 'open').length : 0;
   const nW = tasks().length + unreadN();
   const left = chatLeft(id, sub, t, curAg);
   let main;
   if (id === 'viec') main = vBoard();
+  else if (id === 'tr') { const s2 = stOf(sub); main = s2 ? '<section class="card" style="padding:0;gap:0"><div class="row chathead"><span class="col" style="gap:0;flex:1;min-width:0"><b class="ell">Trao đổi · Bảng kê ' + esc(stLabel(s2)) + '</b><span class="small muted ell">' + esc((wfOf(s2.wf) || {}).name || '') + ' · ' + esc(stName(s2)) + '</span></span>' + chatMenu('tr:' + s2.id, 'tr:' + s2.id, [['#st-' + s2.id, 'Mở bảng kê']]) + '<a class="btn ghost sm" href="#st-' + s2.id + '">Mở bảng kê</a></div><div style="padding:12px 16px">' + vStTalk(s2) + '</div></section>' : '<div class="empty">Không mở được (bảng kê đã xoá hoặc bạn không còn quyền xem).</div>'; }
   else if (id === 'c') { const c = ctxFromKey(chatKeyOfRoute()); main = c ? chatPanel(c, true) : '<div class="empty">Không mở được cuộc chat này (bảng kê hoặc hợp đồng đã xoá, hoặc bạn không còn quyền xem).</div>'; }
   else if (isDm) main = vMyChat(sub || (curAg ? curAg.id : null));
   else if (id === 'moi' || (!t && D['th-new'])) {

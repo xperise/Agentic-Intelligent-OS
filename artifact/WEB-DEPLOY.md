@@ -37,6 +37,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Trò chuyện nhóm theo workflow; Trao đổi bảng kê mở ngay trong Trò chuyện**
+  - Cột trái Trò chuyện nhóm theo workflow / dự án / Chung (thay cho nhóm theo thời gian), mục ghim lên đầu, mỗi nhóm có biểu tượng và số cuộc. Ô tìm tìm được cả theo tên workflow. Bỏ ô lọc dự án.
+  - Trao đổi trên bảng kê: route mới `#chat-tr-<sid>` hiện `vStTalk` trong khung chat (kèm nút Mở bảng kê, menu ⋯), không còn nhảy sang trang bảng kê.
+  - Nhãn tiếng Việt cho công cụ `de_xuat_quy_tac`, `nut_thao_tac`.
+  - Đã chạy thử (dữ liệu giả): agent đề xuất sửa skill → Áp dụng ra phiên bản mới; đề xuất quy tắc → thêm vào nguyên tắc mềm; nút thao tác; đính kèm ảnh gửi kèm cho agent.
+
 - 2026-12-17 — **Tab "Chi tiết bảng kê" gộp Vé máy bay / Khách sạn / Theo phòng ban; so sánh từng dòng với raw**
   - Thanh tab bảng kê: Kiểm tra & agent · Chi tiết bảng kê · Trao đổi & lịch sử · Gửi khách & phản hồi. `STABS` còn 4 mục; `DTABS` = 3 mục con. Route cũ `-ve`, `-phong`, `-phongban` giữ nguyên.
   - `rowDiff()` so từng dòng bảng kê với dòng raw gốc (`L.fullF`/`L.fullH`):
