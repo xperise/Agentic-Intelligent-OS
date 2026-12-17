@@ -37,6 +37,8 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — Mục máy kiểm "không chặn nộp" trong khung Nộp có link "Bật bắt buộc" (người thiết lập) tới `#setup-<wf>-5`: Thiết lập › Quy tắc cứng.
+
 - 2026-12-18 — **Máy kiểm luôn có trong khung Nộp; lọc theo mục máy kiểm ở Chi tiết bảng kê**
   - Khung Nộp: workflow tắt cả hai quy tắc cứng "xử lý lỗi" và "xác nhận cảnh báo" thì vẫn có mục "Máy kiểm: n nhóm lỗi, m nhóm cảnh báo · không chặn nộp", mở sẵn với từng nhóm (loại/giữ, xác nhận).
   - `ckGroup`: một hàng không xuống dòng (nhãn co giãn, số dòng và nút cố định), sửa lỗi nút "Xem dòng" rớt dòng.
