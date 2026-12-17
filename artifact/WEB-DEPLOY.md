@@ -37,6 +37,24 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Đóng vai = giao diện thật của vai trò; Bảng việc; Trò chuyện hợp nhất (lịch sử chat, nhóm workflow, chat mới, đính kèm)**
+  - Đóng vai: người thiết lập chọn vai trò khác ở "Đang làm với vai trò" thì menu, nút, trang y như người giữ vai trò đó thấy.
+    - `realAdmin()` = quyền thật; `isAdmin()` = quyền hiển thị, trả false khi `S.pv`. `applyPv()` đặt `S.pv` và `S.owner`, thêm class `asrole` vào body.
+    - `canAct`, `wfVisible`, `myRoles` dùng `realAdmin`, nên vẫn đóng vai và thao tác được; thao tác ghi đúng tên người làm.
+    - Trang chỉ của quản trị (`PV_BLOCK`: home, members, log, setup, mailcfg) tự chuyển về `#chat-viec`. Nút "Về giao diện Người thiết lập" (`pv-exit`).
+    - Shim: ẩn mục "Cấu hình email" khi body có class `asrole`.
+  - Bảng việc (`#chat-viec`, `vBoard` → `vMyWork` + `boardCard`):
+    - Việc hệ thống giao (Cần bạn xử lý) cộng thẻ "Việc ghi lại" dạng 3 cột Cần làm / Đang làm / Xong.
+    - Collection `todos` {uid, t, status, at, src:{k, key, at, label}}. Nút "+ Việc" dưới tin nhắn agent ghi lại một việc, liên kết về cuộc chat.
+    - Quản trị có tab Của tôi / Cả nhóm.
+  - Trò chuyện hợp nhất:
+    - Mọi chat (bảng kê, hợp đồng, agent, nhóm) liệt kê ở cột trái, có lọc loại, thư mục dự án, ghim và tìm.
+    - `#chat-c-<key>` mở chat bảng kê/hợp đồng ngay trong Trò chuyện.
+    - Đồng hồ xem lại chat cũ (`past`, tối đa 20) và nút "Cuộc mới".
+    - Nhóm `wfg-<wfId>` tự tạo cho mỗi workflow đang chạy. Route ghép lại id có dấu "-".
+    - Chat mới chọn loại: agent của tôi, agent người khác, hỏi chung, nhóm.
+    - Đính kèm ảnh, Excel, PDF, văn bản. Agent đề xuất sửa skill hoặc quy tắc kèm nút thao tác (`genTools`/`genCard`).
+
 - 2026-12-17 — **Đối chiếu raw → bảng kê final; phân quyền xem workflow; Skills cho người dùng; agent nhiều workflow**
   - Thẻ "Đối chiếu raw → bảng kê final" (`reconCard`) ở đầu tab Kiểm tra & agent, theo từng dịch vụ:
     - Raw của khách trong kỳ (số dòng, tiền).

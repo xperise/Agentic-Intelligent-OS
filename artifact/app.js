@@ -59,6 +59,9 @@ const CT_TONE = { new: '', extracting: 'ai', draft: '', submitted: 'info', retur
 
 /* ================= tiện ích giao diện ================= */
 const IC = {
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pin: '<path d="M12 17v4"/><path d="M8 3h8l-1 6 3 4H6l3-4z"/>',
+  clip: '<path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   wf: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M6.5 10v3.5a2 2 0 0 0 2 2H14"/>',
   spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
@@ -124,17 +127,22 @@ const logEv = (wf, act, detail, target) => { if (!db) return; db.collection('eve
 const wfOf = (id) => S.wfs.find((w) => w.id === id);
 const ctOf = (id) => S.cts.find((c) => c.id === id);
 const stOf = (id) => S.sts.find((s) => s.id === id);
-const isAdmin = (wf) => !!(S.me && wf && ((wf.admins || []).includes(S.me.id) || wf.createdBy === S.me.id || (S.me.email && (wf.adminEmails || []).some((e) => String(e).toLowerCase() === String(S.me.email).toLowerCase())))) || S.owner;
+const realAdmin = (wf) => !!(S.me && wf && ((wf.admins || []).includes(S.me.id) || wf.createdBy === S.me.id || (S.me.email && (wf.adminEmails || []).some((e) => String(e).toLowerCase() === String(S.me.email).toLowerCase())))) || S.realOwner;
+/* đóng vai: người thiết lập chọn một vai trò khác "Người thiết lập" thì giao diện y như người giữ vai trò đó thấy (menu, nút, trang); quyền thật vẫn giữ để đóng vai được */
+const isAdmin = (wf) => !S.pv && realAdmin(wf);
+const pvCan = () => !!(S.realOwner || (S._wfs || S.wfs || []).some(realAdmin));
+function applyPv() { S.pv = !!(S.acting && S.acting !== 'admin' && pvCan()); S.owner = !!S.realOwner && !S.pv; document.body.classList.toggle('asrole', S.pv); }
+const PV_BLOCK = ['home', 'members', 'log', 'setup', 'mailcfg'];
 const inRole = (wf, r) => { if (!S.me || !wf || !wf.roles || !wf.roles[r]) return false; return (wf.roles[r].people || []).some((p) => p.uid === S.me.id || (p.email && S.me.email && p.email.toLowerCase() === S.me.email.toLowerCase())); };
 /* phân quyền xem: chỉ thấy workflow mình thiết lập hoặc giữ vai trò (chủ tổ chức thấy hết), cùng hợp đồng và bảng kê của các workflow đó */
-const wfVisible = (w) => !!w && (isAdmin(w) || rolesOfWf(w).some((r) => inRole(w, r.id)));
+const wfVisible = (w) => !!w && (realAdmin(w) || rolesOfWf(w).some((r) => inRole(w, r.id)));
 function visApply() {
   const W = (S._wfs || S.wfs || []); S.wfs = W.filter(wfVisible); const ok = new Set(S.wfs.map((w) => w.id));
   if (S._cts) S.cts = S._cts.filter((c) => ok.has(c.wf)); if (S._sts) S.sts = S._sts.filter((x) => ok.has(x.wf));
 }
-const canAct = (wf, r) => r === 'admin' ? isAdmin(wf) : (inRole(wf, r) || isAdmin(wf));
+const canAct = (wf, r) => r === 'admin' ? realAdmin(wf) : (inRole(wf, r) || realAdmin(wf));
 const acts = (wf, r) => S.acting === r && canAct(wf, r);
-const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (isAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
+const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (realAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
 const roleAgent = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x || x.mode === 'khong' || !x.agentId) return null; const a = S.agents.find((g) => g.id === x.agentId); return a && a.status !== 'archived' && a.status !== 'paused' ? a : null; };
 const agentOf = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x) return null; if (x.mode === 'khong') return null; const ag = roleAgent(wf, r); if (ag) return MODELS.find((m) => m.id === ag.model) || MODELS[1]; if (x.mode === 'nguoi_chon') return null; return MODELS.find((m) => m.id === (x.model || 'sonnet')) || MODELS[1]; };
 /* tham số hợp đồng: 2 nhóm cố định + nhóm "Giá và chính sách công tác" riêng từng hợp đồng (agent đề xuất, người thêm/xoá) */
@@ -149,7 +157,7 @@ const linesKey = (sid) => sid;
 async function start() {
   render();
   try { [db, user, sample, assets, downloads] = await Promise.all(['db', 'user', 'sample', 'assets', 'downloads'].map((n) => window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : null)); } catch (e) { /* trang vẫn chạy ở chế độ chỉ xem */ }
-  if (user) { try { S.me = await user.me(); S.owner = !!(await user.isOwner()); } catch (e) { S.me = null; } }
+  if (user) { try { S.me = await user.me(); S.realOwner = !!(await user.isOwner()); S.owner = S.realOwner; } catch (e) { S.me = null; } }
   if (S.me && S.me.id) S.prof[S.me.id] = { name: S.me.name || 'Bạn' };
   try { S.acting = localStorage.getItem('hdbk-acting'); } catch (e) { /* không có bộ nhớ trình duyệt */ }
   try { S.sideMin = localStorage.getItem('hdbk-side-min') === '1'; } catch (e) { /* bỏ qua */ }
@@ -160,15 +168,17 @@ async function start() {
   const err = (e) => { clearTimeout(timer); S.ready = true; S.loadNote = 'Mất kết nối kho dữ liệu (' + ((e && e.code) || 'lỗi') + ').'; render(); };
   db.doc('org/main').onSnapshot((s) => { S.org = s.exists ? Object.assign({}, s.data()) : null; fin('o', s); }, err);
   db.doc(TPL_DOC).onSnapshot((s) => { S.tplCfg = s.exists ? Object.assign({}, s.data()) : null; schedule(); }, () => {});
-  db.collection('workflows').onSnapshot((q) => { S._wfs = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); syncRoles(); visApply(); needProfiles(S._wfs.flatMap((w) => [w.createdBy].concat(Object.values(w.roles || {}).flatMap((r) => (r.people || []).map((p) => p.uid))))); fin('w', q); }, err);
+  db.collection('workflows').onSnapshot((q) => { S._wfs = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); syncRoles(); visApply(); setTimeout(() => { try { ensureWfGroups(); } catch (e) { console.error(e); } }, 1500); needProfiles(S._wfs.flatMap((w) => [w.createdBy].concat(Object.values(w.roles || {}).flatMap((r) => (r.people || []).map((p) => p.uid))))); fin('w', q); }, err);
   db.collection('contracts').onSnapshot((q) => { S._cts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); visApply(); fin('c', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
   db.collection('statements').onSnapshot((q) => { S._sts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); visApply(); needProfiles(S.sts.flatMap((s) => (s.approvals || []).map((a) => a.uid))); fin('s', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
   db.collection('skills').onSnapshot((q) => { S.skills = q.docs.map((d) => normSkill(Object.assign({ id: d.id }, d.data()))); S.skLoaded = 1; schedule(); }, () => {});
   db.collection('agents').onSnapshot((q) => { S.agents = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); needProfiles(S.agents.map((a) => a.owner)); schedule(); }, () => {});
-  db.collection('threads').onSnapshot((q) => { S.ths = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); schedule(); }, () => {});
+  db.collection('threads').onSnapshot((q) => { S.ths = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.thLoaded = 1; schedule(); setTimeout(() => { try { ensureWfGroups(); } catch (e) { console.error(e); } }, 1200); }, () => {});
   db.collection('stcomments').onSnapshot((q) => { S.stc = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); needProfiles(S.stc.map((c) => c.uid).filter(Boolean)); schedule(); }, () => {});
   if (S.me && S.me.id) {
     db.collection('notifs').where('to', '==', S.me.id).onSnapshot((q) => { S.notifs = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); schedule(); }, () => {});
+    db.collection('todos').onSnapshot((q) => { S.todos = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); schedule(); }, () => {});
+    db.collection('chats').where('uid', '==', S.me.id).onSnapshot((q) => { const o = {}; q.docs.forEach((d) => { o[d.id] = d.data(); }); S.chatDocs = o; schedule(); }, () => {});
     db.doc('prefs/' + S.me.id).onSnapshot((d) => { S.prefs = d.exists ? d.data() : {}; schedule(); }, () => {});
     setTimeout(() => { const old = new Date(Date.now() - 90 * 864e5).toISOString(); (S.notifs || []).filter((n) => String(n.at) < old).slice(0, 50).forEach((n) => db.doc('notifs/' + n.id).delete().catch(() => {})); }, 8000);
   }
@@ -217,6 +227,7 @@ function render() {
   const bare = r === 'setup' || r === 'role' || r === 'new';
   $('#app').classList.toggle('bare', bare);
   renderSide();
+  if (S.pv && S.ready && PV_BLOCK.includes(r)) { location.replace('#chat-viec'); return; }
   if (!S.landed && S.ready) { S.landed = 1; if (!location.hash && S.acting && S.acting !== 'admin') { location.replace('#chat-viec'); return; } }
   const v = $('#view'); const top = $('#top');
   top.innerHTML = '';
@@ -237,7 +248,7 @@ function render() {
     else if (r === 'members') html = vMembers();
     else if (r === 'agents') html = vAgents();
     else if (r === 'mychat') { location.replace('#chat' + (rest[0] ? '-dm-' + rest[0] : '')); return; }
-    else if (r === 'chat') html = vThreads(rest[0], rest[1]);
+    else if (r === 'chat') html = vThreads(rest.length > 1 && thOf(rest.join('-')) ? rest.join('-') : rest[0], rest[1]);
     else if (r === 'agent') html = vAgent(rest[0]);
     else if (r === 'skills') html = vSkills();
     else if (r === 'skill') html = vSkill(rest[0], rest[1], rest[2]);
@@ -268,16 +279,17 @@ function renderSide() {
   const cur = NAV_OF[route()[0]] || '#home';
   const roles = myRoles();
   if (!S.acting || !roles.includes(S.acting)) S.acting = roles[0] || null;
+  applyPv();
   const nTask = tasks().length;
   const opts = roles.map((r) => '<option value="' + r + '"' + (S.acting === r ? ' selected' : '') + '>' + esc(RNAME[r]) + '</option>').join('');
-  const anyAdmin = S.wfs.some(isAdmin) || S.owner; const o = S.org || {};
+  const anyAdmin = pvCan(); const o = S.org || {};
   const mini = !!S.sideMin; const app = $('#app'); if (app) app.classList.toggle('mini', mini);
   const tg = '<button type="button" class="sidetg" data-a="side-tg" aria-expanded="' + (!mini) + '" aria-controls="side" title="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '" aria-label="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>' + (mini ? '<path d="m13 10 2 2-2 2"/>' : '<path d="m16 10-2 2 2 2"/>') + '</svg></button>';
   $('#side').innerHTML = '<div class="logo"><img src="img/xperise-logo.png" alt="xperise" style="height:28px;width:auto;display:block">' + tg + '</div>'
     + '<nav class="navl" aria-label="Điều hướng chính">' + snav().map(([h, i, l]) => '<a class="nav' + (cur === h ? ' on' : '') + '" href="' + h + '"' + (mini ? ' title="' + esc(l) + '" aria-label="' + esc(l) + '"' : '') + '>' + ic(i) + '<span style="flex:1">' + l + '</span>' + (h === '#chat' && (nTask + unreadN()) ? '<span class="n">' + (nTask + unreadN()) + '</span>' : '') + '</a>').join('') + '</nav>'
     + '<div class="sidefoot"><div class="sep"></div>'
-    + (roles.length ? '<label class="rolesw">Đang làm với vai trò<select id="actsel" aria-label="Vai trò đang làm">' + opts + '</select>' + (anyAdmin ? '<span>Người thiết lập được đóng vai mọi vai trò; thao tác vẫn ghi đúng tên bạn.</span>' : '') + '</label>' : '')
-    + (S.me ? '<div class="who">' + avatar(S.me.id) + '<span><b>' + esc(S.me.name || 'Bạn') + '</b><small>' + (anyAdmin ? 'Quản trị tổ chức' : esc(roles.map((r) => RNAME[r]).join(', '))) + '</small></span></div>' : '<div class="who muted">Chưa đăng nhập</div>')
+    + (roles.length ? '<label class="rolesw">Đang làm với vai trò<select id="actsel" aria-label="Vai trò đang làm">' + opts + '</select>' + (S.pv ? '<span>Đang xem y như người giữ vai trò ' + esc(RNAME[S.acting] || '') + ' thấy; thao tác vẫn ghi đúng tên bạn.</span><button type="button" class="lnk small" data-a="pv-exit" style="align-self:flex-start">Về giao diện Người thiết lập</button>' : anyAdmin ? '<span>Chọn vai trò khác để xem và làm y như người giữ vai trò đó.</span>' : '') + '</label>' : '')
+    + (S.me ? '<div class="who">' + avatar(S.me.id) + '<span><b>' + esc(S.me.name || 'Bạn') + '</b><small>' + (S.pv ? esc(RNAME[S.acting] || '') + ' · đang đóng vai' : anyAdmin ? 'Quản trị tổ chức' : esc(roles.map((r) => RNAME[r]).join(', '))) + '</small></span></div>' : '<div class="who muted">Chưa đăng nhập</div>')
     + '</div>';
 }
 
@@ -1145,7 +1157,7 @@ function vLog() { return '<div><span class="crumb">Nhật ký</span><h1>Nhật k
 let searchT = 0;
 function afterRender() {
   const cb = $('#chat-body'); if (cb) cb.scrollTop = cb.scrollHeight;
-  const as = $('#actsel'); if (as) as.onchange = () => { S.acting = as.value; try { localStorage.setItem('hdbk-acting', as.value); } catch (e) { /* bỏ qua */ } render(); };
+  const as = $('#actsel'); if (as) as.onchange = () => { S.acting = as.value; try { localStorage.setItem('hdbk-acting', as.value); } catch (e) { /* bỏ qua */ } applyPv(); if (S.pv && PV_BLOCK.includes(route()[0])) location.hash = '#chat-viec'; else if (!S.pv && route()[0] === 'chat' && route()[1] === 'viec' && pvCan()) location.hash = '#home'; else render(); };
 }
 document.addEventListener('input', (e) => {
   const t = e.target; if (!t.id) return;
@@ -1177,7 +1189,8 @@ document.addEventListener('click', (e) => {
 /* ================= thao tác ================= */
 const pushHist = (arr, act, note) => (arr || []).concat([{ at: nowISO(), uid: S.me && S.me.id, role: S.acting, act, note: note || '' }]);
 const A = {};
-const asRole = (r) => { if (S.acting !== r) { S.acting = r; try { localStorage.setItem('hdbk-acting', r); } catch (e) { /* bỏ qua */ } toast('Đang làm với vai trò ' + RNAME[r]); } };
+A['pv-exit'] = () => { S.acting = 'admin'; try { localStorage.setItem('hdbk-acting', 'admin'); } catch (e) { /* bỏ qua */ } applyPv(); location.hash = '#home'; render(); };
+const asRole = (r) => { if (S.acting !== r) { S.acting = r; applyPv(); try { localStorage.setItem('hdbk-acting', r); } catch (e) { /* bỏ qua */ } toast('Đang làm với vai trò ' + RNAME[r]); } };
 A['go-stnew'] = (d) => { asRole('ketoan'); location.hash = '#stnew-' + d.id; };
 A['wf-create'] = async () => {
   if (!db) return toast('Cần kết nối kho dữ liệu');
@@ -2597,6 +2610,7 @@ const TOOL_VI = { tim_dong: 'tìm dòng', xem_dong: 'xem dòng', tong_theo: 'c�
 const fmtMd = (t) => esc(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<span class="mono">$1</span>').replace(/\n/g, '<br>');
 function chatCtx() {
   const [r, id] = route(); if (!S.me || !id) return null;
+  if (r === 'chat' && id === 'c') return ctxFromKey(chatKeyOfRoute());
   if (r === 'st') { const s = stOf(id); const wf = s && wfOf(s.wf); if (!wf) return null; const role = S.acting && canAct(wf, S.acting) ? S.acting : 'ketoan'; return { kind: 'st', id, wf, role, key: 'st-' + id + '-' + S.me.id + '-' + role, title: 'bảng kê ' + stLabel(s) + ' (' + stName(s) + ')' }; }
   if (r === 'ct') { const ct = ctOf(id); const wf = ct && wfOf(ct.wf); if (!wf) return null; const role = S.acting && canAct(wf, S.acting) ? S.acting : 'ketoan'; return { kind: 'ct', id, wf, role, key: 'ct-' + id + '-' + S.me.id + '-' + role, title: 'hợp đồng ' + ctName(ct) + ' (' + (ctStName(ct) || ct.status) + ')' }; }
   return null;
@@ -2658,13 +2672,13 @@ function ctChatContext(c) {
     + '\nLịch sử: ' + ((ct.history || []).slice(-10).map((h) => (RNAME[h.role] || '') + ' ' + h.act + (h.note ? ': ' + h.note : '')).join('; ') || 'chưa có')
     + '\nBản PDF không gửi kèm trong chat: trả lời từ câu trích và số trang ở trên, cần đọc lại thì đề nghị người bấm "Cho agent đọc lại" hoặc mở trang đó.';
 }
-const chatSys = (c, A, sk, ctxText) => sk.text + 'Bạn là ' + A.name + ', agent hỗ trợ vai trò ' + (RNAME[c.role] || c.role) + ' trong workflow "' + c.wf.name + '". Người đang chat: ' + ((S.me && S.me.name) || 'thành viên') + ', đang làm việc với ' + c.title + '.\n'
+const chatSys = (c, A, sk, ctxText) => sk.text + CHAT_COACH + 'Bạn là ' + A.name + ', agent hỗ trợ vai trò ' + (RNAME[c.role] || c.role) + ' trong workflow "' + c.wf.name + '". Người đang chat: ' + ((S.me && S.me.name) || 'thành viên') + ', đang làm việc với ' + c.title + '.\n'
   + 'Cách trả lời: tiếng Việt, ngắn, đi thẳng vào câu hỏi. Chỉ dựa trên dữ liệu dưới đây và kết quả công cụ; cần số liệu thì gọi công cụ, không ước đoán, không bịa. Nhắc đúng mã dòng (f12, h3) để người tìm trên màn. Bạn KHÔNG sửa được dữ liệu: khi nên loại, giữ dòng, xác nhận cảnh báo, dựng lại hay trả về, nói rõ người bấm nút nào trên màn (Loại, Giữ, Xác nhận đã xem, Cho agent dựng lại, Trả về Kế toán…). Quyết định là của người. Ngoài phạm vi màn này thì nói không có dữ liệu.\n'
   + 'Nguyên tắc mềm của công ty: ' + (((c.wf.rules || {}).soft || []).join('; ') || 'không có') + '\n\n=== Dữ liệu màn đang mở ===\n' + ctxText;
 async function chatLoad(key) {
   if (CHATS[key]) return CHATS[key];
   const o = CHATS[key] = { loading: true, msgs: [] };
-  try { const snap = await db.doc('chats/' + key).get(); if (snap && snap.exists) o.msgs = (snap.data().msgs || []).concat(o.msgs); } catch (e) { /* chưa có */ }
+  try { const snap = await db.doc('chats/' + key).get(); if (snap && snap.exists) { const dd = snap.data(); o.msgs = (dd.msgs || []).concat(o.msgs); o.past = dd.past || []; o.meta = Object.fromEntries(Object.entries(dd).filter(([k]) => !['msgs', 'past', 'updatedAt'].includes(k))); } } catch (e) { /* chưa có */ }
   o.loading = false; schedule(); return o;
 }
 async function chatSend(text) {
@@ -2674,42 +2688,88 @@ async function chatSend(text) {
   S.draft['chat-open'] = 1;
   const st = await chatLoad(c.key); const A = chatAgentOf(c);
   if (c.kind === 'st' && !S.lines[c.id]) await loadLines(c.id);
-  st.msgs.push({ r: 'u', t: text.slice(0, 4000), at: nowISO(), uid: S.me.id });
+  const att = attTake('chat'); st.msgs.push(Object.assign({ r: 'u', t: text.slice(0, 4000), at: nowISO(), uid: S.me.id }, att.names.length ? { files: att.names, ctx: att.text.slice(0, 30000) } : {}));
   S.draft['chat-in'] = ''; S.chatPending = ''; S.busy.chat = 'Agent đang đọc ' + (c.kind === 'st' ? 'bảng kê' : 'hợp đồng') + '…'; render();
-  const used = [];
+  const used = []; const acts = [];
   try {
     const sk = skillBlockStep(A.AG, A.kinds, stepSkills(c.wf, A.pred), c.kind === 'st' ? [stOf(c.id).customerName, stOf(c.id).code].filter(Boolean).join(' ') : ctName(ctOf(c.id)));
     const ctxText = c.kind === 'st' ? stChatContext(c) : ctChatContext(c);
-    const tools = (c.kind === 'st' ? stChatTools(c) : []).map((t) => Object.assign({}, t, { execute: async (a) => { used.push(t.name); S.busy.chat = 'Agent đang tra: ' + (TOOL_VI[t.name] || t.name) + ' (' + used.length + ')'; const lab = $('#chat-busy'); if (lab) lab.textContent = S.busy.chat; return t.execute(a || {}); } }));
+    const tools = (c.kind === 'st' ? stChatTools(c) : []).concat(genTools(acts, c)).map((t) => Object.assign({}, t, { execute: async (a) => { used.push(t.name); S.busy.chat = 'Agent đang tra: ' + (TOOL_VI[t.name] || t.name) + ' (' + used.length + ')'; const lab = $('#chat-busy'); if (lab) lab.textContent = S.busy.chat; return t.execute(a || {}); } }));
     let hist = st.msgs.filter((m) => !m.err).slice(-16); while (hist.length && hist[0].r !== 'u') hist.shift();
-    const conv = []; hist.forEach((m) => { const role = m.r === 'u' ? 'user' : 'assistant'; const last = conv[conv.length - 1]; if (last && last.role === role) last.content += '\n\n' + m.t; else conv.push({ role, content: m.t }); });
+    const conv = []; hist.forEach((m) => { const role = m.r === 'u' ? 'user' : 'assistant'; const tx = m.t + (m.ctx || ''); const last = conv[conv.length - 1]; if (last && last.role === role) last.content += '\n\n' + tx; else conv.push({ role, content: tx }); });
     conv[0] = { role: 'user', content: chatSys(c, A, sk, ctxText) + '\n\n=== Cuộc trò chuyện ===\n' + conv[0].content };
     const onText = ({ text: tt }) => { S.chatPending = tt; const el = $('#chat-pending'); if (el) { el.innerHTML = fmtMd(tt); const cb = $('#chat-body'); if (cb) cb.scrollTop = cb.scrollHeight; } };
-    const txt = await ai(c.wf, A.m, conv, tools.length ? { tools, onText } : { onText });
-    st.msgs.push({ r: 'a', t: String(txt || '').trim().slice(0, 6000) || '(Agent không trả lời)', at: nowISO(), agent: A.name, model: A.m.name, tools: [...new Set(used)] });
+    const txt = await ai(c.wf, A.m, conv, Object.assign({ tools, onText }, att.images.length ? { images: att.images } : {}));
+    st.msgs.push({ r: 'a', t: String(txt || '').trim().slice(0, 6000) || '(Agent không trả lời)', at: nowISO(), agent: A.name, model: A.m.name, tools: [...new Set(used)], acts });
   } catch (e) { st.msgs.push({ r: 'a', t: 'Chưa trả lời được: ' + ((e && e.message) || 'lỗi'), err: true, at: nowISO() }); }
   finally { S.busy.chat = 0; S.chatPending = ''; render(); }
-  if (db) save('chats/' + c.key, { kind: c.kind, target: c.id, wf: c.wf.id, uid: S.me.id, role: c.role, updatedAt: nowISO(), msgs: st.msgs.slice(-30) }).catch(() => {});
+  chatPersist(c.key, { kind: c.kind, target: c.id, wf: c.wf.id, role: c.role });
 }
+/* ===== lịch sử chat: mỗi khung chat với agent giữ nhiều cuộc. "Cuộc mới" cất cuộc đang có vào lịch sử; nút đồng hồ ở góc khung mở lại cuộc cũ (xem, hoặc tiếp tục) ===== */
+const PAST_MAX = 20;
+const sessTitle = (msgs) => { const u = (msgs || []).find((m) => m.r === 'u'); return u ? String(u.t).replace(/\s+/g, ' ').slice(0, 70) : 'Cuộc chat'; };
+function chatPersist(key, meta) {
+  const st = CHATS[key]; if (!st || !db || !S.me) return;
+  st.meta = Object.assign({}, st.meta || {}, meta || {});
+  return save('chats/' + key, Object.assign({}, st.meta, { uid: S.me.id, updatedAt: nowISO(), msgs: (st.msgs || []).slice(-40), past: (st.past || []).slice(0, PAST_MAX) })).catch(() => {});
+}
+function chatNewSess(key, meta) {
+  const st = CHATS[key] || (CHATS[key] = { msgs: [], past: [] });
+  if ((st.msgs || []).length) st.past = [{ at: (st.msgs[0] || {}).at || nowISO(), end: nowISO(), title: sessTitle(st.msgs), msgs: st.msgs.slice(-30).map((m) => Object.assign({}, m, { t: String(m.t || '').slice(0, 3000) })) }].concat(st.past || []).slice(0, PAST_MAX);
+  st.msgs = []; delete S.draft['hist-view']; render(); return chatPersist(key, meta);
+}
+const histView = (key) => { const v = S.draft['hist-view']; const st = CHATS[key] || {}; if (!v || v.k !== key) return null; return (st.past || [])[v.i] || null; };
+function histBtns(key, newAct, newData) {
+  const st = CHATS[key] || {}; const n = (st.past || []).length; const on = S.draft['hist-open'] === key;
+  return '<button class="btn ghost sm" data-a="hist-tg" data-k="' + esc(key) + '" aria-expanded="' + on + '" title="Xem lại cuộc chat cũ" aria-label="Xem lại cuộc chat cũ (' + n + ')">' + ic('clock', 's') + (n ? '<span class="small">' + n + '</span>' : '') + '</button>'
+    + ((st.msgs || []).length ? '<button class="btn ghost sm" data-a="' + newAct + '"' + (newData || '') + ' title="Cất cuộc này vào lịch sử và bắt đầu cuộc mới">' + ic('plus', 's') + 'Cuộc mới</button>' : '');
+}
+function histPanel(key) {
+  const st = CHATS[key] || {}; const v = histView(key); let out = '';
+  if (S.draft['hist-open'] === key) out += '<div class="col" style="gap:2px;padding:8px 12px;border-bottom:1px solid var(--color-border-tertiary);max-height:240px;overflow:auto"><b class="small">Cuộc chat cũ</b>' + ((st.past || []).map((p, i) => '<button type="button" class="czrow' + (v && S.draft['hist-view'].i === i ? ' on' : '') + '" style="text-align:left;width:100%" data-a="hist-view" data-k="' + esc(key) + '" data-i="' + i + '"><span class="col" style="gap:0;flex:1;min-width:0"><b class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.title || 'Cuộc chat') + '</b><span class="small muted">' + tshow(p.at) + ' · ' + (p.msgs || []).length + ' tin</span></span></button>').join('') || '<span class="small muted">Chưa có cuộc cũ. Bấm "Cuộc mới" để cất cuộc đang có vào đây.</span>') + '</div>';
+  if (v) out += '<div class="alert small" style="margin:8px 12px 0"><b>Đang xem cuộc chat ' + tshow(v.at) + '</b> (chỉ xem). <button class="btn sm" data-a="hist-resume" data-k="' + esc(key) + '">Tiếp tục cuộc này</button> <button class="btn ghost sm" data-a="hist-back">Về cuộc hiện tại</button></div>';
+  return out;
+}
+A['hist-tg'] = (d) => { S.draft['hist-open'] = S.draft['hist-open'] === d.k ? '' : d.k; if (!CHATS[d.k]) chatLoad(d.k); render(); };
+A['hist-view'] = (d) => { S.draft['hist-view'] = { k: d.k, i: +d.i }; render(); };
+A['hist-back'] = () => { delete S.draft['hist-view']; render(); };
+A['hist-resume'] = (d) => { const st = CHATS[d.k]; const v = histView(d.k); if (!st || !v) return; const i = S.draft['hist-view'].i; const past = (st.past || []).slice(); past.splice(i, 1); if ((st.msgs || []).length) past.unshift({ at: (st.msgs[0] || {}).at || nowISO(), end: nowISO(), title: sessTitle(st.msgs), msgs: st.msgs.slice(-30) }); st.past = past.slice(0, PAST_MAX); st.msgs = v.msgs.slice(); delete S.draft['hist-view']; S.draft['hist-open'] = ''; render(); chatPersist(d.k); };
+/* chat trên bảng kê / hợp đồng mở lại trong Trò chuyện: dựng ngữ cảnh từ khoá cuộc chat */
+function ctxFromKey(key) {
+  const d = (S.chatDocs || {})[key] || (CHATS[key] || {}).meta; if (!d || !['st', 'ct'].includes(d.kind)) return null;
+  const wf = wfOf(d.wf); if (!wf) return null; const role = d.role || 'ketoan';
+  if (d.kind === 'st') { const s = stOf(d.target); if (!s) return null; return { kind: 'st', id: s.id, wf, role, key, title: 'bảng kê ' + stLabel(s) + ' (' + stName(s) + ')', inline: 1 }; }
+  const ct = ctOf(d.target); if (!ct) return null; return { kind: 'ct', id: ct.id, wf, role, key, title: 'hợp đồng ' + ctName(ct) + ' (' + (ctStName(ct) || ct.status) + ')', inline: 1 };
+}
+const chatKeyOfRoute = () => (/^#chat-c-(.+)$/.exec(location.hash || '') || [])[1] || '';
 function chatDock() {
-  if (!S.draft['chat-open']) return '';
+  if (!S.draft['chat-open'] || route()[0] === 'chat') return '';
   const c = chatCtx(); if (!c) return '';
+  return chatPanel(c, false);
+}
+/* khung chat với agent trên bảng kê / hợp đồng: dạng thanh bên (trên trang) hoặc dạng đầy đủ trong Trò chuyện */
+function chatPanel(c, inline) {
   const A = chatAgentOf(c); const st = CHATS[c.key]; if (!st) chatLoad(c.key);
-  const msgs = (st && st.msgs) || [];
+  const old = histView(c.key); const msgs = old ? (old.msgs || []) : ((st && st.msgs) || []);
   const sug = c.kind === 'ct' ? CHAT_SUG._ct : (CHAT_SUG[c.role] || CHAT_SUG._ap);
-  const msgHtml = msgs.map((m) => m.r === 'u' ? '<div class="row" style="justify-content:flex-end"><div class="bubble me">' + fmtMd(m.t) + '</div></div>' : '<div class="col" style="gap:4px;align-items:flex-start"><div class="bubble ai' + (m.err ? ' err' : '') + '">' + fmtMd(m.t) + '</div>' + ((m.tools || []).length ? '<span class="small muted">Đã tra: ' + esc(m.tools.map((x) => TOOL_VI[x] || x).join(', ')) + '</span>' : '') + '</div>').join('');
-  return '<aside class="chatdock" aria-label="Chat với agent"><div class="row chathead"><span class="av ai">AI</span><span class="col" style="gap:0;flex:1"><b>' + esc(A.name) + '</b><span class="small muted">' + esc(A.m.name) + ' · hỗ trợ ' + esc(RNAME[c.role] || '') + '</span></span>' + (msgs.length ? '<button class="btn ghost sm" data-a="chat-clear">Xoá chat</button>' : '') + '<button class="btn ghost sm" data-a="chat-close" aria-label="Đóng chat">×</button></div>'
-    + '<div class="small muted" style="padding:8px 16px 0">Agent đọc ' + esc(c.title) + ', tra dữ liệu và trả lời. Agent không tự sửa; bạn quyết trên màn.</div>'
-    + '<div class="chatbody" id="chat-body" aria-live="polite">' + (st && st.loading ? '<span class="small muted">Đang tải cuộc chat…</span>' : '')
-    + (msgs.length ? msgHtml : (S.busy.chat ? '' : '<div class="col" style="gap:8px"><span class="small muted">Gợi ý câu hỏi</span>' + sug.map((q) => '<button class="sugg" style="text-align:left;border-radius:12px" data-a="chat-q" data-t="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>'))
-    + (S.busy.chat ? '<div class="col" style="gap:4px;align-items:flex-start"><div class="bubble ai" id="chat-pending">' + (S.chatPending ? fmtMd(S.chatPending) : '…') + '</div><span class="small" id="chat-busy" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy.chat) + '</span></div>' : '') + '</div>'
-    + '<div class="chatfoot"><textarea id="chat-in" rows="2" aria-label="Câu hỏi cho agent" placeholder="Hỏi về ' + (c.kind === 'st' ? 'bảng kê này' : 'hợp đồng này') + '… Enter để gửi, Shift+Enter xuống dòng">' + esc(S.draft['chat-in'] || '') + '</textarea><button class="btn ai" data-a="chat-send"' + (S.busy.chat ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div></aside>';
+  const msgHtml = msgs.map((m, mi) => m.r === 'u' ? '<div class="row" style="justify-content:flex-end"><div class="col" style="gap:2px;align-items:flex-end;max-width:86%"><div class="bubble me">' + fmtMd(m.t) + '</div>' + attLine(m) + '</div></div>' : '<div class="col" style="gap:4px;align-items:flex-start"><div class="bubble ai' + (m.err ? ' err' : '') + '">' + fmtMd(m.t) + '</div>' + ((m.tools || []).length ? '<span class="small muted">Đã tra: ' + esc(m.tools.map((x) => TOOL_VI[x] || DM_TOOL_VI[x] || x).join(', ')) + '</span>' : '') + (old ? '' : (m.acts || []).map((x, ai2) => genCard(c.key, mi, ai2, x)).join('')) + (old || m.err ? '' : todoBtn(m, { k: 'c', key: c.key, label: c.title })) + '</div>').join('');
+  const tgt = c.kind === 'st' ? '#st-' + c.id : '#ct-' + c.id;
+  const head = '<div class="row chathead"><span class="av ai">AI</span><span class="col" style="gap:0;flex:1;min-width:0"><b>' + esc(A.name) + '</b><span class="small muted">' + esc(A.m.name) + ' · hỗ trợ ' + esc(RNAME[c.role] || '') + (inline ? ' · ' + esc(c.title) : '') + '</span></span>'
+    + histBtns(c.key, 'chat-clear')
+    + (inline ? '<a class="btn ghost sm" href="' + tgt + '">Mở ' + (c.kind === 'st' ? 'bảng kê' : 'hợp đồng') + '</a>' : '<a class="btn ghost sm" href="#chat-c-' + esc(c.key) + '" title="Mở trong Trò chuyện">' + ic('chat', 's') + '</a><button class="btn ghost sm" data-a="chat-close" aria-label="Đóng chat">×</button>') + '</div>';
+  const body = head + histPanel(c.key)
+    + '<div class="small muted" style="padding:8px 16px 0">Agent đọc ' + esc(c.title) + ', tra dữ liệu và trả lời; gợi ý cập nhật skill hoặc quy tắc khi thấy thiếu. Agent không tự sửa: bạn bấm nút để áp dụng.</div>'
+    + '<div class="chatbody" id="chat-body" aria-live="polite"' + (inline ? ' style="min-height:380px"' : '') + '>' + (st && st.loading ? '<span class="small muted">Đang tải cuộc chat…</span>' : '')
+    + (msgs.length ? msgHtml : (S.busy.chat ? '' : '<div class="col" style="gap:8px"><span class="small muted">Gợi ý câu hỏi</span>' + sug.concat(['Bảng kê này có điều gì nên ghi thêm vào skill hoặc quy tắc để lần sau làm đúng ngay?']).map((q) => '<button class="sugg" style="text-align:left;border-radius:12px" data-a="chat-q" data-t="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>'))
+    + (S.busy.chat && !old ? '<div class="col" style="gap:4px;align-items:flex-start"><div class="bubble ai" id="chat-pending">' + (S.chatPending ? fmtMd(S.chatPending) : '…') + '</div><span class="small" id="chat-busy" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy.chat) + '</span></div>' : '') + '</div>'
+    + (old ? '' : '<div class="chatfoot">' + attBar('chat') + '<textarea id="chat-in" rows="2" aria-label="Câu hỏi cho agent" placeholder="Hỏi về ' + (c.kind === 'st' ? 'bảng kê này' : 'hợp đồng này') + '… Enter để gửi, Shift+Enter xuống dòng">' + esc(S.draft['chat-in'] || '') + '</textarea><button class="btn ai" data-a="chat-send"' + (S.busy.chat ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div>');
+  return inline ? '<section class="card" style="padding:0;gap:0;min-height:560px;display:flex;flex-direction:column">' + body + '</section>' : '<aside class="chatdock" aria-label="Chat với agent">' + body + '</aside>';
 }
 A['chat-open'] = () => { S.draft['chat-open'] = 1; render(); const t = $('#chat-in'); if (t) t.focus(); };
 A['chat-close'] = () => { S.draft['chat-open'] = 0; render(); };
 A['chat-send'] = () => chatSend(S.draft['chat-in'] || ($('#chat-in') || {}).value);
 A['chat-q'] = (d) => chatSend(d.t);
-A['chat-clear'] = async () => { const c = chatCtx(); if (!c || S.busy.chat) return; CHATS[c.key] = { msgs: [] }; render(); if (db) await save('chats/' + c.key, { kind: c.kind, target: c.id, wf: c.wf.id, uid: S.me.id, role: c.role, updatedAt: nowISO(), msgs: [] }).catch(() => {}); };
+A['chat-clear'] = () => { const c = chatCtx(); if (!c || S.busy.chat) return; chatNewSess(c.key, { kind: c.kind, target: c.id, wf: c.wf.id, role: c.role }); };
 document.addEventListener('keydown', (e) => { const t = e.target; if (t && t.tagName === 'TR' && t.dataset.a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
 document.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'chat-in' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); A['chat-send'](); } });
 
@@ -2742,8 +2802,6 @@ function dmTools(a, acts) {
     { name: 'de_xuat_duyet', description: 'Soạn sẵn quyết định duyệt hoặc trả về cho một bảng kê hoặc hợp đồng đang chờ người dùng. KHÔNG tự thực hiện: tạo thẻ để người dùng bấm xác nhận trong chat. Chỉ dùng khi người dùng nhờ duyệt hộ, sau khi đã xem chi tiết.', inputSchema: { type: 'object', properties: { loai: { type: 'string', enum: ['bang_ke', 'hop_dong'] }, id: { type: 'string' }, hanh_dong: { type: 'string', enum: ['duyet', 'tra_ve'] }, ly_do: { type: 'string' } }, required: ['loai', 'id', 'hanh_dong', 'ly_do'] },
       execute: (x) => { if (x.loai === 'bang_ke') { const s = stOf(x.id); if (!s) return { error: 'Không có bảng kê' }; const w = wfOf(s.wf); if (!REVIEWING.includes(s.status) || !s.at) return { error: 'Bảng kê không ở bước duyệt (' + (ST_NAME[s.status] || s.status) + ')' }; if (!canAct(w, s.at)) return { error: 'Người dùng không giữ vai trò ' + RNAME[s.at] + ' đang duyệt bảng kê này' }; acts.push({ t: 'st', id: s.id, r: s.at, act: x.hanh_dong, note: String(x.ly_do || '').slice(0, 600), label: stLabel(s) }); return { ok: true, daTaoThe: 'Thẻ ' + (x.hanh_dong === 'duyet' ? 'duyệt' : 'trả về') + ' ' + stLabel(s) + ' chờ người dùng bấm xác nhận' }; }
         const c = ctOf(x.id); if (!c) return { error: 'Không có hợp đồng' }; const w = wfOf(c.wf); const r = ctRole(w); if (c.status !== 'submitted') return { error: 'Hợp đồng không ở bước duyệt' }; if (!canAct(w, r)) return { error: 'Người dùng không giữ vai trò duyệt hợp đồng' }; acts.push({ t: 'ct', id: c.id, r, act: x.hanh_dong, note: String(x.ly_do || '').slice(0, 600), label: ctName(c) }); return { ok: true, daTaoThe: 'Thẻ chờ người dùng xác nhận' + (x.hanh_dong === 'duyet' ? ' (duyệt hợp đồng mở màn hợp đồng để duyệt từng tham số)' : '') }; } },
-    { name: 'de_xuat_sua_skill', description: 'Soạn phiên bản mới cho một skill khi người dùng muốn thêm hoặc sửa quy tắc. Lưu thành bản nháp chờ người phụ trách skill duyệt, không áp dụng ngay. Gửi TOÀN BỘ hướng dẫn mới (không chỉ phần đổi).', inputSchema: { type: 'object', properties: { skill_id: { type: 'string' }, huong_dan_moi: { type: 'string' }, ly_do: { type: 'string' } }, required: ['skill_id', 'huong_dan_moi', 'ly_do'] },
-      execute: async (x) => { const k = S.skills.find((y) => y.id === x.skill_id); if (!k) return { error: 'Không có skill ' + x.skill_id }; if (String(x.huong_dan_moi || '').trim().length < 20) return { error: 'Hướng dẫn quá ngắn' }; const p = { id: rid(), at: nowISO(), by: me, agentId: a.id, agentName: a.name, base: k.current, instructions: String(x.huong_dan_moi).slice(0, 20000), note: String(x.ly_do || '').slice(0, 600), status: 'pending' }; await save('skills/' + k.id, { proposals: (k.proposals || []).filter((q) => q.status === 'pending').slice(-9).concat([p]) }, true); logEv('', 'agent đề xuất sửa skill', k.name + ' · ' + a.name); acts.push({ t: 'sk', id: k.id, label: k.name, note: p.note }); return { ok: true, choDuyet: 'Bản nháp đã gửi người phụ trách ' + pname(k.owner) }; } },
     { name: 'hoi_agent', description: 'Hỏi một agent khác (của người khác) một câu, nhận câu trả lời từ góc nhìn và skill của agent đó. Dùng khi cần ý kiến bước khác, ví dụ vì sao cao-agent đề xuất trả về.', inputSchema: { type: 'object', properties: { agent: { type: 'string', description: 'id, tên hoặc @tên agent' }, cau_hoi: { type: 'string' }, bang_ke_id: { type: 'string', description: 'id bảng kê nếu câu hỏi về một bảng kê cụ thể (để ghi vào Trao đổi & lịch sử của bảng kê đó)' } }, required: ['agent', 'cau_hoi'] },
       execute: async (x) => { const b = findAgent(x.agent); if (!b) return { error: 'Không tìm thấy agent ' + x.agent }; if (b.id === a.id) return { error: 'Đây là chính bạn' }; if (b.status !== 'active') return { error: b.name + ' đang tạm dừng' }; const sk = skillBlock(b, Object.keys(SK_KIND), ''); const data = 'Việc đang chạy: ' + JSON.stringify({ bangKe: S.sts.filter((s) => s.status !== 'superseded').slice(-25).map((s) => Object.assign(stBrief(s), { nhanXet: Object.values(s.reviews || {}).filter((rv) => rv.agentId === b.id).map((rv) => ({ tomTat: rv.summary, phatHien: (rv.findings || []).map((f) => f.title + ': ' + (f.detail || '')) })) })), hopDong: S.cts.slice(-20).map(ctBrief) });
         const txt = await ai(agWf(b), MODELS.find((m) => m.id === b.model) || MODELS[1], sk.text + 'Bạn là ' + b.name + (b.persona ? '. ' + b.persona : '') + '. Agent ' + a.name + ' (của ' + ((S.me && S.me.name) || 'đồng nghiệp') + ') hỏi bạn. Trả lời ngắn, tiếng Việt, chỉ dựa trên dữ liệu; không hứa làm việc thay người phụ trách của bạn.\n' + data + '\n\nCâu hỏi: ' + String(x.cau_hoi).slice(0, 2000)); if (x.bang_ke_id && stOf(x.bang_ke_id)) logAgentAsk(x.bang_ke_id, a, b, x.cau_hoi, txt, false);
@@ -2752,33 +2810,83 @@ function dmTools(a, acts) {
       execute: async (x) => { const b = findAgent(x.agent); if (!b) return { error: 'Không tìm thấy agent ' + x.agent }; if (b.id === a.id) return { error: 'Đây là chính bạn' }; const q = { id: rid(), at: nowISO(), fromUid: me, fromAgent: a.id, fromName: a.name, text: String(x.viec).slice(0, 1500), status: 'open' }; await save('agents/' + b.id, { inbox: (b.inbox || []).slice(-29).concat([q]) }, true); logEv('', 'nhờ agent khác', a.name + ' → ' + b.name); acts.push({ t: 'req', id: b.id, label: b.name, note: q.text }); return { ok: true, daGui: 'Đã gửi ' + b.name + ', chờ ' + pname(b.owner) + ' nhận' }; } }
   ];
 }
+/* ===== công cụ chung cho mọi chat với agent (Trợ lý, chat trên bảng kê / hợp đồng): đề xuất cập nhật skill, đề xuất quy tắc workflow, nút thao tác trên giao diện. Agent chỉ soạn thẻ; người bấm nút mới áp dụng ===== */
+const CHAT_COACH = '\nHuấn luyện: sau khi trả lời, nếu câu hỏi hoặc tình huống cho thấy skill còn thiếu hay sai (quy tắc khách, cách tính, mẫu), gọi de_xuat_sua_skill để soạn bản cập nhật; nếu là quy tắc chung của workflow, gọi de_xuat_quy_tac. Khi người dùng cần làm một việc trên giao diện (mở bảng kê, tab, trang hợp đồng, trang skill, trang agent…), gọi nut_thao_tac để đưa nút bấm. Không tự áp dụng: người dùng bấm nút trên thẻ. Nói ngắn một câu vì sao đề xuất.\n';
+const NAV_OK = /^#(home|chat|workflows|wf|ct|st|stnew|agents|agent|skills|skill|dataroom|members|log)(-[\w-]*)?$/;
+function genTools(acts, ctx) {
+  return [
+    { name: 'de_xuat_sua_skill', description: 'Soạn phiên bản mới cho một skill (thêm / sửa quy tắc, cách làm, quy tắc riêng của khách). Gửi TOÀN BỘ hướng dẫn mới, không chỉ phần đổi. Tạo thẻ có nút Áp dụng cho người dùng bấm.', inputSchema: { type: 'object', properties: { skill_id: { type: 'string', description: 'id hoặc tên skill' }, huong_dan_moi: { type: 'string' }, ly_do: { type: 'string', description: 'thêm / đổi gì và vì sao, 1–2 câu' } }, required: ['skill_id', 'huong_dan_moi', 'ly_do'] },
+      execute: (x) => { const k = S.skills.find((y) => y.id === x.skill_id) || S.skills.find((y) => C.norm(y.name).includes(C.norm(x.skill_id || ''))); if (!k) return { error: 'Không có skill ' + x.skill_id + '. Dùng công cụ tim (loai skill) để lấy id.' }; if (String(x.huong_dan_moi || '').trim().length < 20) return { error: 'Hướng dẫn quá ngắn' }; acts.push({ t: 'sk2', id: k.id, label: k.name, base: k.current, instructions: String(x.huong_dan_moi).slice(0, 20000), note: String(x.ly_do || '').slice(0, 600) }); return { ok: true, ghiChu: canSkill(k) ? 'Đã tạo thẻ; người dùng bấm Áp dụng để lưu phiên bản mới' : 'Đã tạo thẻ; người dùng gửi người phụ trách ' + pname(k.owner) + ' duyệt' }; } },
+    { name: 'de_xuat_quy_tac', description: 'Đề xuất thêm một quy tắc chung (nguyên tắc mềm) cho workflow, ví dụ "Vé đổi ngày không phí không đưa vào bảng kê". Tạo thẻ có nút Thêm.', inputSchema: { type: 'object', properties: { quy_tac: { type: 'string' }, workflow_id: { type: 'string' }, ly_do: { type: 'string' } }, required: ['quy_tac', 'ly_do'] },
+      execute: (x) => { const w = wfOf(x.workflow_id) || (ctx && ctx.wf) || S.wfs.find((y) => y.status === 'active'); if (!w) return { error: 'Không xác định được workflow' }; acts.push({ t: 'rule', wf: w.id, label: w.name, text: String(x.quy_tac).slice(0, 400), note: String(x.ly_do || '').slice(0, 400) }); return { ok: true }; } },
+    { name: 'nut_thao_tac', description: 'Đưa một nút bấm để người dùng làm việc trên giao diện. trang là đường dẫn trong app: #st-<id> (bảng kê; thêm -kiemtra, -traodoi, -ve, -phong, -phongban, -gui để mở tab), #ct-<id> (hợp đồng), #wf-<id>-<tab> (workflow: tongquan, bangke, hopdong, hopviec, nguoi, caidat), #skill-<id>, #agent-<id>, #stnew-<workflowId> (tạo bảng kê), #chat-viec (bảng việc).', inputSchema: { type: 'object', properties: { nhan: { type: 'string' }, trang: { type: 'string' }, ly_do: { type: 'string' } }, required: ['nhan', 'trang'] },
+      execute: (x) => { const h = String(x.trang || '').trim(); if (!NAV_OK.test(h)) return { error: 'Đường dẫn không hợp lệ: ' + h }; acts.push({ t: 'nav', href: h, label: String(x.nhan).slice(0, 60), note: String(x.ly_do || '').slice(0, 300) }); return { ok: true }; } },
+  ];
+}
+/* thẻ đề xuất chung, dùng cho mọi khung chat: k = khoá cuộc chat */
+function genCard(k, mi, ai2, x) {
+  const done = x.done ? '<span class="small muted">' + esc(x.done) + '</span>' : ''; const dd = ' data-k="' + esc(k) + '" data-m="' + mi + '" data-i="' + ai2 + '"';
+  const skip = '<button class="btn sm ghost" data-a="ga-skip"' + dd + '>Bỏ qua</button>';
+  if (x.t === 'sk2') { const kk = S.skills.find((y) => y.id === x.id); const can = canSkill(kk); return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid var(--color-action-accent-primary)"><span class="small"><b>Đề xuất cập nhật skill</b> · <a href="#skill-' + esc(x.id) + '">' + esc(x.label) + '</a></span><span class="small muted">' + esc(x.note) + '</span><details><summary class="small">Xem hướng dẫn mới</summary><div class="small" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:6px">' + esc(x.instructions) + '</div></details>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm pri" data-a="ga-do"' + dd + '>' + (can ? 'Áp dụng vào skill' : 'Gửi người phụ trách duyệt') + '</button>' + skip + '</div>') + '</div>'; }
+  if (x.t === 'rule') { const w = wfOf(x.wf); const can = isAdmin(w); return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid var(--color-action-accent-primary)"><span class="small"><b>Đề xuất quy tắc</b> · workflow ' + esc(x.label) + '</span><span class="small">"' + esc(x.text) + '"</span><span class="small muted">' + esc(x.note) + '</span>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm pri" data-a="ga-do"' + dd + '>' + (can ? 'Thêm vào quy tắc' : 'Gửi người thiết lập') + '</button>' + skip + '</div>') + '</div>'; }
+  if (x.t === 'nav') return '<div class="row" style="gap:8px;align-items:center"><a class="btn sm pri" href="' + esc(x.href) + '">' + esc(x.label) + '</a>' + (x.note ? '<span class="small muted">' + esc(x.note) + '</span>' : '') + '</div>';
+  return '';
+}
+const gaGet = (d) => { const st = CHATS[d.k]; return st && st.msgs[+d.m] && (st.msgs[+d.m].acts || [])[+d.i]; };
+const gaMark = (d, txt) => { const x = gaGet(d); if (!x) return; x.done = txt; render(); chatPersist(d.k); };
+A['ga-skip'] = (d) => gaMark(d, 'Bạn bỏ qua đề xuất này');
+A['ga-do'] = async (d) => {
+  const x = gaGet(d); if (!x || x.done) return;
+  if (x.t === 'sk2') { const k = S.skills.find((y) => y.id === x.id); if (!k) return toast('Skill không còn');
+    if (canSkill(k)) { const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: x.instructions, examples: cv.examples || [], ref: cv.ref || '', refs: refsOf(k, cv), note: 'Từ chat: ' + x.note, at: nowISO(), by: S.me.id }; const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length > 240000) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); logEv('', 'cập nhật skill từ chat v' + n, k.name + ' · ' + x.note); toast('Đã lưu ' + k.name + ' v' + n); return gaMark(d, 'Đã áp dụng thành v' + n + ' · ' + tshow(nowISO())); }
+    const p = { id: rid(), at: nowISO(), by: S.me.id, agentId: null, agentName: 'chat', base: k.current, instructions: x.instructions, note: x.note, status: 'pending' }; await save('skills/' + k.id, { proposals: (k.proposals || []).filter((q) => q.status === 'pending').slice(-9).concat([p]) }, true); notify([k.owner], { kind: 'skill_nhap', t: pname(S.me.id) + ' đề xuất cập nhật skill ' + k.name, href: '#skill-' + k.id }); return gaMark(d, 'Đã gửi ' + pname(k.owner) + ' duyệt'); }
+  if (x.t === 'rule') { const w = wfOf(x.wf); if (!w) return toast('Không thấy workflow');
+    if (isAdmin(w)) { const r = Object.assign({}, w.rules || {}); r.soft = (r.soft || []).concat([x.text]); await save('workflows/' + w.id, { rules: r }, true); logEv(w.id, 'thêm quy tắc từ chat', x.text); return gaMark(d, 'Đã thêm vào quy tắc workflow ' + w.name); }
+    notify((w.admins || [w.createdBy]).filter(Boolean), { kind: 'quy_tac', wf: w.id, t: pname(S.me.id) + ' đề xuất quy tắc: ' + x.text, href: '#wf-' + w.id + '-caidat' }); return gaMark(d, 'Đã gửi người thiết lập'); }
+};
+/* đính kèm tệp / ảnh trong chat: ảnh gửi kèm cho agent xem, tệp Excel / PDF / văn bản đọc thành chữ đưa vào câu hỏi */
+S.att = S.att || {};
+const attLine = (m) => (m.files || []).length ? '<span class="small muted">' + ic('clip', 's') + ' ' + esc(m.files.join(', ')) + '</span>' : '';
+function attBar(pre) { const L = S.att[pre] || []; return '<label class="btn ghost sm" title="Đính kèm tệp hoặc ảnh" aria-label="Đính kèm tệp hoặc ảnh" style="align-self:flex-end">' + ic('clip', 's') + '<input type="file" multiple hidden data-att="' + pre + '" accept="image/*,.pdf,.xlsx,.xls,.csv,.txt,.md,.json"></label>' + (L.length ? '<div class="row" style="gap:4px;flex-wrap:wrap;width:100%">' + L.map((f, i) => '<span class="pskill small">' + esc(f.name) + ' <button type="button" class="lnk" data-a="att-rm" data-p="' + pre + '" data-i="' + i + '" aria-label="Bỏ ' + esc(f.name) + '">×</button></span>').join('') + '</div>' : ''); }
+A['att-rm'] = (d) => { (S.att[d.p] || []).splice(+d.i, 1); render(); };
+async function attRead(f) {
+  const n = f.name; if (/^image\//.test(f.type)) return { name: n, img: f };
+  try {
+    if (/\.(xlsx|xls)$/i.test(n) && window.XLSX) { const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' }); return { name: n, text: wb.SheetNames.slice(0, 6).map((sn) => '## ' + sn + '\n' + window.XLSX.utils.sheet_to_csv(wb.Sheets[sn]).split('\n').slice(0, 300).join('\n')).join('\n\n').slice(0, 30000) }; }
+    if (/\.pdf$/i.test(n) && window.pdfjsLib) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let t = ''; for (let i = 1; i <= Math.min(doc.numPages, 30); i++) { const pg = await doc.getPage(i); const tc = await pg.getTextContent(); t += '\n[Trang ' + i + '] ' + tc.items.map((x) => x.str).join(' '); } return { name: n, text: t.slice(0, 30000) }; }
+    return { name: n, text: (await f.text()).slice(0, 30000) };
+  } catch (e) { return { name: n, text: '(không đọc được tệp: ' + e.message + ')' }; }
+}
+document.addEventListener('change', async (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.att) return; const pre = t.dataset.att; const L = S.att[pre] = S.att[pre] || []; for (const f of [...(t.files || [])].slice(0, 6)) L.push(await attRead(f)); t.value = ''; render(); });
+/* lấy tệp đính kèm cho một lượt gửi: chữ ghép vào câu hỏi, ảnh đi kèm lượt gọi */
+function attTake(pre) { const L = S.att[pre] || []; S.att[pre] = []; return { names: L.map((x) => x.name), text: L.filter((x) => x.text).map((x) => '\n\n--- Tệp đính kèm: ' + x.name + ' ---\n' + x.text).join(''), images: L.filter((x) => x.img).map((x) => x.img) }; }
 const dmKey = (a) => 'dm-' + S.me.id + '-' + a.id;
 const dmSys = (a, sk) => sk.text + 'Bạn là ' + a.name + (a.title ? ' (' + a.title + ')' : '') + ', trợ lý riêng của ' + ((S.me && S.me.name) || 'người dùng') + ' trên nền tảng Hợp đồng & Bảng kê của ' + ((S.org && S.org.short) || 'công ty') + '. Hôm nay ' + dshow(isoDay(today())) + '.\n'
   + (a.persona ? 'Persona của bạn:\n' + a.persona + '\n' : '')
   + 'Bạn trả lời mọi câu hỏi về workflow, hợp đồng, bảng kê, agent, skill bằng công cụ: gọi công cụ để lấy số liệu, không đoán, không bịa. Tiếng Việt, ngắn, kết luận trước.\n'
   + 'Quy tắc: (1) Duyệt hộ: xem chi tiết trước, rồi dùng de_xuat_duyet để soạn thẻ; người dùng bấm xác nhận mới có hiệu lực. Nói rõ lý do và rủi ro. (2) Sửa skill: dùng de_xuat_sua_skill, chỉ tạo bản nháp chờ người phụ trách duyệt. (3) Cần ý kiến bước khác thì hoi_agent; cần người khác làm thì nho_agent (vào hộp việc của người phụ trách agent đó). (4) Không gửi khách, không sửa số liệu.\n'
-  + 'Vai trò của người dùng: ' + (S.wfs.map((w) => w.name + ': ' + (rolesOfWf(w).filter((r) => inRole(w, r.id)).map((r) => r.name).concat(isAdmin(w) ? ['Người thiết lập'] : []).join(', ') || 'không')).join('; ') || 'chưa có') + '\n'
+  + CHAT_COACH + 'Vai trò của người dùng: ' + (S.wfs.map((w) => w.name + ': ' + (rolesOfWf(w).filter((r) => inRole(w, r.id)).map((r) => r.name).concat(isAdmin(w) ? ['Người thiết lập'] : []).join(', ') || 'không')).join('; ') || 'chưa có') + '\n'
   + 'Agent khác trong công ty: ' + (S.agents.filter((g) => g.status === 'active' && g.id !== a.id).map((g) => agHandle(g) + ' (phụ trách ' + pname(g.owner) + ', ' + (agentUses(g.id).join(', ') || 'chưa gắn') + ')').join('; ') || 'không có') + '\n';
 const DM_SUG = ['Hôm nay tôi có việc gì?', 'Bảng kê nào đang chờ tôi duyệt? Xem giúp và soạn sẵn quyết định', 'Thêm vào skill của bạn quy tắc: …', 'Hỏi cao-agent vì sao bảng kê gần nhất bị trả về'];
 async function dmSend(a, text) {
   text = String(text || '').trim(); if (!text || S.busy.dm) return;
   if (!sample) return toast('Trang này chưa được phép gọi Claude. Mở trang trên claude.ai và cho phép khi được hỏi.');
   const key = dmKey(a); const st = await chatLoad(key);
-  st.msgs.push({ r: 'u', t: text.slice(0, 4000), at: nowISO(), uid: S.me.id });
+  const att = attTake('dm'); st.msgs.push(Object.assign({ r: 'u', t: text.slice(0, 4000), at: nowISO(), uid: S.me.id }, att.names.length ? { files: att.names, ctx: att.text.slice(0, 30000) } : {}));
   S.draft['dm-in'] = ''; S.chatPending = ''; S.busy.dm = a.name + ' đang đọc…'; render();
   const used = []; const acts = [];
   try {
     const sk = skillBlock(a, Object.keys(SK_KIND), '');
-    const RO = !isMyAgent(a); const tools = dmTools(a, acts).filter((t) => !RO || !['de_xuat_duyet', 'de_xuat_sua_skill', 'nho_agent'].includes(t.name)).map((t) => Object.assign({}, t, { execute: async (x) => { used.push(t.name); S.busy.dm = a.name + ' đang ' + (DM_TOOL_VI[t.name] || t.name) + '…'; const lab = $('#dm-busy'); if (lab) lab.textContent = S.busy.dm; try { return await t.execute(x || {}); } catch (e) { return { error: (e && e.message) || 'lỗi' }; } } }));
+    const RO = !isMyAgent(a); const tools = dmTools(a, acts).concat(genTools(acts, null)).filter((t) => !RO || !['de_xuat_duyet', 'de_xuat_sua_skill', 'de_xuat_quy_tac', 'nho_agent'].includes(t.name)).map((t) => Object.assign({}, t, { execute: async (x) => { used.push(t.name); S.busy.dm = a.name + ' đang ' + (DM_TOOL_VI[t.name] || t.name) + '…'; const lab = $('#dm-busy'); if (lab) lab.textContent = S.busy.dm; try { return await t.execute(x || {}); } catch (e) { return { error: (e && e.message) || 'lỗi' }; } } }));
     let hist = st.msgs.filter((m) => !m.err && (m.r === 'u' || m.r === 'a')).slice(-16); while (hist.length && hist[0].r !== 'u') hist.shift();
-    const conv = []; hist.forEach((m) => { const role = m.r === 'u' ? 'user' : 'assistant'; const last = conv[conv.length - 1]; if (last && last.role === role) last.content += '\n\n' + m.t; else conv.push({ role, content: m.t }); });
+    const conv = []; hist.forEach((m) => { const role = m.r === 'u' ? 'user' : 'assistant'; const tx = m.t + (m.ctx || ''); const last = conv[conv.length - 1]; if (last && last.role === role) last.content += '\n\n' + tx; else conv.push({ role, content: tx }); });
     conv[0] = { role: 'user', content: dmSys(a, sk) + (RO ? 'LƯU Ý: bạn là agent chung, không phải agent riêng của người này. Chỉ trả lời và tra cứu; không duyệt hộ, không sửa skill, không nhờ agent khác. Việc cần làm thì chỉ người dùng tới agent riêng của họ hoặc người phụ trách.\n' : '') + '\n=== Cuộc trò chuyện ===\n' + conv[0].content };
     const onText = ({ text: tt }) => { S.chatPending = tt; const el = $('#dm-pending'); if (el) { el.innerHTML = fmtMd(tt); const cb = $('#dm-body'); if (cb) cb.scrollTop = cb.scrollHeight; } };
-    const txt = await ai(agWf(a), MODELS.find((m) => m.id === a.model) || MODELS[1], conv, { tools, onText });
+    const txt = await ai(agWf(a), MODELS.find((m) => m.id === a.model) || MODELS[1], conv, Object.assign({ tools, onText }, att.images.length ? { images: att.images } : {}));
     st.msgs.push({ r: 'a', t: String(txt || '').trim().slice(0, 6000) || '(Agent không trả lời)', at: nowISO(), agent: a.name, tools: [...new Set(used)], acts });
   } catch (e) { st.msgs.push({ r: 'a', t: 'Chưa trả lời được: ' + ((e && e.message) || 'lỗi'), err: true, at: nowISO() }); }
   finally { S.busy.dm = 0; S.chatPending = ''; render(); }
-  if (db) save('chats/' + key, { kind: 'dm', target: a.id, uid: S.me.id, updatedAt: nowISO(), msgs: st.msgs.slice(-40) }).catch(() => {});
+  chatPersist(key, { kind: 'dm', target: a.id });
 }
 const DM_TOOL_VI = { viec_cua_toi: 'xem việc của bạn', tim: 'tìm', xem_bang_ke: 'xem bảng kê', xem_hop_dong: 'xem hợp đồng', xem_skill: 'đọc skill', de_xuat_duyet: 'soạn quyết định', de_xuat_sua_skill: 'soạn bản nháp skill', hoi_agent: 'hỏi agent khác', nho_agent: 'nhờ agent khác' };
 function actCard(a, mi, ai2, x) {
@@ -2786,27 +2894,27 @@ function actCard(a, mi, ai2, x) {
   if (x.t === 'st' || x.t === 'ct') { const isA = x.act === 'duyet'; return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid ' + (isA ? 'var(--color-action-positive-primary)' : 'var(--color-action-warning-primary)') + '"><span class="small"><b>' + (isA ? 'Đề xuất duyệt' : 'Đề xuất trả về') + '</b> · ' + (x.t === 'st' ? 'bảng kê ' : 'hợp đồng ') + esc(x.label) + ' · vai ' + esc(RNAME[x.r] || x.r) + '</span><span class="small muted">' + esc(x.note) + '</span>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm ' + (isA ? 'pri' : 'dan') + '" data-a="dm-act" data-id="' + a.id + '" data-m="' + mi + '" data-i="' + ai2 + '">' + (x.t === 'ct' && isA ? 'Mở hợp đồng để duyệt' : isA ? 'Xác nhận duyệt' : 'Xác nhận trả về') + '</button><a class="btn sm ghost" href="#' + (x.t === 'st' ? 'st-' : 'ct-') + esc(x.id) + '">Xem trước</a><button class="btn sm ghost" data-a="dm-skip" data-id="' + a.id + '" data-m="' + mi + '" data-i="' + ai2 + '">Bỏ qua</button></div>') + '</div>'; }
   if (x.t === 'sk') return '<div class="card flat small" style="padding:10px 12px;gap:4px"><span><b>Bản nháp skill</b> · <a href="#skill-' + esc(x.id) + '">' + esc(x.label) + '</a> · chờ người phụ trách duyệt</span><span class="muted">' + esc(x.note) + '</span></div>';
   if (x.t === 'req') return '<div class="card flat small" style="padding:10px 12px;gap:4px"><span><b>Đã nhờ</b> <a href="#agent-' + esc(x.id) + '">' + esc(x.label) + '</a> · chờ người phụ trách nhận</span><span class="muted">' + esc(x.note) + '</span></div>';
-  return '';
+  return genCard(dmKey(a), mi, ai2, x);
 }
 function vMyChat(agId) {
-  const mine = dmAgents(); const D = S.draft;
-  if (!mine.length) return '<section class="card"><div class="empty">Bạn chưa có agent riêng. Agent của vai trò bạn giữ trong workflow, hoặc agent bạn phụ trách, sẽ hiện ở đây. ' + (canAsset(null) ? '<button class="btn pri" data-a="ag-new">Tạo agent</button>' : 'Nhờ người thiết lập gắn agent cho vai trò của bạn.') + '</div></section>';
-  const a = mine.find((x) => x.id === agId) || mine.find((x) => x.id === D['dm-ag']) || mine[0]; D['dm-ag'] = a.id;
-  const key = dmKey(a); const st = CHATS[key]; if (!st) chatLoad(key); const msgs = (st && st.msgs) || [];
+  const mine = dmAgents(); const D = S.draft; const any = agId && S.agents.find((x) => x.id === agId && x.status !== 'archived');
+  if (!mine.length && !any) return '<section class="card"><div class="empty">Bạn chưa có agent riêng. Agent của vai trò bạn giữ trong workflow, hoặc agent bạn phụ trách, sẽ hiện ở đây. ' + (canAsset(null) ? '<button class="btn pri" data-a="ag-new">Tạo agent</button>' : 'Nhờ người thiết lập gắn agent cho vai trò của bạn.') + '</div></section>';
+  const a = any || mine.find((x) => x.id === D['dm-ag']) || mine[0]; D['dm-ag'] = a.id;
+  const key = dmKey(a); const st = CHATS[key]; if (!st) chatLoad(key); const old = histView(key); const msgs = old ? (old.msgs || []) : ((st && st.msgs) || []);
   const inbox = mine.flatMap((g) => (g.inbox || []).filter((q) => q.status === 'open').map((q) => ({ g, q }))).filter((x) => x.g.owner === S.me.id);
   const m = MODELS.find((x) => x.id === a.model) || MODELS[1];
   const inb = inbox.length ? '<section class="card" style="gap:8px;border-color:var(--color-action-warning-primary)"><b class="small">Việc agent khác nhờ agent của bạn · ' + inbox.length + '</b>' + inbox.map(({ g, q }) => '<div class="row" style="gap:8px;align-items:flex-start;padding-top:8px;border-top:1px solid var(--color-border-secondary)"><span class="col small" style="gap:2px;flex:1"><span><b>' + esc(q.fromName) + '</b> (của ' + esc(pname(q.fromUid)) + ') nhờ <b>' + esc(g.name) + '</b> · ' + tshow(q.at) + '</span><span>' + esc(q.text) + '</span></span><button class="btn sm pri" data-a="dm-inb" data-id="' + g.id + '" data-q="' + q.id + '" data-v="take">Giao ' + esc(g.name) + ' làm</button><button class="btn sm ghost" data-a="dm-inb" data-id="' + g.id + '" data-q="' + q.id + '" data-v="no">Từ chối</button></div>').join('') + '</section>' : '';
-  const msgHtml = msgs.map((x, mi) => x.r === 'u' ? '<div class="row" style="justify-content:flex-end"><div class="bubble me" style="max-width:80%">' + fmtMd(x.t) + '</div></div>' : '<div class="col" style="gap:6px;align-items:flex-start;max-width:86%"><div class="bubble ai' + (x.err ? ' err' : '') + '">' + fmtMd(x.t) + '</div>' + ((x.acts || []).map((y, i) => actCard(a, mi, i, y)).join('')) + ((x.tools || []).length ? '<span class="small muted">Đã ' + esc(x.tools.map((t) => DM_TOOL_VI[t] || t).join(', ')) + '</span>' : '') + '</div>').join('');
-  const chat = '<section class="card" style="padding:0;gap:0;min-height:560px;display:flex;flex-direction:column"><div class="row" style="gap:10px;padding:12px 16px;border-bottom:1px solid var(--color-border-tertiary)"><span class="av ai">' + esc(agIni(a.name)) + '</span><span class="col" style="gap:0;flex:1"><b>' + esc(a.name) + '</b><span class="small muted">' + esc(m.name) + ' · ' + (a.status === 'paused' ? 'đang tạm dừng ở bước, vẫn chat được' : isMyAgent(a) ? 'trợ lý riêng của bạn · đề xuất, bạn bấm xác nhận' : 'agent chung · chỉ hỏi đáp') + '</span></span><a class="btn ghost sm" href="#agent-' + esc(a.id) + '">Trang agent</a>' + (msgs.length ? '<button class="btn ghost sm" data-a="dm-clear" data-id="' + a.id + '">Xoá chat</button>' : '') + '</div>'
+  const msgHtml = msgs.map((x, mi) => x.r === 'u' ? '<div class="row" style="justify-content:flex-end"><div class="col" style="gap:2px;align-items:flex-end;max-width:80%"><div class="bubble me">' + fmtMd(x.t) + '</div>' + attLine(x) + '</div></div>' : '<div class="col" style="gap:6px;align-items:flex-start;max-width:86%"><div class="bubble ai' + (x.err ? ' err' : '') + '">' + fmtMd(x.t) + '</div>' + (old ? '' : (x.acts || []).map((y, i) => actCard(a, mi, i, y)).join('') + (x.err ? '' : todoBtn(x, { k: 'dm', key, label: a.name }))) + ((x.tools || []).length ? '<span class="small muted">Đã ' + esc(x.tools.map((t) => DM_TOOL_VI[t] || t).join(', ')) + '</span>' : '') + '</div>').join('');
+  const chat = '<section class="card" style="padding:0;gap:0;min-height:560px;display:flex;flex-direction:column"><div class="row" style="gap:10px;padding:12px 16px;border-bottom:1px solid var(--color-border-tertiary)"><span class="av ai">' + esc(agIni(a.name)) + '</span><span class="col" style="gap:0;flex:1"><b>' + esc(a.name) + '</b><span class="small muted">' + esc(m.name) + ' · ' + (a.status === 'paused' ? 'đang tạm dừng ở bước, vẫn chat được' : isMyAgent(a) ? 'trợ lý riêng của bạn · đề xuất, bạn bấm xác nhận' : 'agent chung · chỉ hỏi đáp') + '</span></span><a class="btn ghost sm" href="#agent-' + esc(a.id) + '">Trang agent</a>' + histBtns(key, 'dm-clear', ' data-id="' + a.id + '"') + '</div>' + histPanel(key)
     + '<div class="chatbody" id="dm-body" aria-live="polite" style="min-height:380px">' + (st && st.loading ? '<span class="small muted">Đang tải cuộc chat…</span>' : '') + (msgs.length ? msgHtml : (S.busy.dm ? '' : '<div class="col" style="gap:8px"><span class="small muted">Gợi ý</span>' + DM_SUG.map((q) => '<button class="sugg" style="text-align:left;border-radius:12px" data-a="dm-q" data-id="' + a.id + '" data-t="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>'))
     + (S.busy.dm ? '<div class="col" style="gap:4px;align-items:flex-start"><div class="bubble ai" id="dm-pending">' + (S.chatPending ? fmtMd(S.chatPending) : '…') + '</div><span class="small" id="dm-busy" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy.dm) + '</span></div>' : '') + '</div>'
-    + '<div class="chatfoot"><textarea id="dm-in" rows="2" aria-label="Nhắn ' + esc(a.name) + '" placeholder="Hỏi bất cứ điều gì, nhờ duyệt hộ, sửa skill, hỏi agent khác… Enter để gửi">' + esc(D['dm-in'] || '') + '</textarea><button class="btn ai" data-a="dm-send" data-id="' + a.id + '"' + (S.busy.dm ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div></section>';
+    + (old ? '' : '<div class="chatfoot">' + attBar('dm') + '<textarea id="dm-in" rows="2" aria-label="Nhắn ' + esc(a.name) + '" placeholder="Hỏi bất cứ điều gì, nhờ duyệt hộ, sửa skill, hỏi agent khác… Enter để gửi">' + esc(D['dm-in'] || '') + '</textarea><button class="btn ai" data-a="dm-send" data-id="' + a.id + '"' + (S.busy.dm ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div>') + '</section>';
   return '<div class="col" style="gap:16px">' + inb + chat + '</div>';
 }
 const dmAg = (id) => S.agents.find((x) => x.id === id);
 A['dm-send'] = (d) => { const a = dmAg(d.id); if (a) dmSend(a, ($('#dm-in') || {}).value); };
 A['dm-q'] = (d) => { const a = dmAg(d.id); if (a) dmSend(a, d.t); };
-A['dm-clear'] = async (d) => { const a = dmAg(d.id); if (!a || S.busy.dm) return; const key = dmKey(a); CHATS[key] = { msgs: [] }; render(); if (db) await save('chats/' + key, { kind: 'dm', target: a.id, uid: S.me.id, updatedAt: nowISO(), msgs: [] }).catch(() => {}); };
+A['dm-clear'] = (d) => { const a = dmAg(d.id); if (!a || S.busy.dm) return; chatNewSess(dmKey(a), { kind: 'dm', target: a.id }); };
 const dmMark = (a, mi, i, txt) => { const key = dmKey(a); const st = CHATS[key]; const x = st && st.msgs[+mi] && (st.msgs[+mi].acts || [])[+i]; if (!x) return; x.done = txt; render(); if (db) save('chats/' + key, { kind: 'dm', target: a.id, uid: S.me.id, updatedAt: nowISO(), msgs: st.msgs.slice(-40) }).catch(() => {}); };
 A['dm-act'] = async (d) => {
   const a = dmAg(d.id); const st = CHATS[dmKey(a)]; const x = st && st.msgs[+d.m] && (st.msgs[+d.m].acts || [])[+d.i]; if (!x || x.done) return;
@@ -2975,27 +3083,97 @@ async function thAuto(id, preset) {
   if (!agreed && !S.thStop) await thAgentReply(id, ags[0], 'Hết lượt trao đổi về "' + topic + '". Tóm tắt cho người: điểm các agent đã thống nhất, điểm còn khác nhau, và việc ai cần quyết. Mở đầu bằng [TÓM TẮT].');
   await thPush(id, [{ r: 's', t: S.thStop ? 'Đã dừng trao đổi giữa các agent.' : 'Kết thúc trao đổi giữa các agent. Kết quả chỉ là đề xuất; người quyết định.', at: nowISO() }]);
 }
+/* ===== Trò chuyện: mọi nơi chat với agent và với nhau (Trợ lý, nhóm, chat trên bảng kê / hợp đồng, trao đổi bảng kê) về một danh sách; người dùng tự xếp vào thư mục (workflow / dự án / chung), ghim lên đầu ===== */
+const CH_TYPE = { group: ['Nhóm', 'team'], mine: ['Agent của tôi', 'spark'], other: ['Agent người khác', 'spark'], general: ['Hỏi chung', 'chat'] };
+function chatEntries() {
+  const me = S.me.id; const out = []; const docs = S.chatDocs || {};
+  const lastOf = (msgs) => { const m = (msgs || []).filter((x) => x.r !== 's').slice(-1)[0]; return m ? String(m.t || '').replace(/\s+/g, ' ').slice(0, 80) : ''; };
+  thMine().forEach((t) => out.push({ key: 'th:' + t.id, type: 'group', title: t.title || 'Nhóm', sub: lastOf(t.msgs) || (t.members || []).length + ' người', at: t.updatedAt || t.createdAt || '', href: '#chat-' + t.id, wf: t.wfAuto || t.wf || (t.target || {}).wf, auto: !!t.wfAuto }));
+  const ags = dmAgents().slice(); Object.values(docs).forEach((d) => { if (d.kind === 'dm' && !ags.some((a) => a.id === d.target)) { const a = S.agents.find((x) => x.id === d.target && x.status !== 'archived'); if (a) ags.push(a); } });
+  ags.forEach((a) => { const d = docs[dmKey(a)] || {}; const mine = isMyAgent(a); out.push({ key: 'dm:' + a.id, type: mine ? 'mine' : a.shared ? 'general' : 'other', title: a.name, sub: lastOf(d.msgs) || (mine ? (agentUses(a.id)[0] || 'trợ lý riêng') : a.shared ? 'agent chung' : 'agent của ' + pname(a.owner)), at: d.updatedAt || '', href: '#chat-dm-' + a.id, wf: (agWf(a) || {}).id, agent: a, unread: a.owner === me ? (a.inbox || []).filter((q) => q.status === 'open').length : 0 }); });
+  Object.entries(docs).forEach(([key, d]) => { if (!['st', 'ct'].includes(d.kind) || !((d.msgs || []).length || (d.past || []).length)) return; const s2 = d.kind === 'st' ? stOf(d.target) : null; const c2 = d.kind === 'ct' ? ctOf(d.target) : null; if (!s2 && !c2) return; out.push({ key: 'c:' + key, type: 'mine', title: s2 ? 'Bảng kê ' + stLabel(s2) : 'Hợp đồng ' + ctName(c2), sub: lastOf(d.msgs) || 'agent ' + (RNAME[d.role] || ''), at: d.updatedAt || '', href: '#chat-c-' + key, wf: d.wf }); });
+  const bySt = {}; (S.stc || []).forEach((c) => { if (c.uid === me || c.replyTo === me || (c.mentions || []).includes(me)) (bySt[c.sid] = bySt[c.sid] || []).push(c); });
+  Object.entries(bySt).forEach(([sid, L]) => { const s2 = stOf(sid); if (!s2) return; const l = L.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-1)[0]; out.push({ key: 'tr:' + sid, type: 'group', title: 'Trao đổi · Bảng kê ' + stLabel(s2), sub: String(l.t || l.q || '').replace(/\s+/g, ' ').slice(0, 80), at: l.at || '', href: '#st-' + sid + '-traodoi', wf: s2.wf }); });
+  return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+const chPrefs = () => (S.prefs || {});
+const chFolder = (e) => (chPrefs().chatFolder || {})[e.key] || (e.wf && wfOf(e.wf) ? 'wf:' + e.wf : 'chung');
+const chFolderName = (f) => f === 'chung' ? 'Chung' : f.indexOf('wf:') === 0 ? ((wfOf(f.slice(3)) || {}).name || 'Workflow') : f.slice(2);
+const chFolders = () => { const L = S.wfs.filter((w) => w.status !== 'draft').map((w) => 'wf:' + w.id).concat((chPrefs().chatProjects || []).map((p) => 'p:' + p)); return L.concat(['chung']); };
+async function prefsSave(patch) { if (!db || !S.me) return; S.prefs = Object.assign({}, S.prefs || {}, patch); render(); await save('prefs/' + S.me.id, S.prefs).catch(() => {}); }
+/* chat mới: chọn loại (agent của tôi, agent người khác, hỏi chung, nhóm) */
+const chatNewTabs = (nk) => '<section class="card" style="gap:10px"><h2 style="margin:0">Chat mới</h2><div class="czseg" role="group" aria-label="Loại chat">' + [['mine', 'Với agent của tôi'], ['other', 'Với agent người khác'], ['general', 'Hỏi chung'], ['group', 'Nhóm']].map(([k, l]) => '<button type="button" data-a="new-kind" data-v="' + k + '" class="' + (nk === k ? 'on' : '') + '" aria-pressed="' + (nk === k) + '">' + l + '</button>').join('') + '</div><span class="small muted">' + ({ mine: 'Trợ lý riêng: hỏi mọi thứ, nhờ duyệt hộ, cập nhật skill, hỏi agent khác. Chat cũ của agent được cất vào lịch sử (nút đồng hồ).', other: 'Hỏi agent của đồng nghiệp từ góc nhìn và skill của họ. Chỉ hỏi đáp, không duyệt hộ.', general: 'Câu hỏi chung không gắn workflow nào; cuộc chat xếp vào thư mục Chung.', group: 'Nhóm với đồng nghiệp và agent; gọi @tên-agent để agent trả lời.' })[nk] + '</span></section>';
+function chatNewAgents(nk) {
+  const mine = myAgents(); const L = nk === 'mine' ? mine : nk === 'other' ? S.agents.filter((a) => a.status === 'active' && !a.shared && !mine.some((x) => x.id === a.id)) : sharedAgents().filter((a) => a.status === 'active').concat(mine.slice(0, 1));
+  if (!L.length) return '<section class="card"><span class="small muted">' + (nk === 'mine' ? 'Bạn chưa có agent riêng. Agent của vai trò bạn giữ trong workflow sẽ hiện ở đây.' : nk === 'other' ? 'Chưa có agent của người khác.' : 'Chưa có agent chung.') + '</span></section>';
+  return '<section class="card" style="gap:8px"><div class="g3">' + L.map((a) => '<button type="button" class="card hov" style="padding:12px;gap:4px;text-align:left" data-a="chat-start" data-id="' + esc(a.id) + '" data-f="' + (nk === 'general' ? 'chung' : '') + '"><span class="row" style="gap:8px"><span class="av ai sm">' + esc(agIni(a.name)) + '</span><b class="small">' + esc(a.name) + '</b></span><span class="small muted">' + esc(nk === 'other' ? 'của ' + pname(a.owner) + (agentUses(a.id)[0] ? ' · ' + agentUses(a.id)[0] : '') : a.shared ? 'agent chung' : (agentUses(a.id).join(' · ') || 'trợ lý riêng')) + '</span></button>').join('') + '</div></section>';
+}
+A['new-kind'] = (d) => { S.draft['new-kind'] = d.v; render(); };
+A['chat-start'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); if (!a) return; const key = dmKey(a); const st = await chatLoad(key); if ((st.msgs || []).length) await chatNewSess(key, { kind: 'dm', target: a.id }); if (d.f) { const F = Object.assign({}, chPrefs().chatFolder || {}); F['dm:' + a.id] = d.f; prefsSave({ chatFolder: F }); } location.hash = '#chat-dm-' + a.id; };
+/* ghi một tin nhắn thành việc trên Bảng việc */
+const todoBtn = (m, src) => '<button type="button" class="lnk small" data-a="todo-add" data-k="' + esc(src.k) + '" data-key="' + esc(src.key) + '" data-at="' + esc(m.at || '') + '" data-l="' + esc(src.label || '') + '" title="Ghi thành việc trên Bảng việc">+ Việc</button>';
+function chatLeft(id, sub, t, curAg) {
+  const D = S.draft; const ty = D['chl-t'] || 'all'; const q = C.norm(D['chl-q'] || ''); const pins = chPrefs().chatPin || [];
+  const curKey = id === 'c' ? 'c:' + chatKeyOfRoute() : id === 'dm' ? 'dm:' + ((curAg && curAg.id) || sub) : t ? 'th:' + t.id : '';
+  const all = chatEntries(); const list = all.filter((e) => (ty === 'all' || e.type === ty) && (!q || C.norm(e.title + ' ' + e.sub).includes(q)));
+  const row = (e) => '<a class="czrow' + (e.key === curKey ? ' on' : '') + '" href="' + e.href + '"><span class="av sm' + (e.type === 'group' ? '' : ' ai') + '">' + (e.type === 'group' ? ic('team', 's') : esc(agIni(e.title))) + '</span><span class="col" style="gap:0;flex:1;min-width:0"><b class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(e.title) + '</b><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(CH_TYPE[e.type][0]) + (e.sub ? ' · ' + esc(e.sub) : '') + '</span></span>' + (e.unread ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + e.unread + '</span>' : '') + '</a>';
+  const groups = {}; list.forEach((e) => { const f = pins.includes(e.key) ? '!pin' : chFolder(e); (groups[f] = groups[f] || []).push(e); });
+  const order = Object.keys(groups).sort((a, b) => (a === '!pin' ? -1 : b === '!pin' ? 1 : String(groups[b][0].at).localeCompare(String(groups[a][0].at))));
+  const nW = tasks().length + unreadN() + (S.todos || []).filter((x) => x.uid === S.me.id && x.status !== 'xong').length;
+  return '<aside class="col" style="gap:10px"><button class="btn pri" data-a="th-new">' + ic('plus', 's') + 'Chat mới</button>'
+    + '<section class="card" style="padding:8px;gap:2px"><a class="czrow' + (id === 'viec' ? ' on' : '') + '" href="#chat-viec"><span class="av sm" style="background:var(--color-action-theme-primary)">' + ic('check', 's') + '</span><span class="col" style="gap:0;flex:1"><b class="small">Bảng việc</b><span class="small muted">Việc, chat và đề xuất ở một chỗ</span></span>' + (nW ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + nW + '</span>' : '') + '</a></section>'
+    + '<input type="search" id="chl-q" data-lq2="1" placeholder="Tìm cuộc chat…" value="' + esc(D['chl-q'] || '') + '">'
+    + '<div class="chips" style="flex-wrap:wrap">' + [['all', 'Tất cả']].concat(Object.entries(CH_TYPE).map(([k, v]) => [k, v[0]])).map(([k, l]) => '<button data-a="chl-t" data-v="' + k + '" class="' + (ty === k ? 'on' : '') + '" aria-pressed="' + (ty === k) + '">' + l + '</button>').join('') + '</div>'
+    + (order.length ? order.map((f) => { const L = groups[f]; const more = D['chl-more-' + f]; return '<section class="card" style="padding:8px;gap:2px"><span class="eyebrow row" style="padding:4px 8px">' + (f === '!pin' ? ic('pin', 's') + 'Đã ghim' : esc(chFolderName(f))) + '<span class="sp muted">' + L.length + '</span></span>' + (more ? L : L.slice(0, 6)).map(row).join('') + (L.length > 6 ? '<button type="button" class="lnk small" style="padding:4px 8px" data-a="tg" data-k="chl-more-' + esc(f) + '">' + (more ? 'Thu gọn' : 'Xem thêm ' + (L.length - 6)) + '</button>' : '') + '</section>'; }).join('') : '<span class="small muted" style="padding:8px">Chưa có cuộc chat nào khớp.</span>')
+    + '</aside>';
+}
+A['chl-t'] = (d) => { S.draft['chl-t'] = d.v; render(); };
+/* thanh xếp chỗ của cuộc chat đang mở: thư mục và ghim */
+function chatBar(key) {
+  const e = chatEntries().find((x) => x.key === key); if (!e) return '';
+  const f = chFolder(e); const pin = (chPrefs().chatPin || []).includes(key);
+  return '<div class="row small" style="gap:8px;flex-wrap:wrap"><span class="muted">' + esc(CH_TYPE[e.type][0]) + '</span><span class="sp"></span><label class="row" style="gap:6px">Thư mục<select data-chfolder="' + esc(key) + '" aria-label="Xếp cuộc chat vào thư mục">' + chFolders().map((x) => '<option value="' + esc(x) + '"' + (x === f ? ' selected' : '') + '>' + esc(chFolderName(x)) + '</option>').join('') + '<option value="+">+ Dự án mới…</option></select></label><button class="btn ghost sm" data-a="ch-pin" data-k="' + esc(key) + '" aria-pressed="' + pin + '">' + ic('pin', 's') + (pin ? 'Bỏ ghim' : 'Ghim') + '</button></div>';
+}
+A['ch-pin'] = (d) => { const P = (chPrefs().chatPin || []).slice(); const i = P.indexOf(d.k); if (i >= 0) P.splice(i, 1); else P.unshift(d.k); prefsSave({ chatPin: P.slice(0, 20) }); };
+document.addEventListener('change', async (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.chfolder) return; let v = t.value; const k = t.dataset.chfolder;
+  if (v === '+') { const n = await ask('Dự án mới', 'Tên dự án (ví dụ "Đối soát VCB", "Quyết toán năm")', { btn: 'Tạo' }); if (!n) { render(); return; } const nm = n.trim().slice(0, 40); const P = (chPrefs().chatProjects || []).filter((x) => x !== nm).concat([nm]); v = 'p:' + nm; await prefsSave({ chatProjects: P }); }
+  const F = Object.assign({}, chPrefs().chatFolder || {}); F[k] = v; prefsSave({ chatFolder: F }); });
+/* nhóm chat chung của mỗi workflow: tự tạo khi workflow kích hoạt, gồm mọi người giữ vai trò, người thiết lập và agent các vai trò; tự thêm người / agent mới */
+let wfgBusy = 0;
+function ensureWfGroups() {
+  if (!db || !S.me || !S.ready || wfgBusy || !S.thLoaded) return;
+  for (const w of S.wfs) {
+    if (w.status !== 'active' || !isAdmin(w)) continue;
+    const R = rolesOfWf(w).map((r) => [r.id, (w.roles || {})[r.id] || {}]);
+    const ppl = [...new Set([w.createdBy].concat(w.admins || []).concat(R.flatMap(([, x]) => (x.people || []).map((p) => p.uid))).filter(Boolean))];
+    const ags = [...new Set(R.map(([, x]) => x.agentId).filter(Boolean))].filter((id) => S.agents.some((a) => a.id === id && a.status !== 'archived'));
+    const ao = {}; R.forEach(([, x]) => { if (x.agentId && (x.people || [])[0] && x.people[0].uid) ao[x.agentId] = x.people[0].uid; });
+    const title = 'Nhóm · ' + (w.name || 'workflow'); const t = (S.ths || []).find((x) => x.wfAuto === w.id) || (S._thAll || []).find((x) => x.wfAuto === w.id);
+    if (!t) { wfgBusy = 1; save('threads/wfg-' + w.id, { title, wfAuto: w.id, wf: w.id, members: ppl, agents: ags, agentOf: ao, createdBy: S.me.id, createdAt: nowISO(), updatedAt: nowISO(), msgs: [{ r: 's', t: 'Nhóm chung của workflow ' + (w.name || '') + ', tự tạo khi kích hoạt: mọi thành viên và agent các vai trò. Gọi @tên-agent để hỏi agent của người khác, @tat-ca để mọi agent trả lời.', at: nowISO() }] }).catch(() => {}).finally(() => { wfgBusy = 0; }); return; }
+    const addM = ppl.filter((u) => !(t.members || []).includes(u)); const addA = ags.filter((a) => !(t.agents || []).includes(a));
+    if (addM.length || addA.length || t.title !== title) { wfgBusy = 1; save('threads/' + t.id, { members: (t.members || []).concat(addM), agents: (t.agents || []).concat(addA), agentOf: Object.assign({}, ao, t.agentOf || {}), title }, true).catch(() => {}).finally(() => { wfgBusy = 0; }); return; }
+  }
+}
 function vThreads(id, sub) {
   const D = S.draft; const list = thMine(); const dms = dmAgents();
   if (!id) id = 'viec';
-  const isDm = id === 'dm'; const t = id && id !== 'moi' && id !== 'viec' && !isDm ? thOf(id) : null; const curAg = isDm ? (dms.find((x) => x.id === sub) || dms[0]) : null;
+  const isDm = id === 'dm'; const t = id && id !== 'moi' && id !== 'viec' && id !== 'c' && !isDm ? thOf(id) : null; const curAg = isDm ? (dms.find((x) => x.id === sub) || dms[0]) : null;
   const unread = (g) => g.owner === S.me.id ? (g.inbox || []).filter((q) => q.status === 'open').length : 0;
   const nW = tasks().length + unreadN();
-  const left = '<aside class="col" style="gap:12px"><button class="btn pri" data-a="th-new">' + ic('plus', 's') + 'Cuộc trò chuyện mới</button>'
-    + '<section class="card" style="padding:8px;gap:2px"><a class="czrow' + (id === 'viec' ? ' on' : '') + '" href="#chat-viec"><span class="av sm" style="background:var(--color-action-theme-primary)">' + ic('check', 's') + '</span><span class="col" style="gap:0;flex:1"><b class="small">Việc của tôi</b><span class="small muted">Việc chờ và thông báo</span></span>' + (nW ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + nW + '</span>' : '') + '</a></section>'
-    + '<section class="card" style="padding:8px;gap:2px"><span class="eyebrow" style="padding:4px 8px">Trợ lý</span>' + (dms.map((g) => '<a class="czrow' + (curAg && curAg.id === g.id ? ' on' : '') + '" href="#chat-dm-' + esc(g.id) + '"><span class="av ai sm">' + esc(agIni(g.name)) + '</span><span class="col" style="gap:0;flex:1;min-width:0"><b class="small">' + esc(g.name) + '</b><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(isMyAgent(g) ? (agentUses(g.id).join(' · ') || 'trợ lý riêng') : 'agent chung') + '</span></span>' + (g.status === 'paused' ? tag('Tạm dừng', 'warn') : '') + (unread(g) ? '<span style="background:var(--color-action-warning-primary);color:#fff;border-radius:999px;padding:0 6px;font-size:11px">' + unread(g) + '</span>' : '') + '</a>').join('') || '<span class="small muted" style="padding:8px">Chưa có agent.</span>') + '</section>'
-    + '<section class="card" style="padding:8px;gap:2px"><span class="eyebrow" style="padding:4px 8px">Cuộc trò chuyện</span>' + (list.map((x) => { const last = (x.msgs || []).slice(-1)[0]; return '<a class="czrow' + (t && t.id === x.id ? ' on' : '') + '" href="#chat-' + esc(x.id) + '"><span class="av sm">' + esc(agIni(x.title || '?')) + '</span><span class="col" style="gap:0;flex:1;min-width:0"><b class="small">' + esc(x.title || 'Không tên') + '</b><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (last ? esc((last.r === 'u' ? pname(last.uid) : last.agentName || '') + ': ' + last.t).slice(0, 80) : (x.members || []).length + ' người · ' + (x.agents || []).length + ' agent') + '</span></span></a>'; }).join('') || '<span class="small muted" style="padding:8px">Chưa có. Bấm "Cuộc trò chuyện mới" để chat với đồng nghiệp và agent của họ.</span>') + '</section></aside>';
+  const left = chatLeft(id, sub, t, curAg);
   let main;
-  if (id === 'viec') main = vMyWork();
-  else if (isDm) main = vMyChat(curAg ? curAg.id : null);
+  if (id === 'viec') main = vBoard();
+  else if (id === 'c') { const c = ctxFromKey(chatKeyOfRoute()); main = c ? chatPanel(c, true) : '<div class="empty">Không mở được cuộc chat này (bảng kê hoặc hợp đồng đã xoá, hoặc bạn không còn quyền xem).</div>'; }
+  else if (isDm) main = vMyChat(sub || (curAg ? curAg.id : null));
   else if (id === 'moi' || (!t && D['th-new'])) {
     const ppl = Object.keys(S.prof || {}).filter((u) => u !== S.me.id); const sel = new Set(D['thn-p'] || []); const sa = new Set(D['thn-a'] || []);
     const tgOpts = [['', 'Không gắn']].concat(S.sts.filter((s) => s.status !== 'superseded').slice(-40).map((s) => ['st:' + s.id, 'Bảng kê ' + stLabel(s)])).concat(S.cts.slice(-40).map((c) => ['ct:' + c.id, 'Hợp đồng ' + ctName(c)]));
-    main = '<section class="card" style="gap:12px"><h2 style="margin:0">Cuộc trò chuyện mới</h2><label class="f">Tên<input type="text" id="thn-title" value="' + esc(D['thn-title'] || '') + '" placeholder="Ví dụ: VCB T11 lệch VAT"></label>'
+    main = '<section class="card" style="gap:12px"><h2 style="margin:0">Nhóm chat mới</h2><label class="f">Tên<input type="text" id="thn-title" value="' + esc(D['thn-title'] || '') + '" placeholder="Ví dụ: VCB T11 lệch VAT"></label>'
       + '<span class="small muted">Nhóm dành cho chủ đề chung (ví dụ "Đối soát Vietcombank", "Phòng Kế toán"). Trao đổi về một bảng kê thì dùng mục Trao đổi &amp; lịch sử trong trang bảng kê.</span>'
       + '<div class="col" style="gap:4px"><b class="small">Người</b><div class="row" style="gap:6px">' + (ppl.map((u) => '<label class="chk small"><input type="checkbox" data-a="thn-p" data-v="' + esc(u) + '"' + (sel.has(u) ? ' checked' : '') + '> ' + esc(pname(u)) + '</label>').join('') || '<span class="small muted">Chưa có thành viên khác.</span>') + '</div></div>'
       + '<div class="col" style="gap:4px"><b class="small">Agent của bạn và agent chung</b><div class="row" style="gap:6px">' + (addableAgents().map((a) => '<label class="chk small"><input type="checkbox" data-a="thn-a" data-v="' + esc(a.id) + '"' + (sa.has(a.id) ? ' checked' : '') + '> ' + esc(agHandle(a)) + (a.shared ? ' (chung)' : '') + '</label>').join('') || '<span class="small muted">Bạn chưa có agent.</span>') + '</div><span class="small muted">Mỗi người tự thêm agent của mình sau khi vào cuộc trò chuyện.</span></div>'
       + '<div class="row"><a class="btn ghost" href="#chat">Huỷ</a><button class="btn pri sp" data-a="th-create">Tạo</button></div></section>';
+    const nk = D['new-kind'] || 'mine'; main = chatNewTabs(nk) + (nk === 'group' ? main : chatNewAgents(nk));
   } else if (!t) main = '<div class="empty">Chọn một cuộc trò chuyện, hoặc tạo mới. Trong nhóm, gọi <b>@tên-agent</b> để agent trả lời, <b>@tat-ca</b> để mọi agent trả lời. Bấm "Cho agent trao đổi" để các agent tự bàn tối đa ' + AUTO_MAX + ' lượt rồi báo kết luận.</div>';
   else {
     const ags = (t.agents || []).map((x) => S.agents.find((g) => g.id === x)).filter(Boolean); const tg = thTarget(t); const canAdd = thAddable(t); const grp = [...new Set(canAdd.map((x) => x.by))];
@@ -3007,7 +3185,9 @@ function vThreads(id, sub) {
       + '<div class="chatbody" id="th-body" style="min-height:380px">' + (msgs || '<span class="small muted">Gọi @tên-agent để agent trả lời. Agent chỉ đọc dữ liệu trong nhóm; duyệt hộ làm trong Trợ lý của tôi.</span>') + (S.busy.th ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy.th) + '</span>' : '') + '</div>'
       + '<div class="chatfoot"><div class="mwrap"><div id="th-mention" class="mention" role="listbox" aria-label="Gắn tên" hidden></div><textarea id="th-in" rows="2" aria-autocomplete="list" aria-controls="th-mention" placeholder="Nhắn nhóm… gõ @ để chọn người hoặc agent. Enter để gửi">' + esc(D['th-in'] || '') + '</textarea></div><button class="btn pri" data-a="th-send" data-id="' + t.id + '"' + (S.busy.th ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div></section>';
   }
-  return '<div class="col" style="gap:16px"><div class="col" style="gap:4px"><h1>Trò chuyện</h1><p class="sub">Chat riêng với trợ lý của bạn, hoặc mở cuộc trò chuyện với đồng nghiệp, agent của họ và agent chung. Agent chỉ đề xuất, người quyết định.</p></div><div style="display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start">' + left + main + '</div></div>';
+  const barKey = id === 'c' ? 'c:' + chatKeyOfRoute() : isDm ? 'dm:' + (sub || (curAg && curAg.id) || '') : t ? 'th:' + t.id : '';
+  if (barKey) main = '<div class="col" style="gap:8px">' + chatBar(barKey) + main + '</div>';
+  return '<div class="col" style="gap:16px"><div class="col" style="gap:4px"><h1>Trò chuyện</h1><p class="sub">Mọi cuộc chat ở một chỗ: với agent của bạn, agent của người khác, nhóm, và chat trên bảng kê / hợp đồng. Agent chỉ đề xuất, người quyết định.</p></div><div style="display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start">' + left + main + '</div></div>';
 }
 A['th-new'] = () => { location.hash = '#chat-moi'; };
 A['thn-p'] = (d, el) => { const s2 = new Set(S.draft['thn-p'] || []); if (el.checked) s2.add(d.v); else s2.delete(d.v); S.draft['thn-p'] = [...s2]; };
@@ -3488,6 +3668,35 @@ function workCard(t) {
   if (s && s.status === 'approved' && S.acting === 'ketoan') return '<div class="card" style="gap:8px"><div class="row" style="gap:8px"><span class="ic32">BK</span><span class="col" style="gap:0;flex:1"><b>Gửi khách bảng kê ' + esc(stLabel(s)) + '</b><span class="small muted">Đã duyệt đủ · email soạn sẵn theo mẫu</span></span></div><div class="row" style="gap:6px"><a class="btn pri sm" href="#st-' + s.id + '-gui">Xem email và gửi khách</a></div></div>';
   return '<a class="task" href="' + t.href + '"><span class="ic32">' + (/hợp đồng|tham số|cấu hình/i.test(t.t) ? 'HĐ' : /bảng kê/i.test(t.t) ? 'BK' : /vai trò/i.test(t.t) ? 'VT' : 'WF') + '</span><span class="col" style="gap:0;flex:1"><b>' + esc(t.t) + '</b><span class="small muted">' + esc(t.wf.name) + ' · ' + esc(t.d) + '</span></span>' + tag(t.tone === 'err' ? 'Bị trả về' : t.tone === 'warn' ? 'Chờ bạn' : 'Mới', t.tone) + '<span class="btn sm">Mở</span></a>';
 }
+
+/* ================= Bảng việc: việc hệ thống giao + việc ghi lại từ chat, ở một chỗ để theo dõi và tinh chỉnh ================= */
+const TD_COL = [['can', 'Cần làm'], ['dang', 'Đang làm'], ['xong', 'Xong']];
+const todoHref = (x) => { const sr = x.src || {}; if (sr.k === 'dm') return '#chat-dm-' + String(sr.key || '').replace('dm-' + (x.uid || '') + '-', ''); if (sr.k === 'c') return '#chat-c-' + sr.key; if (sr.k === 'th') return '#chat-' + sr.key; return x.href || ''; };
+function boardCard() {
+  if (!S.me) return '';
+  const team = pvCan() && !S.pv && S.draft['td-sc'] === 'team';
+  const all = (S.todos || []).filter((x) => team || x.uid === S.me.id).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const card = (x) => { const h = todoHref(x); const i = TD_COL.findIndex((c) => c[0] === (x.status || 'can'));
+    return '<div class="card" style="padding:10px;gap:4px;box-shadow:none"><span class="small" style="white-space:pre-wrap">' + esc(String(x.t || '').slice(0, 220)) + '</span>'
+      + '<span class="small muted">' + (team ? esc(pname(x.uid)) + ' · ' : '') + (x.src && x.src.label ? esc(x.src.label) + ' · ' : '') + tshow(x.at) + '</span>'
+      + '<div class="row" style="gap:6px">' + (h ? '<a class="lnk small" href="' + h + '">Mở chat</a>' : '') + '<span class="sp"></span>'
+      + (x.uid === S.me.id ? (i > 0 ? '<button type="button" class="btn ghost sm" data-a="todo-mv" data-id="' + x.id + '" data-v="' + TD_COL[i - 1][0] + '" title="Lùi về ' + TD_COL[i - 1][1] + '">‹</button>' : '') + (i < 2 ? '<button type="button" class="btn ghost sm" data-a="todo-mv" data-id="' + x.id + '" data-v="' + TD_COL[i + 1][0] + '" title="Chuyển sang ' + TD_COL[i + 1][1] + '">›</button>' : '<button type="button" class="btn ghost sm" data-a="todo-del" data-id="' + x.id + '" title="Xoá việc">' + ic('x', 's') + '</button>') : '') + '</div></div>'; };
+  return '<section class="card" style="gap:10px"><div class="row" style="gap:8px"><span class="eyebrow">Việc ghi lại</span><span class="small muted">Bấm "+ Việc" dưới một tin nhắn ở bất kỳ cuộc chat nào để ghi vào đây</span><span class="sp"></span>'
+    + (pvCan() && !S.pv ? '<div class="chips">' + [['me', 'Của tôi'], ['team', 'Cả nhóm']].map(([k, l]) => '<button data-a="td-sc" data-v="' + k + '" class="' + ((S.draft['td-sc'] || 'me') === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' : '') + '</div>'
+    + '<div class="row" style="gap:8px"><input type="text" id="td-new" placeholder="Thêm việc, ví dụ: hỏi lại khách về phí đổi vé" style="flex:1" value="' + esc(S.draft['td-new'] || '') + '"><button class="btn sm" data-a="todo-new">Thêm</button></div>'
+    + '<div class="g3" style="align-items:start">' + TD_COL.map(([k, l]) => { const L = all.filter((x) => (x.status || 'can') === k); const shown = k === 'xong' ? L.slice(0, 8) : L;
+      return '<div class="col" style="gap:8px;background:var(--color-background-secondary,#f6f7f8);border-radius:10px;padding:10px;min-height:80px"><div class="row"><b class="small">' + l + '</b><span class="sp small muted">' + L.length + '</span></div>' + (shown.map(card).join('') || '<span class="small muted">Trống</span>') + '</div>'; }).join('') + '</div></section>';
+}
+A['td-sc'] = (d) => { S.draft['td-sc'] = d.v; render(); };
+A['todo-new'] = async () => { const el = $('#td-new'); const t = ((el && el.value) || '').trim(); if (!t) return toast('Nhập nội dung việc'); delete S.draft['td-new']; await db.collection('todos').add({ uid: S.me.id, t, status: 'can', at: nowISO() }); toast('Đã thêm vào Bảng việc'); };
+A['todo-mv'] = async (d) => { await save('todos/' + d.id, { status: d.v, movedAt: nowISO() }, true); };
+A['todo-del'] = async (d) => { if ((await ask('Xoá việc này khỏi Bảng việc?', 'Ghi chú (không bắt buộc)', { btn: 'Xoá', optional: true })) == null) return; await db.doc('todos/' + d.id).delete(); };
+A['todo-add'] = async (d) => {
+  const st = await chatLoad(d.key); const m = (st.msgs || []).find((x) => (x.at || '') === d.at) || {};
+  const t = await ask('Ghi thành việc', 'Nội dung việc', { btn: 'Ghi vào Bảng việc', value: String(m.t || '').replace(/\s+/g, ' ').slice(0, 200) }); if (!t) return;
+  await db.collection('todos').add({ uid: S.me.id, t, status: 'can', at: nowISO(), src: { k: d.k, key: d.key, at: d.at, label: d.l } }); toast('Đã ghi vào Bảng việc');
+};
+const vBoard = () => vMyWork();
 function vMyWork() {
   const T = tasks(); const r = S.acting; const Q = quickList(); const N = myNotifs().slice(0, 80); const pr = (S.prefs || {}).email || {};
   if (N.some((n) => !n.read)) setTimeout(notifReadAll, 1500);
@@ -3499,6 +3708,7 @@ function vMyWork() {
     + '<section class="card" style="gap:10px;border-color:var(--color-action-theme-primary)"><div class="row"><span class="eyebrow">Cần bạn xử lý · ' + esc(RNAME[r] || '') + '</span><span class="sp small muted">' + T.length + ' việc</span></div>'
     + (Q.length >= 2 ? '<div class="alert ok row" style="gap:8px"><span style="flex:1"><b>' + Q.length + ' bảng kê agent kết luận Đạt</b> đang chờ bạn. Duyệt nhanh: bạn xem danh sách và bỏ tick trước khi duyệt.</span><button class="btn pri sm" data-a="w-quick">Duyệt nhanh ' + Q.length + ' bảng kê</button></div>' : '')
     + (T.length ? '<div class="col" style="gap:8px">' + T.map(workCard).join('') + '</div>' : '<div class="empty">' + ic('check') + 'Không có việc nào chờ vai trò ' + esc(RNAME[r] || '') + '. Đổi vai ở góc trái nếu bạn giữ nhiều vai trò.</div>') + '</section>'
+    + boardCard()
     + '<div class="g75" style="align-items:start"><section class="card" style="gap:4px"><div class="row"><span class="eyebrow">Thông báo</span><span class="sp small muted">Chỉ để biết; việc cần làm nằm ở trên</span></div>' + (groups.length ? groups.map(gline).join('') : '<span class="small muted">Chưa có thông báo.</span>') + '</section>'
     + '<aside class="col" style="gap:12px"><section class="card" style="gap:8px"><b>Gửi email cho tôi khi</b>' + [['cho_duyet', 'Có bảng kê chờ tôi duyệt'], ['tra_ve', 'Hồ sơ của tôi bị trả về'], ['qua_han', 'Việc sắp quá hạn']].map(([k, l]) => '<label class="chk small"><input type="checkbox" data-a="pref-email" data-v="' + k + '"' + (pr[k] !== false ? ' checked' : '') + '> ' + l + '</label>').join('') + '<span class="small muted">Trong Trò chuyện luôn có thông báo. Email gửi từ bản web.</span></section>'
     + '<section class="card" style="gap:6px"><b>Quy trình của tôi</b>' + (roleCards.map(({ w, x, acc }) => '<div class="row small" style="gap:6px"><span style="flex:1">' + esc(x.name) + ' · ' + esc(w.name) + '</span>' + (acc ? tag('Đang tham gia', 'ok') : '<a class="btn sm" href="#role-' + w.id + '-' + x.id + '">Nhận vai trò</a>') + '</div>').join('') || '<span class="small muted">Chưa có vai trò.</span>') + '</section></aside></div></div>';
