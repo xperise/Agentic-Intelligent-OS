@@ -1257,6 +1257,8 @@ function vLog() { return '<div><span class="crumb">Nhật ký</span><h1>Nhật k
 let searchT = 0;
 function afterRender() {
   const cb = $('#chat-body'); if (cb) cb.scrollTop = cb.scrollHeight;
+  /* khung Trao đổi: cuộn trong khung; mở lần đầu hoặc có tin mới thì xuống cuối, còn lại giữ chỗ đang đọc */
+  const tb = $('#stc-body'); if (tb) { const k = location.hash, n = tb.children.length; if (!S.tbPos || S.tbPos.k !== k || S.tbPos.n !== n) { tb.scrollTop = tb.scrollHeight; S.tbPos = { k, n, y: tb.scrollTop }; } else tb.scrollTop = S.tbPos.y; tb.onscroll = () => { if (S.tbPos) S.tbPos.y = tb.scrollTop; }; }
   const as = $('#actsel'); if (as) as.onchange = () => { S.acting = as.value; try { localStorage.setItem('hdbk-acting', as.value); } catch (e) { /* bỏ qua */ } applyPv(); if (S.pv && PV_BLOCK.includes(route()[0])) location.hash = '#chat-viec'; else if (!S.pv && route()[0] === 'chat' && route()[1] === 'viec' && pvCan()) location.hash = '#home'; else render(); };
 }
 document.addEventListener('input', (e) => {
@@ -3790,7 +3792,7 @@ function vStTalk(s) {
   const open = stOpenTalk(s);
   return '<div class="g75" style="align-items:start"><section class="card" style="gap:12px"><div class="row"><h2>Trao đổi &amp; lịch sử</h2><span class="sp small muted">Ai xem được bảng kê thì thấy mục này</span></div>'
     + (open.length ? '<div class="alert warn small">' + open.map((o) => esc(pname(o.c.uid)) + ' hỏi ' + esc(pname(o.u)) + ', chưa trả lời').join(' · ') + '</div>' : '')
-    + '<div class="col" style="gap:12px">' + (tl.map(line).join('') || '<span class="small muted">Chưa có gì.</span>') + (S.busy['stc' + s.id] ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy['stc' + s.id]) + '</span>' : '') + '</div>'
+    + '<div class="col talkbody" id="stc-body" style="gap:12px">' + (tl.map(line).join('') || '<span class="small muted">Chưa có gì.</span>') + (S.busy['stc' + s.id] ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(S.busy['stc' + s.id]) + '</span>' : '') + '</div>'
     + '<div class="col" style="gap:6px;border-top:1px solid var(--color-border-secondary);padding-top:12px"><textarea id="stc-in" rows="2" placeholder="Bình luận… gõ @tên người để báo họ, @tên-agent để agent trả lời ngay tại đây">' + esc(S.draft['stc-in'] || '') + '</textarea>'
     + '<div class="row" style="gap:4px;flex-wrap:wrap"><span class="small muted">Gắn tên:</span>' + ppl.map((u) => '<button type="button" class="lnk small" data-a="stc-at" data-v="' + esc(personHandle(u)) + '">' + esc(personHandle(u)) + '</button>').join(' ') + ags.map((a) => '<button type="button" class="lnk small" data-a="stc-at" data-v="' + esc(agHandle(a)) + '">' + esc(agHandle(a)) + '</button>').join(' ') + '<span class="sp"></span><button class="btn pri sm" data-a="stc-send" data-id="' + s.id + '"' + (S.busy['stc' + s.id] ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi</button></div></div></section>'
     + '<aside class="col" style="gap:12px"><section class="card" style="gap:8px"><b>Hỏi agent (chỉ bạn thấy)</b><span class="small muted">Chat riêng với agent về bảng kê này vẫn dùng được, người khác không thấy.</span>' + chatBtn() + '</section>'

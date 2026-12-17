@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-17 — **Trao đổi & lịch sử gọn trong một màn hình**
+  - Dòng thời gian của tab Trao đổi & lịch sử (cả khi mở trong Trò chuyện) nằm trong khung cuộn `.talkbody` (cao tối đa màn hình − 330px, tối thiểu 280px). Ô bình luận luôn ở đáy khung.
+  - `afterRender`: mở lần đầu hoặc có tin mới thì cuộn xuống cuối; còn lại giữ chỗ đang đọc (`S.tbPos`).
+
 - 2026-12-17 — **Lưu và xem từng dòng raw bị loại khi dựng (chỉ trên giao diện)**
   - `core.js` `C.select`: ghi `R.exRows` [{reason, o}] cho mỗi dòng bị loại (trạng thái, quy tắc loại, nhóm hoàn bù trừ 0).
   - `agentBuild` lưu thêm `exF`/`exH` (dòng raw + `__lyDo`) vào `stlines` kind `XF`/`XH`. `loadLines` đọc vào `L.exF`/`L.exH`, cờ `L.hasEx`.
