@@ -222,7 +222,9 @@ async function ai(wf, model, prompt, extra) {
 /* ================= điều hướng ================= */
 let rq = 0;
 function schedule() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; render(); }); }
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+/* đổi tab trong cùng một bảng kê / workflow / hợp đồng / agent: giữ chỗ đang xem; sang trang khác mới cuộn lên đầu */
+let lastPage = (location.hash || '#home').slice(1).split('-').slice(0, 2).join('-');
+window.addEventListener('hashchange', () => { const pg = (location.hash || '#home').slice(1).split('-').slice(0, 2).join('-'); const same = pg === lastPage && /^(st|wf|ct|agent|skill|setup)-/.test(pg); lastPage = pg; const y = window.scrollY; render(); if (same) window.scrollTo(0, y); else window.scrollTo(0, 0); });
 const route = () => (location.hash || '#home').slice(1).split('-');
 
 function render() {

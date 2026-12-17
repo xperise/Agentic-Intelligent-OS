@@ -37,6 +37,8 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — Đổi tab trong cùng một bảng kê / workflow / hợp đồng / agent / skill / bước thiết lập (cùng `route()[0..1]`) không cuộn lên đầu trang nữa; sang trang khác mới cuộn lên đầu (`lastPage` trong `hashchange`).
+
 - 2026-12-18 — Mục máy kiểm "không chặn nộp" trong khung Nộp có link "Bật bắt buộc" (người thiết lập) tới `#setup-<wf>-5`: Thiết lập › Quy tắc cứng.
 
 - 2026-12-18 — **Máy kiểm luôn có trong khung Nộp; lọc theo mục máy kiểm ở Chi tiết bảng kê**
