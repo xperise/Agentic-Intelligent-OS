@@ -1128,6 +1128,7 @@ function stLines(s, X, kind) {
 }
 function stActions(s, X, needCeo) {
   const wf = X.wf; const H = (wf.rules || {}).hard || {}; const out = [];
+  if (['draft', 'returned'].includes(s.status) && !acts(wf, 'ketoan') && canAct(wf, 'ketoan')) out.push('<div class="alert"><div class="row" style="gap:10px;flex-wrap:nowrap;align-items:center"><span style="flex:1">Bảng kê ' + (s.status === 'returned' ? 'bị trả về, ' : '') + 'đang chờ <b>Kế toán</b> rà, sửa và nộp. Các nút sửa (đưa lại dòng agent loại, sửa dòng, tải raw hay bảng kê Excel đã sửa) nằm trong khung Nộp của vai Kế toán.</span><button class="btn pri sm" style="flex:none" data-a="as-kt">Làm với vai Kế toán</button></div></div>');
   if ((s.skips || []).length) out.push('<div class="alert warn small">' + ic('info', 's') + ' <b>Đã bỏ qua để chuyển tiếp:</b> ' + s.skips.map((k) => esc(RNAME[k.role] || k.role) + ' (' + esc(pname(k.by)) + ', ' + tshow(k.at) + '): ' + esc(k.items.join(', ')) + ' · Lý do: ' + esc(k.reason)).join(' | ') + '</div>');
   const tabLink = (t, l) => '<a class="btn sm ghost" href="#st-' + s.id + '-' + t + '">' + l + '</a>';
   if (acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status)) {
@@ -1491,6 +1492,7 @@ A['row-edit'] = (d) => {
 };
 A.agt = (d) => { S.draft['agt-' + d.id] = d.v; render(); };
 A.ctt = (d) => { S.draft['ctt-' + d.id] = d.v; render(); };
+A['as-kt'] = () => pvSet('role', 'ketoan');
 A['mf-drop'] = async (d) => { await save('statements/' + d.id, { manualFile: null }, true); toast('Dùng lại bản hệ thống'); };
 A['ld-on'] = (d, el) => { S.draft['ld-f'] = true; S.draft['lp-f'] = 0; location.hash = el.getAttribute('href'); };
 A.lxrr = (d) => { S.draft['lxrr-' + d.k] = d.v; render(); };
@@ -2028,7 +2030,7 @@ function ktChangesTxt(s, X) {
 /* thẻ "Kế toán đã thay đổi" cho mọi vai trò ở tab Kiểm tra; với kế toán đang soạn có thêm nút làm */
 function changesCard(s, X, forKt) {
   const c = ktChanges(s, X); const any = c.rows.length || c.rs.length || (c.rc && c.rc.n) || c.mf;
-  if (!any && !forKt) return '';
+  if (!any && !forKt) return '<section class="card" style="gap:4px"><div class="row"><h2>Kế toán đã thay đổi so với raw</h2><span class="sp small muted">Cấp duyệt và agent của họ đều thấy</span></div><span class="small muted">Chưa có: kế toán chưa sửa dòng, chưa đưa lại dòng agent loại, chưa tải bản Excel hay raw đã sửa.' + (c.exN ? ' Agent loại ' + c.exN + ' dòng raw theo quy tắc khi dựng (xem ở Chi tiết bảng kê).' : '') + '</span></section>';
   const li = (t, href) => '<div class="row small" style="gap:8px;padding:4px 0"><span style="flex:1">' + t + '</span>' + (href ? '<a class="lnk small" href="' + href + '">Xem</a>' : '') + '</div>';
   const body = (c.exN ? li('Agent loại <b>' + c.exN + '</b> dòng raw theo quy tắc khi dựng' + (c.rs.length ? '; kế toán đưa lại <b>' + c.rs.length + '</b>' : '') + '. ' + (forKt ? 'Không đồng ý dòng nào thì bấm "Đưa lại".' : ''), '#st-' + s.id + '-ve') : '')
     + (c.rows.length ? li('Kế toán sửa <b>' + c.rows.length + '</b> dòng trên giao diện (tô vàng, có lý do từng dòng)', '#st-' + s.id + '-ve') : '')

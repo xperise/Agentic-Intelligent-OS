@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Dễ tìm chỗ kế toán sửa bảng kê**
+  - Bảng kê ở bước Kế toán (nháp / bị trả về) mà người xem có quyền Kế toán nhưng đang ở vai khác: hiện dòng báo kèm nút "Làm với vai Kế toán" (`as-kt` → `pvSet('role','ketoan')`), mở đúng khung Nộp có các nút sửa.
+  - Thẻ "Kế toán đã thay đổi so với raw" luôn hiện ở tab Kiểm tra cho các vai khác; chưa có thay đổi thì ghi "Chưa có".
+
 - 2026-12-18 — **Khung chat: ô nhắn luôn ở đáy màn hình, chỉ phần tin nhắn cuộn**
   - Trò chuyện (chat với agent, nhóm, chat bảng kê/hợp đồng, Trao đổi bảng kê): cột chính `.chatmain` cao đúng màn hình (`100vh − 48px`). Khung chat `[data-cc]` co giãn, phần tin nhắn (`.chatbody` / `.talkbody`) cuộn bên trong, ô nhắn cố định ở đáy. `body.chatroute` bớt lề dưới.
   - `afterRender`: `#dm-body`, `#th-body` tự xuống cuối khi có tin mới hoặc đang ở cuối; đang kéo lên đọc thì giữ chỗ (`S.cbPos`).
