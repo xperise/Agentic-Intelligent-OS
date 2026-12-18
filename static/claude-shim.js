@@ -783,6 +783,13 @@
   const mcp = {
     callTool: async (server, tool, input) => {
       await ready;
+      /* Cấu hình lên Admin / Beautiful (/api/uts-sys): tool = action, input = tham số. Máy chủ giữ tài khoản dịch vụ */
+      if (String(server) === 'xperise-sys') {
+        const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;
+        let r; try { r = await window.fetch('/api/uts-sys', { method: 'POST', headers, body: JSON.stringify(Object.assign({}, input || {}, { action: tool })) }); } catch (e) { throw err('network', 'Không kết nối được máy chủ.'); }
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw err(j.code || 'uts_sys_error', j.error || ('Lỗi (' + r.status + ')'));
+        return { payload: j };
+      }
       /* Uts MCP: gọi qua máy chủ (/api/uts), máy chủ giữ địa chỉ và khoá */
       if (/uts/i.test(String(server))) {
         const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;

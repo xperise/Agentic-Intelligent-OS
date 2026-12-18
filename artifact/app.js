@@ -709,6 +709,7 @@ function vContract(id) {
   }
   if (adm || (ct.status === 'approved' && !acts(wf, 'admin'))) actions = configPanel(ct, wf, adm);
   if (ad) actions = '<section class="card"><div class="row"><h2>Quản trị sửa tham số</h2></div><p class="small muted">Sửa trực tiếp giá trị trong bảng tham số và phần cách dựng bảng kê, ghi lý do rồi lưu. Hợp đồng giữ nguyên trạng thái' + (ct.status === 'active' ? ' (đang hiệu lực): thay đổi áp dụng cho các lần dựng bảng kê sau, bảng kê đã dựng không tự đổi' : '') + '. Lịch sử ghi rõ trường nào đổi từ gì sang gì.</p><label class="f">Lý do sửa<input type="text" id="ad-why" value="' + esc(dv('ad-why', '')) + '" placeholder="Ví dụ: phụ lục 2 đổi phí dịch vụ"></label><div class="row"><button class="btn pri sp" data-a="ct-adsave" data-id="' + id + '">Lưu thay đổi tham số</button></div></section>' + actions;
+  if (ct.fileName && ['approved', 'active'].includes(ct.status)) actions += sysPanel(ct, wf, acts(wf, 'admin'));
   return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + (ctCanDel(ct, wf) ? '<button class="btn sm dan" data-a="ct-del" data-id="' + ct.id + '">Xoá hợp đồng</button>' : '') + '</div></div>' + chain + gateBannerCt(ct) + ctNext(ct, wf)
     + (ct.fileName && ['approved', 'active'].includes(ct.status) && (!prcOf(ct) || PRC_FEES.some(([fk]) => fk !== 'xe' && !(prcOf(ct).fees || {})[fk])) ? '<div class="alert warn small row"><span>' + (prcOf(ct) ? 'Phí dịch vụ của khách còn mục chưa cấu hình.' : 'Khách chưa có cấu hình phí dịch vụ và chiết khấu.') + ' Agent đọc lại hợp đồng để điền; bảng kê gửi sau khi lưu tính theo cấu hình này.</span><button class="btn sm sp" data-a="prc-go" data-id="' + ct.id + '">Tới phần phí & chiết khấu</button></div>' : '')
     + (ct.returnNote && ct.status === 'returned' && !(ct.gate && ct.gate.v === 'ret') ? retBanner(Object.assign({}, (ct.history || []).filter((h) => /trả về/.test(h.act || '')).slice(-1)[0] || {}, { role: ctRole(wf) }), ct.returnNote, wf) : '')
@@ -744,8 +745,136 @@ function configPanel(ct, wf, can) {
     + (pr ? '<div class="alert ai small"><b>' + esc(pr.agent || 'Agent') + ' (' + esc(pr.model || '') + ')</b> đọc tham số hợp đồng ' + tshow(pr.at) + ': ' + esc(pr.summary || '') + '</div>' : '<div class="small muted">Chỉ cấu hình: hạn mức, kỳ bảng kê (1 hay 2 đợt/tháng), và theo từng loại booking (khách sạn, vé máy bay; nội địa, quốc tế): phí dịch vụ, chiết khấu, VAT phí dịch vụ. Bấm "Cho agent đọc và đề xuất" để agent điền từ hợp đồng và phụ lục.</div>')
     + '<div class="tw"><table><thead><tr><th>Mục</th><th>Agent đề xuất từ hợp đồng</th><th>Giá trị đặt</th><th>Giá trị cũ trên hệ thống</th><th>Đã đặt</th><th></th></tr></thead><tbody>' + body + '</tbody></table></div>'
     + (can ? '<div class="row" style="gap:8px"><input type="text" id="cfg-new" placeholder="Thêm mục, ví dụ Phí đổi vé quốc tế" style="flex:1"><button class="btn sm" data-a="cfg-add" data-id="' + ct.id + '">' + ic('plus', 's') + 'Thêm mục</button>' + ((c.removed || []).length ? '<button class="btn ghost sm" data-a="cfg-restore" data-id="' + ct.id + '">Hiện lại ' + c.removed.length + ' mục đã bỏ</button>' : '') + '</div>' : '')
-    + (can ? '<div class="row"><span class="small muted">Chưa nối hệ thống tính giá: bạn đặt tay theo cột "Giá trị đặt" rồi đánh dấu. Agent chỉ đề xuất, không tự ghi vào hệ thống ngoài.</span><button class="btn pri sp" data-a="cfg-done" data-id="' + ct.id + '">Đã đọc lại, kích hoạt hợp đồng</button></div>' : '<span class="small muted">Chờ người phụ trách đặt cấu hình.</span>') + '</section>';
+    + (can ? '<div class="row"><span class="small muted">Hạn mức, kỳ bảng kê, phí dịch vụ và chiết khấu: đẩy lên Admin / Beautiful ở phần “Cấu hình lên hệ thống” bên dưới, mục đẩy xong tự đánh dấu. Mục khác đặt tay theo cột "Giá trị đặt" rồi đánh dấu.</span><button class="btn pri sp" data-a="cfg-done" data-id="' + ct.id + '">Đã đọc lại, kích hoạt hợp đồng</button></div>' : '<span class="small muted">Chờ người phụ trách đặt cấu hình.</span>') + '</section>';
 }
+/* ================= cấu hình lên hệ thống: Admin (hạn mức tháng) và Beautiful (Điều khoản DN: kỳ & hoá đơn, phí dịch vụ, chiết khấu) =================
+   Chỉ bản web (máy chủ giữ tài khoản dịch vụ, /api/uts-sys). Giá trị "theo hợp đồng" lấy từ tham số đã duyệt (Chặng 2) và biểu phí của khách.
+   Beautiful chỉ thêm phiên bản mới (không sửa, không xoá): phí và chiết khấu gửi đủ bộ, phần hợp đồng không nêu giữ như phiên bản đang có. */
+const SYS_FEE = { ks_nd: ['hotel', 'domestic'], ks_qt: ['hotel', 'international'], vmb_nd: ['flight', 'domestic'], vmb_sea: ['flight', 'sea_nea'], vmb_euro: ['flight', 'euro_aus_us_ca'], xe: ['transport', 'all'] };
+const SYS_SVC = { ks: 'hotel', vmb: 'flight', xe: 'transport' };
+const SYS_SVC_VI = { hotel: 'Khách sạn', flight: 'Vé máy bay', transport: 'Xe' };
+const SYS_ROWS = { hotel: ['domestic', 'international'], flight: ['domestic', 'sea_nea', 'euro_aus_us_ca'], transport: ['all'] };
+const SYS_SCOPE_VI = { domestic: 'Nội địa', international: 'Quốc tế', sea_nea: 'Đông Nam Á, Đông Bắc Á', euro_aus_us_ca: 'Âu, Úc, Mỹ, Canada', all: 'Mọi chuyến' };
+const SYS_ADMIN_URL = (cid) => 'https://admin.uts.network/dashboard/corporate-detail?id=' + encodeURIComponent(cid);
+const SYS_BEAU_URL = (cid) => 'https://beautiful.uts.network/ledger/corporate-terms/' + encodeURIComponent(cid);
+async function sysCall(action, input) {
+  let mcp = null; try { mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null; } catch (e) { mcp = null; }
+  if (!mcp) throw new Error('Cấu hình lên hệ thống chỉ chạy trên bản web.');
+  try { const r = await mcp.callTool('xperise-sys', action, input || {}); return (r && r.payload) || r || {}; }
+  catch (e) { if (/unsupported|không hỗ trợ|chưa hỗ trợ|not found|unknown/i.test(String((e && (e.code || e.message)) || ''))) throw new Error('Cấu hình lên hệ thống chỉ chạy trên bản web (agentic-intelligent-os.vercel.app).'); throw e; }
+}
+/* tiền từ chữ: "3.000.000.000 đồng/tháng", "3 tỷ", "500 triệu" */
+const sysMoney = (t) => { const s = String(t == null ? '' : t); let m = /(\d+(?:[.,]\d+)?)\s*tỷ/i.exec(s); if (m) return Math.round(+m[1].replace(',', '.') * 1e9); m = /(\d+(?:[.,]\d+)?)\s*triệu/i.exec(s); if (m) return Math.round(+m[1].replace(',', '.') * 1e6); m = /\d{1,3}(?:[.,]\d{3})+|\d+/.exec(s); return m ? +m[0].replace(/[.,]/g, '') : null; };
+const r6 = (x) => Math.round(x * 1e6) / 1e6;
+/* biểu phí của khách → dòng phí Beautiful (tỷ lệ là phân số; phí đã gồm VAT) */
+function sysFeeRows(p) {
+  const out = {};
+  Object.entries(SYS_FEE).forEach(([fk, [svc, scope]]) => { const f = (p && p.fees || {})[fk]; if (!f || f.val == null) return;
+    const pct = f.unit === 'pct';
+    out[svc + '/' + scope] = { service: svc, scope, unit: pct ? 'percent' : 'vnd', amount: pct ? r6(+f.val / 100) : Math.round(+f.val), charge_basis: pct ? null : svc === 'hotel' ? 'per_room' : svc === 'flight' ? (f.basis === 'booking' ? 'per_booking' : 'per_ticket') : 'per_trip', vat_rate: r6((+f.vat || 0) / 100) }; });
+  return out;
+}
+function sysGroups(p, cur) {
+  return ((p && p.groups) || []).filter((g) => (g.svcs || []).length).map((g) => { const services = g.svcs.map((s) => SYS_SVC[s]).filter(Boolean);
+    const old = (cur || []).find((x) => (x.services || []).some((s) => services.includes(s))) || {};
+    const pick = (v, o, d) => (v != null && v !== '' ? r6(+v / 100) : o != null ? o : d);
+    return { services, vat_domestic: pick(g.vatNd, old.vat_domestic, 0.08), vat_international: pick(g.vatQt, old.vat_international, 0), tiers: g.none ? [] : (g.tiers || []).map((t) => ({ from: Math.round(+t.from || 0), rates: Object.fromEntries(services.map((s) => [s, r6(+t.rate / 100)])) })) }; });
+}
+const sysFeeKey = (r) => r ? [r.unit, +r.amount, r.charge_basis || '', r6(+r.vat_rate || 0)].join('|') : '';
+const sysGrpKey = (g) => g ? JSON.stringify([g.services.slice().sort(), r6(+g.vat_domestic || 0), r6(+g.vat_international || 0), (g.tiers || []).map((t) => [+t.from, g.services.slice().sort().map((s) => r6(+(t.rates || {})[s] || 0))])]) : '';
+const sysFeeTxt = (r) => !r ? '' : (r.unit === 'percent' ? String(r6(r.amount * 100)).replace('.', ',') + '%' : vnd(r.amount) + 'đ/' + ({ per_room: 'phòng', per_booking: 'booking', per_ticket: 'vé', per_trip: 'chuyến' }[r.charge_basis] || '')) + ' · VAT ' + String(r6((+r.vat_rate || 0) * 100)).replace('.', ',') + '%';
+const sysGrpTxt = (g) => !g ? '' : (!(g.tiers || []).length ? 'Không chiết khấu' : g.tiers.map((t, i, a) => (i + 1 < a.length ? vnd(t.from) + 'đ – ' + vnd(a[i + 1].from - 1) + 'đ' : 'từ ' + vnd(t.from) + 'đ') + ': ' + g.services.map((s) => String(r6(((t.rates || {})[s] || 0) * 100)).replace('.', ',') + '%').join(' / ')).join(' · ')) + ((g.tiers || []).length ? ' · VAT chiết khấu ' + r6((+g.vat_domestic || 0) * 100) + '% / ' + r6((+g.vat_international || 0) * 100) + '%' : '');
+/* giá trị theo hợp đồng */
+function sysWant(ct) {
+  const it = (ct.config || {}).items || {}; const P = ct.params || {};
+  const lt = it.hanmuc && it.hanmuc.val ? it.hanmuc.val : cfgDefault(ct, 'hanmuc');
+  let limit = sysMoney(lt); if ((!limit || limit < 1000) && P.hanmuc && +P.hanmuc.num > 0) limit = +P.hanmuc.num;
+  const kt = String((it.kybangke && it.kybangke.val) || (P.kybangke && P.kybangke.v) || cfgDefault(ct, 'kybangke') || '');
+  const p = prcOf(ct);
+  return { limit: limit > 0 ? limit : null, limitTxt: lt || '', cycle: /2\s*(đợt|kỳ)|hai\s*(đợt|kỳ)|nửa tháng|half|15 ngày/i.test(kt) ? 'half_month' : 'monthly', cycleTxt: kt, fees: sysFeeRows(p), p };
+}
+const sysNextMonth = () => { const d = today(); return isoDay(new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
+/* so hợp đồng với dữ liệu đọc từ hệ thống; dựng phần sẽ gửi */
+function sysPlan(ct, live) {
+  const W = sysWant(ct); const cid = (ct.sys || {}).cid; const d = (k, def) => (S.draft['sys-' + k + '-' + ct.id] != null ? S.draft['sys-' + k + '-' + ct.id] : def);
+  const A = live && live.admin && live.admin.ok ? live.admin.data : null; const B = live && live.beautiful && live.beautiful.ok ? live.beautiful.data : null;
+  const adm = { want: W.limit, have: A && A.contract ? A.contract.monthly_limit : null, noContract: !!(A && !A.contract), credit: A && A.credit };
+  adm.same = A ? W.limit != null && adm.have === W.limit : null;
+  const T = B && B.terms.latest; const FV = B && B.fees.latest; const RV = B && B.rebates.latest;
+  const eff = d('eff', sysNextMonth());
+  const terms = { effective_from: eff, statement_cycle: d('cyc', W.cycle), statement_day: +d('day', T ? T.statementDay : 1), invoice_days: +d('inv', T ? T.invoiceDays : 7), due_days: +d('due', T ? T.dueDays : 15) };
+  const haveCyc = T ? (T.statementCycle || 'monthly') : null;
+  const termsSame = !!T && haveCyc === terms.statement_cycle && T.statementDay === terms.statement_day && T.invoiceDays === terms.invoice_days && T.dueDays === terms.due_days;
+  /* phí: đủ dòng mặc định cho mọi dịch vụ đã cấu hình; dòng hợp đồng không nêu giữ như phiên bản đang có */
+  const cur = {}; ((FV && FV.fees) || []).forEach((r) => { cur[r.service + '/' + r.scope] = r; });
+  const feeRows = []; const missing = []; let feeDiff = false;
+  Object.keys(SYS_ROWS).forEach((svc) => { const keys = SYS_ROWS[svc].map((sc) => svc + '/' + sc); if (!keys.some((k) => W.fees[k] || cur[k])) return;
+    keys.forEach((k) => { const want = W.fees[k] || null; const have = cur[k] || null; const use = want || have; if (!use) missing.push(SYS_SVC_VI[svc] + ' ' + SYS_SCOPE_VI[k.split('/')[1]].toLowerCase());
+      const same = want ? sysFeeKey(want) === sysFeeKey(have) : true; if (!same) feeDiff = true; feeRows.push({ k, svc, scope: k.split('/')[1], want, have, use, same: want ? same : null }); }); });
+  /* chiết khấu: nhóm theo hợp đồng thay cho dịch vụ đó; dịch vụ hợp đồng không nêu giữ nhóm đang có */
+  const curG = (RV && RV.groups) || []; const wantG = sysGroups(W.p, curG); const covered = new Set(wantG.flatMap((g) => g.services));
+  const keepG = curG.map((g) => { const sv = (g.services || []).filter((s) => !covered.has(s)); return sv.length ? { services: sv, vat_domestic: g.vat_domestic, vat_international: g.vat_international, tiers: (g.tiers || []).map((t) => ({ from: t.from, rates: Object.fromEntries(sv.map((s) => [s, (t.rates || {})[s] || 0])) })) } : null; }).filter(Boolean);
+  const grpRows = wantG.map((g) => { const have = curG.find((x) => sysGrpKey(x) === sysGrpKey(g)) || curG.find((x) => (x.services || []).some((s) => g.services.includes(s))) || null; return { want: g, have, same: !!have && sysGrpKey(have) === sysGrpKey(g) }; });
+  const grpDiff = grpRows.some((r) => !r.same);
+  const lastFrom = [T && termsSame ? null : T, feeDiff ? FV : null, grpDiff ? RV : null].filter(Boolean).map((v) => v.effectiveFrom).sort().pop() || '';
+  const effBad = !/^\d{4}-\d{2}-\d{2}$/.test(eff) ? 'Ngày hiệu lực chưa đúng' : lastFrom && eff <= lastFrom ? 'Ngày hiệu lực phải sau ' + dshow(lastFrom) + ' (phiên bản mới nhất trên Beautiful)' : '';
+  const send = {}; if (B && !termsSame) send.terms = terms;
+  if (B && (feeDiff || grpDiff)) send.pricing = { effective_from: eff, fees: feeDiff && !missing.length ? feeRows.map((r) => r.use) : undefined, rebate_groups: grpDiff ? wantG.concat(keepG) : undefined, notes: 'Theo hợp đồng ' + (((ct.params || {}).so || {}).v || ctName(ct)) + ' · Agentic Intelligent OS' };
+  if (send.pricing && !send.pricing.fees && !send.pricing.rebate_groups) delete send.pricing;
+  const nSame = B ? [termsSame, !feeDiff, !grpDiff].filter(Boolean).length : 0;
+  return { W, cid, A, B, adm, T, FV, RV, terms, termsSame, haveCyc, feeRows, missing, feeDiff, grpRows, grpDiff, eff, effBad, send, nSame };
+}
+const sysChip = (same, txtSame, txtDiff) => same == null ? tag('Chưa kiểm', '') : same ? tag(txtSame || 'Đã khớp', 'ok') : tag(txtDiff || 'Khác', 'warn');
+function sysPanel(ct, wf, can) {
+  const id = ct.id; const sy = ct.sys || {}; const live = (S.sysLive || {})[id]; const busy = S.busy['sys' + id];
+  const L = sysPlan(ct, live); const snap = sy.snap || null;
+  S.sysAuto = S.sysAuto || {}; if (sy.cid && !live && !busy && !S.sysAuto[id]) { S.sysAuto[id] = 1; setTimeout(() => A['sys-read']({ id, quiet: 1 }), 0); }
+  /* dòng đầu: trạng thái từ lần kiểm gần nhất (ai cũng thấy, kể cả khi chưa kiểm lại) */
+  const st = live ? { admin: L.A ? (L.adm.same ? 'ok' : 'diff') : 'err', beau: L.B ? (L.nSame === 3 ? 'ok' : 'diff') : 'err', at: live.at } : snap ? { admin: snap.admin, beau: snap.beau, at: snap.at, nSame: snap.nSame } : null;
+  const stTag = (k, name) => !st ? tag(name + ': chưa kiểm', '') : st[k] === 'ok' ? tag(name + ': đã cấu hình', 'ok') : st[k] === 'diff' ? tag(name + ': chưa khớp hợp đồng', 'warn') : tag(name + ': lỗi đọc', 'err');
+  const head = '<div class="row"><h2>Cấu hình lên hệ thống</h2>' + stTag('admin', 'Admin') + stTag('beau', 'Beautiful') + '<span class="sp small muted">' + (st && st.at ? 'Kiểm ' + tshow(st.at) : '') + '</span>'
+    + (sy.cid ? '<button class="btn sm" data-a="sys-read" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + (busy === 'read' ? 'Đang đọc hệ thống…' : 'Kiểm tra lại') + '</button>' : '') + '</div>';
+  /* doanh nghiệp trên hệ thống */
+  const corp = sy.cid && !S.draft['sys-pick-' + id]
+    ? '<div class="row small" style="gap:8px"><span class="muted">Doanh nghiệp trên hệ thống</span><b>' + esc(sy.cname || (L.A && (L.A.display || L.A.name)) || '') + '</b><code class="small">' + esc(sy.cid) + '</code>' + (can ? '<button class="btn ghost sm" data-a="sys-pick" data-id="' + id + '">Đổi</button>' : '') + '</div>'
+    : (can ? '<div class="col" style="gap:6px"><div class="small muted">Chọn doanh nghiệp tương ứng trên Admin (tìm theo tên hoặc mã số thuế).</div><div class="row" style="gap:8px"><input type="text" id="sys-q-' + id + '" data-dk="sys-q-' + id + '" value="' + esc(dv('sys-q-' + id, ((ct.params || {}).mst || {}).v || ctName(ct))) + '" style="flex:1"><button class="btn sm" data-a="sys-find" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + (busy === 'find' ? 'Đang tìm…' : 'Tìm') + '</button>' + (sy.cid ? '<button class="btn ghost sm" data-a="sys-pick" data-id="' + id + '" data-v="0">Huỷ</button>' : '') + '</div>'
+      + ((S.sysFind || {})[id] ? '<div class="list">' + (S.sysFind[id].length ? S.sysFind[id].map((c) => '<div class="row small" style="gap:8px"><b>' + esc(c.display || c.name) + '</b><span class="muted">' + esc(c.name) + (c.taxCode ? ' · MST ' + esc(c.taxCode) : '') + ' · ' + esc(c.status) + '</span><code class="small">' + esc(c.id) + '</code><button class="btn sm sp" data-a="sys-set" data-id="' + id + '" data-c="' + esc(c.id) + '" data-n="' + esc(c.display || c.name) + '">Chọn</button></div>').join('') : '<span class="small muted">Không thấy doanh nghiệp nào.</span>') + '</div>' : '') + '</div>'
+      : '<div class="small muted">Người thiết lập workflow chọn doanh nghiệp trên hệ thống để đối chiếu.</div>');
+  if (!sy.cid) return '<section class="card">' + head + corp + '</section>';
+  const err = (x) => '<div class="alert warn small">' + esc((x && x.error) || 'Chưa đọc được') + '</div>';
+  /* Admin */
+  const admRows = [['Hạn mức tháng (Monthly limit)', L.adm.want != null ? vnd(L.adm.want) + ' đ' : '<span class="muted">Hợp đồng không nêu</span>', L.A ? (L.adm.noContract ? '<span class="muted">Chưa có hợp đồng trên Admin</span>' : L.adm.have != null ? vnd(L.adm.have) + ' đ' : '<span class="muted">Chưa đặt</span>') : '—', live ? sysChip(L.adm.same) : '']];
+  const admBox = '<div class="col" style="gap:8px"><div class="row"><b>Trang Admin</b><a class="small sp" href="' + SYS_ADMIN_URL(sy.cid) + '" target="_blank" rel="noopener">Mở trang Admin ↗</a></div>'
+    + (live && !L.A ? err(live.admin) : '')
+    + '<div class="tw"><table><thead><tr><th>Tham số</th><th>Theo hợp đồng</th><th>Trên Admin</th><th></th></tr></thead><tbody>' + admRows.map((r) => '<tr><td>' + r[0] + '</td><td><b>' + r[1] + '</b></td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>').join('') + '</tbody></table></div>'
+    + (L.A && L.A.credit ? '<div class="small muted">Để tham khảo · Credit Information: hạn mức ' + (L.A.credit.monthly_limit != null ? vnd(L.A.credit.monthly_limit) + ' đ' : '—') + ', nợ tối đa ' + (L.A.credit.max_debt != null ? vnd(L.A.credit.max_debt) + ' đ' : '—') + ' (không đổi)</div>' : '')
+    + (L.W.limitTxt ? '<div class="small muted">Hợp đồng: “' + esc(String(L.W.limitTxt).slice(0, 120)) + '”</div>' : '')
+    + (can && L.A && !L.adm.same && L.adm.want && !L.adm.noContract ? '<div class="row"><button class="btn pri sp" data-a="sys-push" data-id="' + id + '" data-t="admin"' + (busy ? ' disabled' : '') + '>' + (busy === 'admin' ? 'Đang đẩy…' : 'Đẩy hạn mức lên Admin') + '</button></div>' : '') + '</div>';
+  /* Beautiful */
+  const B = L.B; const ro = !can;
+  const inp = (k, v, w, extra) => ro ? '<b>' + esc(v) + '</b>' : '<input type="' + (k === 'eff' ? 'date' : 'number') + '" id="sys-' + k + '-' + id + '" data-dk="sys-' + k + '-' + id + '" value="' + esc(v) + '" style="width:' + (w || 90) + 'px"' + (extra || '') + '>';
+  const cycTxt = (c) => c === 'half_month' ? 'Nửa tháng / kỳ' : c === 'monthly' ? '1 tháng / kỳ' : '—';
+  const termsBox = B ? '<div class="col" style="gap:6px"><div class="row small"><b>Kỳ & hoá đơn</b>' + sysChip(L.termsSame, 'Đã khớp', B.terms.latest ? 'Sẽ thêm phiên bản' : 'Chưa có, sẽ thêm') + '<span class="sp muted">' + (L.T ? 'Đang có: ' + cycTxt(L.haveCyc) + ', chốt ngày ' + L.T.statementDay + ', xuất HĐ sau ' + L.T.invoiceDays + ' ngày, hạn trả ' + L.T.dueDays + ' ngày · hiệu lực ' + dshow(L.T.effectiveFrom) : 'Chưa có điều khoản') + '</span></div>'
+    + '<div class="row small" style="gap:10px;flex-wrap:wrap"><label class="row" style="gap:6px">Chu kỳ bảng kê ' + (ro ? '<b>' + cycTxt(L.terms.statement_cycle) + '</b>' : '<select id="sys-cyc-' + id + '" data-dk="sys-cyc-' + id + '" style="width:auto"><option value="monthly"' + (L.terms.statement_cycle === 'monthly' ? ' selected' : '') + '>1 tháng / kỳ</option><option value="half_month"' + (L.terms.statement_cycle === 'half_month' ? ' selected' : '') + '>Nửa tháng / kỳ</option></select>') + '</label>'
+    + '<label class="row" style="gap:6px">Ngày chốt kỳ ' + inp('day', L.terms.statement_day, 64, ' min="1" max="31"') + '</label><label class="row" style="gap:6px">Xuất HĐ sau ' + inp('inv', L.terms.invoice_days, 64, ' min="0"') + ' ngày</label><label class="row" style="gap:6px">Hạn trả sau ' + inp('due', L.terms.due_days, 64, ' min="0"') + ' ngày</label></div>'
+    + '<div class="small muted">Hợp đồng: “' + esc(String(L.W.cycleTxt || 'không nêu').slice(0, 120)) + '”. Ngày chốt, số ngày xuất hoá đơn và hạn trả mặc định lấy theo điều khoản đang có trên Beautiful.</div></div>' : '';
+  const feeBox = B ? '<div class="col" style="gap:6px"><div class="row small"><b>Phí dịch vụ</b>' + (L.feeRows.length ? sysChip(!L.feeDiff, 'Đã khớp', 'Sẽ thêm phiên bản') : tag('Hợp đồng không nêu', '')) + '<span class="sp muted">' + (L.FV ? 'Phiên bản đang có từ ' + dshow(L.FV.effectiveFrom) : 'Chưa có phiên bản') + '</span></div>'
+    + (L.feeRows.length ? '<div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Theo hợp đồng (đã gồm VAT)</th><th>Trên Beautiful</th><th></th></tr></thead><tbody>' + L.feeRows.map((r, i, a) => '<tr><td>' + (i && a[i - 1].svc === r.svc ? '' : '<b>' + SYS_SVC_VI[r.svc] + '</b>') + '</td><td>' + SYS_SCOPE_VI[r.scope] + '</td><td>' + (r.want ? '<b>' + esc(sysFeeTxt(r.want)) + '</b>' : '<span class="muted">Không nêu · giữ như đang có</span>') + '</td><td>' + (r.have ? esc(sysFeeTxt(r.have)) : '<span class="muted">Chưa có</span>') + '</td><td>' + (r.same == null ? '' : sysChip(r.same)) + '</td></tr>').join('') + '</tbody></table></div>' : '')
+    + (L.missing.length ? '<div class="alert warn small">Thiếu phí: ' + esc(L.missing.join(', ')) + '. Beautiful cần đủ dòng của mỗi dịch vụ đã cấu hình: điền ở phần Phí dịch vụ & chiết khấu của khách.</div>' : '') + '</div>' : '';
+  const grpBox = B ? '<div class="col" style="gap:6px"><div class="row small"><b>Chiết khấu theo mức chi tiêu</b>' + (L.grpRows.length ? sysChip(!L.grpDiff, 'Đã khớp', 'Sẽ thêm phiên bản') : tag('Hợp đồng không nêu', '')) + '<span class="sp muted">' + (L.RV ? 'Phiên bản đang có từ ' + dshow(L.RV.effectiveFrom) : 'Chưa có phiên bản') + '</span></div>'
+    + (L.grpRows.length ? '<div class="tw"><table><thead><tr><th>Nhóm dịch vụ</th><th>Theo hợp đồng</th><th>Trên Beautiful</th><th></th></tr></thead><tbody>' + L.grpRows.map((r) => '<tr><td><b>' + r.want.services.map((s) => SYS_SVC_VI[s]).join(' + ') + '</b></td><td>' + esc(sysGrpTxt(r.want)) + '</td><td>' + (r.have ? esc((r.have.services || []).map((s) => SYS_SVC_VI[s]).join(' + ') + ': ' + sysGrpTxt(r.have)) : '<span class="muted">Chưa có</span>') + '</td><td>' + sysChip(r.same) + '</td></tr>').join('') + '</tbody></table></div>' : '') + '</div>' : '';
+  const anySend = !!(L.send.terms || L.send.pricing);
+  const beauBox = '<div class="col" style="gap:10px"><div class="row"><b>Trang Beautiful · Điều khoản DN</b>' + (B ? '<span class="small muted">' + L.nSame + '/3 phần khớp hợp đồng</span>' : '') + '<a class="small sp" href="' + SYS_BEAU_URL(sy.cid) + '" target="_blank" rel="noopener">Mở Điều khoản DN ↗</a></div>'
+    + (live && !B ? err(live.beautiful) : '') + (!live ? '<div class="small muted">Bấm “Kiểm tra lại” để đọc cấu hình đang có.</div>' : '') + termsBox + feeBox + grpBox
+    + (B && can && anySend ? '<div class="row" style="gap:10px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--color-border-tertiary)"><label class="row small" style="gap:6px">Hiệu lực từ ' + inp('eff', L.eff, 150) + '</label><span class="small muted">Beautiful chỉ thêm phiên bản mới; kỳ bắt đầu từ ngày này trở đi dùng bản mới.</span>'
+      + (L.effBad ? '<span class="small" style="color:var(--color-text-warning)">' + esc(L.effBad) + '</span>' : '') + '<button class="btn pri sp" data-a="sys-push" data-id="' + id + '" data-t="beautiful"' + (busy || L.effBad ? ' disabled' : '') + '>' + (busy === 'beautiful' ? 'Đang đẩy…' : 'Đẩy lên Beautiful') + '</button></div>' : '') + '</div>';
+  const pushes = (sy.pushes || []).slice(-4).reverse();
+  const log = pushes.length ? '<div class="col small" style="gap:4px"><b>Lần đẩy gần đây</b>' + pushes.map((x) => '<div class="row" style="gap:8px">' + tag(x.target === 'admin' ? 'Admin' : 'Beautiful', x.ok ? 'ok' : 'err') + '<span>' + esc(x.summary || '') + '</span><span class="sp muted">' + esc(pname(x.by)) + ' · ' + tshow(x.at) + '</span></div>').join('') + '</div>' : '';
+  return '<section class="card">' + head + '<p class="small muted">Đối chiếu tham số đã duyệt của hợp đồng với cấu hình đang có trên hệ thống, rồi đẩy phần còn khác. Admin: hạn mức tháng. Beautiful: kỳ bảng kê, phí dịch vụ và VAT phí, chiết khấu và VAT chiết khấu theo từng dịch vụ.</p>' + corp
+    + (S.sysErr && S.sysErr[id] ? '<div class="alert warn small">' + esc(S.sysErr[id]) + '</div>' : '')
+    + admBox + '<hr style="border:0;border-top:1px solid var(--color-border-tertiary);margin:2px 0">' + beauBox + log + '</section>';
+}
+
 /* ================= biểu phí dịch vụ và chiết khấu theo mức chi tiêu, theo từng khách (hợp đồng) =================
    Cùng cấu trúc Điều khoản DN trên back-office: phí đã gồm VAT (% hoặc đ), vé máy bay chia nội địa / Đông Nam Á, Đông Bắc Á / Âu, Úc, Mỹ, Canada;
    chiết khấu theo nhóm dịch vụ, mỗi nhóm nhiều bậc theo tổng chi tiêu trong một kỳ bảng kê. */
@@ -1828,6 +1957,59 @@ A['cfg-done'] = async (d) => {
   if (ct.rel === 'thay_the' && ct.relTo && ctOf(ct.relTo)) { const o = ctOf(ct.relTo); await save('contracts/' + o.id, { replacedBy: ct.id, history: pushHist(o.history, 'được thay thế bởi', ctName(ct)) }, true); }
   logEv(ct.wf, 'kích hoạt hợp đồng', ctName(ct), ct.id); toast('Hợp đồng đang hiệu lực');
 };
+const sysConfirm = (html, btn) => new Promise((res) => { let done = false;
+  modal(html + '<div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">' + esc(btn) + '</button></div>', (a, m, close) => { if (a === 'ok') { done = true; close(); res(true); } });
+  const obs = new MutationObserver(() => { if (!document.body.contains($('#sysok'))) { obs.disconnect(); if (!done) res(false); } }); obs.observe($('#layer'), { childList: true }); });
+A['sys-pick'] = (d) => { if (d.v === '0') delete S.draft['sys-pick-' + d.id]; else S.draft['sys-pick-' + d.id] = 1; render(); };
+A['sys-find'] = async (d) => { const q = String(($('#sys-q-' + d.id) || {}).value || '').trim(); if (!q) return toast('Nhập tên hoặc mã số thuế');
+  S.busy['sys' + d.id] = 'find'; render();
+  try { const j = await sysCall('find', { q }); S.sysFind = S.sysFind || {}; S.sysFind[d.id] = j.rows || []; } catch (e) { toast(e.message); } finally { S.busy['sys' + d.id] = 0; render(); } };
+A['sys-set'] = async (d) => { const ct = ctOf(d.id); if (!ct) return;
+  await save('contracts/' + ct.id, { sys: Object.assign({}, ct.sys || {}, { cid: d.c, cname: d.n || '', setBy: S.me.id, setAt: nowISO(), snap: null }) }, true);
+  delete S.draft['sys-pick-' + d.id]; if (S.sysLive) delete S.sysLive[d.id]; if (S.sysFind) delete S.sysFind[d.id]; A['sys-read']({ id: d.id }); };
+A['sys-read'] = async (d) => { const ct = ctOf(d.id); if (!ct || !(ct.sys || {}).cid) return; const id = ct.id;
+  S.busy['sys' + id] = 'read'; S.sysErr = S.sysErr || {}; delete S.sysErr[id]; render();
+  try {
+    const j = await sysCall('read', { corporate_id: ct.sys.cid }); S.sysLive = S.sysLive || {}; S.sysLive[id] = j;
+    const L = sysPlan(ct, j); const snap = { at: j.at, admin: L.A ? (L.adm.same ? 'ok' : 'diff') : 'err', beau: L.B ? (L.nSame === 3 ? 'ok' : 'diff') : 'err', nSame: L.nSame };
+    const o = (ct.sys || {}).snap || {}; const nm = L.A ? (L.A.display || L.A.name) : (ct.sys.cname || '');
+    if (acts(wfOf(ct.wf), 'admin') && (o.admin !== snap.admin || o.beau !== snap.beau || o.nSame !== snap.nSame || nm !== ct.sys.cname)) await save('contracts/' + id, { sys: Object.assign({}, ct.sys, { snap, cname: nm }) }, true).catch(() => {});
+  } catch (e) { S.sysErr[id] = e.message; if (!d.quiet) toast(e.message); }
+  finally { S.busy['sys' + id] = 0; render(); } };
+A['sys-push'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; const id = ct.id; const live = (S.sysLive || {})[id]; if (!live) return toast('Bấm Kiểm tra lại trước');
+  const L = sysPlan(ct, live); const t = d.t; const nm = esc((ct.sys || {}).cname || ct.sys.cid);
+  let lines = [], payload = { target: t, corporate_id: ct.sys.cid, ct: id }, summary = '';
+  if (t === 'admin') { if (!L.adm.want) return toast('Hợp đồng chưa có hạn mức tháng');
+    lines = ['Hạn mức tháng (Contract Information › Monthly limit): ' + (L.adm.have != null ? vnd(L.adm.have) + ' đ' : 'chưa đặt') + ' → <b>' + vnd(L.adm.want) + ' đ</b>'];
+    payload.admin = { monthly_limit: L.adm.want }; summary = 'Hạn mức tháng ' + vnd(L.adm.want) + ' đ';
+  } else { if (L.effBad) return toast(L.effBad); const s = L.send; if (!s.terms && !s.pricing) return toast('Beautiful đã khớp hợp đồng');
+    if (L.missing.length && L.feeDiff) return toast('Thiếu phí: ' + L.missing.join(', '));
+    const cyc = (c) => c === 'half_month' ? 'nửa tháng / kỳ' : '1 tháng / kỳ';
+    if (s.terms) lines.push('Kỳ & hoá đơn: ' + cyc(s.terms.statement_cycle) + ', chốt ngày ' + s.terms.statement_day + ', xuất HĐ sau ' + s.terms.invoice_days + ' ngày, hạn trả ' + s.terms.due_days + ' ngày');
+    if (s.pricing && s.pricing.fees) lines.push('Phí dịch vụ (' + s.pricing.fees.length + ' dòng, đủ bộ): ' + L.feeRows.filter((r) => r.want && !r.same).map((r) => SYS_SVC_VI[r.svc] + ' ' + SYS_SCOPE_VI[r.scope].toLowerCase() + ' ' + esc(sysFeeTxt(r.want))).join('; '));
+    if (s.pricing && s.pricing.rebate_groups) lines.push('Chiết khấu: ' + L.grpRows.filter((r) => !r.same).map((r) => r.want.services.map((x) => SYS_SVC_VI[x]).join(' + ') + ' ' + esc(sysGrpTxt(r.want))).join('; '));
+    lines.push('Hiệu lực từ <b>' + dshow(L.eff) + '</b> (thêm phiên bản mới, phiên bản cũ giữ để tính lại kỳ trước)');
+    payload.terms = s.terms || null; payload.pricing = s.pricing || null;
+    summary = [s.terms ? 'kỳ & hoá đơn' : '', s.pricing && s.pricing.fees ? 'phí dịch vụ' : '', s.pricing && s.pricing.rebate_groups ? 'chiết khấu' : ''].filter(Boolean).join(', ') + ' · hiệu lực ' + dshow(L.eff); }
+  const ok = await sysConfirm('<h2 id="sysok">Đẩy lên ' + (t === 'admin' ? 'Admin' : 'Beautiful') + '?</h2><p class="small">Doanh nghiệp <b>' + nm + '</b> <code class="small">' + esc(ct.sys.cid) + '</code></p><ul class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px">' + lines.map((x) => '<li>' + x + '</li>').join('') + '</ul><div class="alert warn small">Ghi thẳng vào hệ thống đang chạy thật' + (t === 'admin' ? ', thay giá trị hiện tại.' : '.') + '</div>', 'Đẩy lên ' + (t === 'admin' ? 'Admin' : 'Beautiful'));
+  if (!ok) return;
+  S.busy['sys' + id] = t; render();
+  try {
+    const r = await sysCall('push', payload);
+    const items = JSON.parse(JSON.stringify((ct.config || {}).items || {})); const rows = new Set(cfgRows(ct).map((x) => x[0])); const at = nowISO();
+    const tick = (k, val, old) => { if (rows.has(k)) items[k] = Object.assign({}, items[k], { done: true, val, src: 'he_thong', old: old != null ? old : (items[k] || {}).old || '', at, by: S.me.id }); };
+    const st = r.steps || [];
+    if (t === 'admin' && r.ok) tick('hanmuc', vnd(L.adm.want) + ' đ', L.adm.have != null ? vnd(L.adm.have) + ' đ' : '');
+    if (st.some((x) => x.step === 'terms' && x.ok)) tick('kybangke', payload.terms.statement_cycle === 'half_month' ? '2 đợt/tháng' : '1 đợt/tháng');
+    if (st.some((x) => x.step === 'pricing' && x.ok)) { const p = payload.pricing; CFG_SVC.forEach(([k]) => { const fk = k === 'vmb_qt' ? 'vmb_sea' : k; if (p.fees && ((prcOf(ct) || {}).fees || {})[fk]) { tick(k + '_phi', cfgDefault(ct, k + '_phi')); tick(k + '_vatphi', cfgDefault(ct, k + '_vatphi')); } if (p.rebate_groups && ((prcOf(ct) || {}).groups || []).some((g) => g.svcs.includes(k.split('_')[0]))) tick(k + '_ck', cfgDefault(ct, k + '_ck')); }); }
+    const warn = st.map((x) => x.warn).filter(Boolean).join('; ');
+    const rec = { at, by: S.me.id, target: t, ok: !!r.ok, summary: r.ok ? summary + (warn ? ' · ' + warn : '') : 'Lỗi: ' + (r.error || '') };
+    await save('contracts/' + id, { sys: Object.assign({}, ct.sys, { pushes: ((ct.sys || {}).pushes || []).concat([rec]).slice(-20) }), config: Object.assign({}, ct.config || {}, { items, started: true }) }, true);
+    logEv(ct.wf, 'đẩy cấu hình lên ' + (t === 'admin' ? 'Admin' : 'Beautiful'), ctName(ct) + ': ' + rec.summary, id);
+    toast(r.ok ? 'Đã đẩy lên ' + (t === 'admin' ? 'Admin' : 'Beautiful') + (warn ? '. ' + warn : '') : 'Chưa đẩy được: ' + (r.error || ''));
+  } catch (e) { toast(e.message); }
+  finally { S.busy['sys' + id] = 0; render(); }
+  A['sys-read']({ id, quiet: 1 }); };
 
 /* --- bảng kê --- */
 

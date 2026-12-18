@@ -26,6 +26,9 @@
     },
     "api/uts.js": {
       "maxDuration": 60
+    },
+    "api/uts-sys.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
