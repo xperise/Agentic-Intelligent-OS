@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Chi tiết bảng kê: nội dung máy kiểm trên từng dòng; nút Loại cạnh Sửa dòng**
+  - Cột "Máy kiểm" ghi tên lỗi / cảnh báo (không chỉ nhãn), rộng tối thiểu 240px.
+  - Mở dòng: từng mục máy kiểm kèm lý do cụ thể của dòng (`r.why`) và nút ngay sau nội dung: lỗi → "Giữ kèm lý do"; cảnh báo → "Xác nhận đã xem" (cả nhóm).
+  - Nút "Loại dòng" / "Bỏ loại" chuyển xuống cạnh "Sửa dòng"; cột cuối chỉ còn nhãn trạng thái.
+
 - 2026-12-18 — **Xử lý hàng loạt máy kiểm; bỏ thẻ Máy kiểm riêng**
   - Khung Nộp:
     - Mục cảnh báo có nút "Xác nhận đã xem tất cả (n nhóm)" (`ack-all`).
