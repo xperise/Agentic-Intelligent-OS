@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Email khách: một quy tắc quyền cho mọi chỗ**
+  - `canContacts(wf)` = người thiết lập / quản trị, người giữ vai trong workflow, hoặc đang đóng vai một vai trò mình làm được (`canAct`). Dùng chung cho: trang hợp đồng (tab Gửi bảng kê), Dataroom, bước Gửi khách của bảng kê (ô Gửi tới / CC / Tiêu đề, lưu email vào hợp đồng). Trước đây trang hợp đồng không cho Kế toán đang đóng vai sửa; bước Gửi khách không cho người thiết lập sửa.
+  - Nút gửi email: Kế toán hoặc người thiết lập (khi bảng kê đã duyệt đủ).
+
 - 2026-12-18 — **Bản web gọi Uts MCP qua máy chủ**
   - API mới `api/uts.js`: người đã đăng nhập gửi `{tool, input}`. Chỉ cho 4 công cụ chỉ đọc (`corporate_terms`, `corporate_statement_periods`, `flight_statement`, `hotel_statement`). Máy chủ gọi Uts MCP kiểu Streamable HTTP (initialize → tools/call, đọc được JSON hoặc SSE, giữ `mcp-session-id`) và trả `{payload}`.
   - Biến môi trường Vercel: **`UTS_MCP_URL`** (địa chỉ máy chủ Uts MCP) và **`UTS_MCP_TOKEN`** (khoá Bearer, bỏ trống nếu máy chủ không cần). Thiếu URL thì trang báo "Bản web chưa cấu hình Uts MCP" và hướng dẫn tải file gốc.

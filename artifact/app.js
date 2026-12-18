@@ -627,7 +627,8 @@ function wfTasks(wf) {
 /* ================= email khách nhận bảng kê (lưu theo hợp đồng, hiện ở Dataroom) ================= */
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 const ctContacts = (ct) => { const c = (ct && ct.contacts) || {}; return { to: c.to || [], cc: c.cc || [] }; };
-const canContacts = (wf) => !!(wf && (S.owner || isAdmin(wf) || ROLES.some((r) => inRole(wf, r.id))));
+/* một quy tắc cho email khách ở mọi chỗ (trang hợp đồng, Dataroom, bước Gửi khách): người thiết lập / quản trị, Kế toán (kể cả đang đóng vai), người giữ vai trong workflow */
+const canContacts = (wf) => !!(wf && (S.owner || isAdmin(wf) || ROLES.some((r) => inRole(wf, r.id)) || (S.acting && S.acting !== 'admin' && canAct(wf, S.acting))));
 function contactsBox(ct, can, compact) {
   const c = ctContacts(ct); const id = ct.id;
   const line = (k, label, hint) => '<div class="col" style="gap:6px"><span class="small b">' + label + ' <span class="muted" style="font-weight:400">· ' + hint + '</span></span><div class="row" style="gap:6px">'
@@ -3829,14 +3830,14 @@ A['soft-sugg'] = async (d) => {
 const mailList = (v) => String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 function mailInline(s, X) {
   const id = s.id; const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] };
-  const kt = acts(X.wf, 'ketoan'); const canSend = kt && s.status === 'approved'; const busy = S.busy['send' + id];
+  const kt = acts(X.wf, 'ketoan'); const edC = canContacts(X.wf); const canSend = (kt || isAdmin(X.wf)) && s.status === 'approved'; const busy = S.busy['send' + id];
   const to = dv('ms-to-' + id, cts.to.join(', ')), cc = dv('ms-cc-' + id, cts.cc.join(', ')), sj = dv('ms-sj-' + id, mailSubj(s));
   const saveOn = dv('ms-save-' + id, true) !== false;
   const newOnes = mailList(to).concat(mailList(cc)).filter((e) => !cts.to.concat(cts.cc).map((x) => String(x).toLowerCase()).includes(e.toLowerCase()));
   const sent = s.sent || null;
   const head = '<div class="row"><h2>' + ic('mail', 's') + (canSend ? ' Gửi tự động' : ' Email gửi khách') + '</h2><span class="small muted">' + (canSend ? 'Kiểm người nhận và tiêu đề, xem trước thư, rồi bấm Gửi email ngay' : 'Theo mẫu thư gửi bảng kê của Tuân thủ') + '</span><span class="sp"></span>' + (canSend ? '' : '<button class="btn sm ghost" data-a="mail-copy" data-id="' + id + '">Chép tiêu đề và nội dung</button>') + '</div>';
   const status = sent ? '<div class="alert ok small">' + ic('check', 's') + ' Đã gửi ' + tshow(sent.at) + ' bởi ' + esc(pname(sent.by)) + (sent.via === 'gmail' ? ' qua Gmail' : '') + (sent.to ? ' tới ' + esc(sent.to) : '') + (sent.cc ? ' · CC ' + esc(sent.cc) : '') + '</div>' : (s.status !== 'approved' ? '<div class="alert small">' + ic('info', 's') + ' Xem trước và chuẩn bị người nhận được ngay. Nút gửi mở khi bảng kê đã duyệt đủ chuỗi.</div>' : '');
-  const fields = kt ? '<div class="g2"><label class="f">Gửi tới<input type="text" id="ms-to-' + id + '" placeholder="email1@khach.vn, email2@khach.vn" value="' + esc(to) + '"></label><label class="f">CC<input type="text" id="ms-cc-' + id + '" value="' + esc(cc) + '"></label></div>'
+  const fields = edC ? '<div class="g2"><label class="f">Gửi tới<input type="text" id="ms-to-' + id + '" placeholder="email1@khach.vn, email2@khach.vn" value="' + esc(to) + '"></label><label class="f">CC<input type="text" id="ms-cc-' + id + '" value="' + esc(cc) + '"></label></div>'
       + '<label class="f">Tiêu đề<input type="text" id="ms-sj-' + id + '" value="' + esc(sj) + '"></label>'
       + '<div class="row small" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" id="ms-save-' + id + '"' + (saveOn ? ' checked' : '') + '><span>Lưu email mới vào hợp đồng (Dataroom)' + (newOnes.length ? ': ' + esc(newOnes.join(', ')) : '') + '</span></label>' + (newOnes.length && X.ct && X.ct.id ? '<button class="btn sm ghost" data-a="mail-save2" data-id="' + id + '">Lưu ngay</button>' : '') + (cts.to.length ? '' : '<span class="muted">Hợp đồng chưa có email nhận</span>') + '</div>'
       + '<div class="row small muted">' + ic('file', 's') + '<span>Đính kèm: <b>' + esc(fileName(s)) + '</b></span></div>'
