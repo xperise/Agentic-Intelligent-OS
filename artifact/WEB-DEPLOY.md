@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Biểu phí dịch vụ & chiết khấu đi cùng tham số ở bước 1.1 / 1.2**
+  - Agent đọc hợp đồng (`A.extract`) điền luôn biểu phí trong cùng lượt đọc trang (mục C của prompt, khoá `pricing`, gộp bằng `prcMerge`: chỉ điền ô trống, phụ lục ghi đè). Lưu vào `contracts.pricing` với `ai: true`; nhãn "Agent điền".
+  - Ở bước 1.1 và 1.2, tab đổi thành "Tham số & phí": thẻ phí dịch vụ & chiết khấu nằm ngay dưới bảng tham số, trên nút nộp/duyệt. Tab "Phí & chiết khấu" riêng chỉ còn từ bước cấu hình trở đi.
+  - Nộp (`ct-submit`) và Lưu nháp tự lưu phần phí đang sửa (`prcPersist`); chưa có biểu phí thì không cho nộp.
+  - Agent duyệt / sàng lọc bước 1.2 (`ct-review`) kiểm cả biểu phí: cờ riêng id `__prc` (block / warn / ok), hiện trong thẻ phí, người duyệt Duyệt / Trả về như một tham số (`pdec.__prc`); cờ block chưa quyết thì không duyệt được; agent sàng lọc trả về kèm "Phí dịch vụ & chiết khấu: …" (`pLabel`).
 - 2026-12-18 — Bước 1.1 hợp đồng (tải và kiểm tham số) chạy theo **vai đặt trong workflow** (bước kind `extract`), không còn cố định Kế toán: `ctPrep(wf)` / `ctPrepCode(wf)` dùng cho chuỗi bước, nút tải/nộp/sửa, danh sách chờ, agent đọc hợp đồng và agent điền phí dịch vụ (`prc-ai`), nhãn trả về. Mặc định vẫn là Kế toán nếu workflow không có bước extract.
 - 2026-12-18 — **Agent sàng lọc trả về: chỉ Kế toán quyết (Nộp lại, giữ nguyên)**
   - Bỏ nút "Kéo lại / Huỷ trả về của agent" của người duyệt (hợp đồng và bảng kê). Người duyệt chỉ xem trạng thái và đủ lý do (agent trả về vì sao, kế toán giữ nguyên vì sao).

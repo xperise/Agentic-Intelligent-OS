@@ -650,8 +650,9 @@ function relBox(ct, wf, can) {
     + (r !== 'moi' ? '<label class="f">Hợp đồng đang chạy<select data-ctrel="' + ct.id + '" data-k="relTo"' + (can ? '' : ' disabled') + '><option value="">Chọn hợp đồng</option>' + olds.map((c) => '<option value="' + c.id + '"' + (ct.relTo === c.id ? ' selected' : '') + '>' + esc(ctName(c)) + '</option>').join('') + '</select></label>' : '<span></span>') + '</div><span class="small muted">' + REL[r][1] + (r !== 'moi' && !olds.length ? ' Chưa có hợp đồng nào đang hiệu lực trong workflow này.' : '') + '</span>'
     + '<div class="note-box">' + ic('lock', 's') + '<span>Ai xem được: Kế toán, ' + esc(RNAME[ctRole(wf)] || 'người duyệt') + ', Người thiết lập · theo vai trò trong workflow. Sau khi tải, agent đọc toàn bộ tệp và trích tham số kèm trích dẫn trang; kết quả là bản nháp, chưa có hiệu lực.</span></div></section>';
 }
+const pLabel = (ct, id) => id === '__prc' ? 'Phí dịch vụ & chiết khấu' : ((ctList(ct).find((p) => p.id === id) || {}).k || id);
 const pflag = (f) => !f ? '<span class="muted">—</span>' : '<span style="font-weight:600;color:' + (f.level === 'block' ? 'var(--color-content-negative)' : f.level === 'warn' ? 'var(--color-action-warning-primary-active)' : 'var(--color-text-subtle);font-weight:400') + '">' + (f.level === 'block' ? 'Cần quyết định' : f.level === 'warn' ? 'Lưu ý' : 'Khớp') + '</span>' + (f.note ? '<div class="small muted">' + esc(f.note) + '</div>' : '');
-const pdecCell = (cid, pid, d, x, f) => d ? '<span class="col" style="gap:2px;align-items:flex-start">' + tag(d.v === 'ok' ? 'Đã duyệt' : d.v === 'edit' ? 'Đã sửa · có lý do' : 'Trả về Kế toán', d.v === 'ok' ? 'ok' : d.v === 'edit' ? 'info' : 'warn') + (d.note ? '<span class="small muted">' + esc(d.note) + '</span>' : '') + '<button class="btn ghost sm" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="">Đổi</button></span>'
+const pdecCell = (cid, pid, d, x, f) => d ? '<span class="col" style="gap:2px;align-items:flex-start">' + tag(d.v === 'ok' ? 'Đã duyệt' : d.v === 'edit' ? 'Đã sửa · có lý do' : 'Trả về ' + (RNAME[ctPrep(wfOf((ctOf(cid) || {}).wf))] || 'Kế toán'), d.v === 'ok' ? 'ok' : d.v === 'edit' ? 'info' : 'warn') + (d.note ? '<span class="small muted">' + esc(d.note) + '</span>' : '') + '<button class="btn ghost sm" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="">Đổi</button></span>'
   : (x.v || f ? '<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="ok">Duyệt</button><button class="btn sm ghost" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="ret">Trả về</button></span>' : '');
 function vContract(id) {
   const ct = ctOf(id); if (!ct) return '<div class="alert warn">Không tìm thấy hợp đồng.</div>';
@@ -712,9 +713,9 @@ function vContract(id) {
     + (ct.fileName && ['approved', 'active'].includes(ct.status) && (!prcOf(ct) || PRC_FEES.some(([fk]) => fk !== 'xe' && !(prcOf(ct).fees || {})[fk])) ? '<div class="alert warn small row"><span>' + (prcOf(ct) ? 'Phí dịch vụ của khách còn mục chưa cấu hình.' : 'Khách chưa có cấu hình phí dịch vụ và chiết khấu.') + ' Agent đọc lại hợp đồng để điền; bảng kê gửi sau khi lưu tính theo cấu hình này.</span><button class="btn sm sp" data-a="prc-go" data-id="' + ct.id + '">Tới phần phí & chiết khấu</button></div>' : '')
     + (ct.returnNote && ct.status === 'returned' && !(ct.gate && ct.gate.v === 'ret') ? retBanner(Object.assign({}, (ct.history || []).filter((h) => /trả về/.test(h.act || '')).slice(-1)[0] || {}, { role: ctRole(wf) }), ct.returnNote, wf) : '')
     + (!dung ? contactsBox(ct, canContacts(wf)) + (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions)
-      : (() => { /* gọn: chia tab, mỗi tab vừa một màn hình */ const T = [['thamso', 'Tham số'], ['phi', 'Phí & chiết khấu'], ['gui', 'Gửi bảng kê'], ['lichsu', 'Lịch sử']]; const tb = S.draft['ctt-' + id] || 'thamso';
+      : (() => { /* gọn: chia tab, mỗi tab vừa một màn hình */ const same = kt || hod; const T = [['thamso', same ? 'Tham số & phí' : 'Tham số']].concat(same ? [] : [['phi', 'Phí & chiết khấu']], [['gui', 'Gửi bảng kê'], ['lichsu', 'Lịch sử']]); let tb = S.draft['ctt-' + id] || 'thamso'; if (same && tb === 'phi') tb = 'thamso';
         const nav = '<nav class="tabs">' + T.map(([k, l]) => '<a href="#ct-' + id + '" data-a="ctt" data-id="' + id + '" data-v="' + k + '" class="' + (tb === k ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>';
-        const body = tb === 'phi' ? prc : tb === 'gui' ? contactsBox(ct, canContacts(wf)) + dung : tb === 'lichsu' ? hist : (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + actions);
+        const body = tb === 'phi' ? prc : tb === 'gui' ? contactsBox(ct, canContacts(wf)) + dung : tb === 'lichsu' ? hist : (right ? '<div class="g75"><div class="col" style="gap:16px">' + left + (same ? prc : '') + actions + '</div><div class="col" style="gap:16px">' + right + '</div></div>' : left + (same ? prc : '') + actions);
         return nav + body + (tb !== 'thamso' && actions && (hod || kt) ? '<div class="alert small">Duyệt / nộp ở tab <a href="#ct-' + id + '" data-a="ctt" data-id="' + id + '" data-v="thamso">Tham số</a>.</div>' : ''); })());
 }
 const CONFIG_ITEMS = [['hanmuc', 'Hạn mức tháng trên hệ thống quản trị khách'], ['kybangke', 'Kỳ gửi bảng kê'], ['vat', 'Thuế GTGT'], ['dm_lanhdao', 'Định mức phòng lãnh đạo'], ['dm_gd', 'Định mức phòng GĐ, Phó GĐ'], ['dm_khac', 'Định mức phòng cán bộ khác'], ['hangve', 'Hạng vé được đặt'], ['phidv', 'Phí dịch vụ trên hệ thống tính giá']];
@@ -839,6 +840,8 @@ function pricingPanel(ct, wf, can) {
   const p = prcOf(ct); const id = ct.id; const editing = can && (S.draft['prc-ed-' + id] || !p);
   const head = '<div class="row"><h2>Phí dịch vụ & chiết khấu của khách</h2><span class="sp small muted">' + (p ? 'Cập nhật ' + tshow(p.at) + (p.by ? ' · ' + esc(pname(p.by)) : '') : 'Chưa đặt') + '</span>'
     + (can && !editing ? '<button class="btn sm" data-a="prc-edit" data-id="' + id + '">Sửa</button>' : '') + (can ? '<button class="btn ai sm" data-a="prc-ai" data-id="' + id + '"' + (S.busy['prc' + id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['prc' + id] ? esc(S.busy['prc' + id]) : (p ? 'Agent đọc lại hợp đồng, điền mục thiếu' : 'Agent đọc hợp đồng và điền')) + '</button>' : '') + '</div>'
+    + (() => { const F = ((ct.review || {}).flags || []).find((f) => f.id === '__prc'); const hd = acts(wf, ctRole(wf)) && ct.status === 'submitted'; return F || hd ? '<div class="row small" style="gap:10px;align-items:flex-start;padding:8px 10px;border-radius:8px;background:' + (F && F.level === 'block' && !(ct.pdec || {}).__prc ? 'var(--color-surface-warning)' : 'var(--color-background-secondary)') + '"><b style="white-space:nowrap">Agent kiểm biểu phí:</b><span style="flex:1">' + (F ? pflag(F) : '<span class="muted">Chưa kiểm</span>') + '</span>' + (hd ? pdecCell(id, '__prc', (ct.pdec || {}).__prc, { v: 'x' }, F) : '') + '</div>' : ''; })()
+    + (p && p.ai && ['draft', 'returned'].includes(ct.status) ? '<div class="small">' + tag('Agent điền', 'ai') + ' khi đọc hợp đồng. Đối chiếu với bản gốc, sửa nếu cần rồi nộp cùng tham số.</div>' : '')
     + '<p class="small muted">Riêng khách này, cùng cách cấu hình với Điều khoản doanh nghiệp trên back-office. Agent dựng bảng kê, agent rà soát và bảng tính phí ở tab Kiểm tra đọc phần này. Bảng kê gửi sau khi lưu tính theo bản mới; bảng kê đã gửi giữ bản lúc gửi.</p>';
   if (!editing) {
     if (!p) return '<section class="card" id="prc-' + id + '">' + head + '<span class="small muted">Chờ người phụ trách đặt.</span></section>';
@@ -1665,6 +1668,8 @@ A.extract = async (d) => {
   const std = POLICY_STD.filter(([id]) => !removed.has(id)).map(([id, k, t]) => '- ' + id + ': ' + k + ' (' + t + ')').join('\n');
   const polSpec = () => (pol.length ? 'Trường đã có của hợp đồng này:\n' + pol.map(fl).join('\n') + '\n' : '') + 'Mã chuẩn (dùng đúng mã này nếu điều khoản cùng nghĩa):\n' + std + (removed.size ? '\nKHÔNG đề xuất lại các mã người đã xoá: ' + [...removed].join(', ') : '');
   const found = Object.assign({}, ct.params || {}); const fromFile = {};
+  /* biểu phí dịch vụ & chiết khấu: agent điền luôn trong cùng lượt đọc (chỉ điền ô trống, phụ lục thì ghi đè) */
+  const pw = (() => { const k = 'prc-' + ct.id; const sv = S.draft[k]; delete S.draft[k]; const w = prcWork(ct); if (sv) S.draft[k] = sv; return w; })(); let pGot = 0;
   await save('contracts/' + ct.id, { status: 'extracting' }, true);
   try {
     for (let i = 0; i < pdf.pages.length;) {
@@ -1675,10 +1680,12 @@ A.extract = async (d) => {
         + (multi ? 'Phụ lục sửa đổi, bổ sung hay thay thế điều khoản nào thì điều khoản đó lấy theo phụ lục (phụ lục số lớn hơn mới hơn). Ghi trích dẫn từ đúng tệp đã dùng.\n' : '')
         + 'A) Tìm các tham số sau nếu chúng xuất hiện trên những trang này:\n' + spec + '\n\nB) Phần GIÁ VÀ CHÍNH SÁCH CÔNG TÁC khác nhau theo từng khách: tự tìm mọi điều khoản về giá và chính sách trên các trang này (thuế suất, phí dịch vụ theo loại vé/phòng, chiết khấu, trần giá, định mức phòng theo nhóm chức danh hoặc địa bàn, hạng vé, ghép phòng, phụ thu, đổi/hoàn/huỷ…). Mỗi mức riêng là một trường. ' + polSpec() + '\nĐiều khoản không khớp mã nào thì đặt mã mới dạng p_ten_khong_dau và một nhãn ngắn tiếng Việt. Chỉ đề xuất điều thật sự có trong văn bản.\n\n'
         + 'Quy tắc: chỉ ghi điều thực sự đọc thấy, không suy đoán; "quote" là câu trích nguyên văn ngắn (dưới 200 ký tự); "page" là số trang (đánh số chung như trên) chứa câu trích; "confidence" từ 0 đến 1. Không thấy gì thì trả mảng rỗng.\n'
-        + 'Trả đúng một đối tượng JSON: {"params":[{"id":"...","value":"giá trị ngắn tiếng Việt","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}],"policy":[{"id":"mã chuẩn hoặc p_...","label":"nhãn ngắn","type":"money|pct|int|text","value":"...","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}]}';
+        + 'C) PHÍ DỊCH VỤ và CHIẾT KHẤU THEO MỨC CHI TIÊU thấy trên các trang này: điền vào khoá "pricing" theo mẫu ' + PRC_JSON + PRC_RULE + '\nTrang không có phí hay chiết khấu thì "pricing": null.\n'
+        + 'Trả đúng một đối tượng JSON: {"params":[{"id":"...","value":"giá trị ngắn tiếng Việt","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}],"policy":[{"id":"mã chuẩn hoặc p_...","label":"nhãn ngắn","type":"money|pct|int|text","value":"...","number":<số hoặc null>,"page":<số>,"quote":"...","confidence":0.9}],"pricing":{...}|null}';
       let t; try { t = await ai(wf, m, prompt, { images: B.map((p) => p.blob) }); } catch (e) { const mm = /at most (\d+) images?/i.exec(String((e && e.message) || '')); if (mm && +mm[1] < B.length && +mm[1] > 0) { per = +mm[1]; continue; } toast(e.message); break; }
       i += B.length;
       let j; try { j = parseJSON(t); } catch (e) { continue; }
+      if (j.pricing && typeof j.pricing === 'object') { const pfi = ((pdf.pages[B[0].n - 1] || {}).f) || 0; pGot += prcMerge(pw, j.pricing, multi ? fileLabel(pfi) : 'Hợp đồng', pfi > 0); }
       const put = (x) => { const cur = found[x.id]; const c = +x.confidence || 0.5; if (cur && cur.src === 'nguoi') return; const pg = +x.page || B[0].n; const fi = ((pdf.pages[pg - 1] || {}).f) || 0; const newer = cur && fromFile[x.id] != null && fi > fromFile[x.id] && c >= 0.6; if (!cur || newer || (cur.c || 0) < c) { found[x.id] = { v: String(x.value == null ? '' : x.value), num: x.number == null ? null : +x.number, page: pg, quote: String(x.quote || ''), c, src: 'ai', file: (pdf.files || [])[fi] ? pdf.files[fi].name : '' }; fromFile[x.id] = fi; } };
       (j.params || []).forEach((x) => { if (x && C.PARAM_LIST.some((p) => p.id === x.id) && !POLICY_STD.some(([id]) => id === x.id)) put(x); else if (x && POLICY_STD.some(([id]) => id === x.id)) (j.policy = j.policy || []).push(x); });
       (j.policy || []).forEach((x) => { if (!x || !x.id) return; let pid = String(x.id).trim(); const sd = POLICY_STD.find(([id]) => id === pid); if (!sd && !/^p_[a-z0-9_]{2,48}$/.test(pid)) pid = 'p_' + C.norm(String(x.label || pid)).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); if (removed.has(pid) || pid === 'p_') return; if (!pol.some((q) => q.id === pid)) pol.push({ id: pid, k: sd ? sd[1] : String(x.label || pid).slice(0, 80), t: sd ? sd[2] : (['money', 'pct', 'int', 'text'].includes(x.type) ? x.type : 'text'), src: 'ai' }); put(Object.assign({}, x, { id: pid })); });
@@ -1686,7 +1693,9 @@ A.extract = async (d) => {
     }
     const code = (S.draft['cf-code'] || (ct.cfg || {}).code || '');
     const cfg = Object.assign({}, ct.cfg || {}); if (!code && found.ten) cfg.code = guessCode(found.ten.v);
-    await save('contracts/' + ct.id, { params: found, policy: pol, status: 'draft', cfg, custName: found.ten ? found.ten.v : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số · ' + m.name) }, true);
+    const upX = { params: found, policy: pol, status: 'draft', cfg, custName: found.ten ? found.ten.v : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số' + (pGot ? ' · ' + pGot + ' mục phí dịch vụ, chiết khấu' : '') + ' · ' + m.name) };
+    if (pGot) { const srcTxt = Object.values(pw.src || {}); if (srcTxt.length && !String(pw.note || '').trim()) pw.note = 'Agent điền khi đọc hợp đồng ' + new Date().toLocaleDateString('vi-VN') + ': ' + srcTxt.slice(0, 3).join(' · '); const po = prcClean(pw); po.at = nowISO(); po.by = S.me.id; po.ai = true; upX.pricing = po; prcClear(ct.id); }
+    await save('contracts/' + ct.id, upX, true);
     logEv(ct.wf, 'agent đọc hợp đồng', Object.keys(found).length + ' tham số', ct.id);
   } finally { S.busy['ex' + d.id] = 0; const c2 = ctOf(d.id); if (c2 && c2.status === 'extracting') save('contracts/' + ct.id, { status: 'draft' }, true).catch(() => {}); render(); }
 };
@@ -1700,7 +1709,7 @@ const collectParams = (ct) => {
 };
 const clearDrafts = (pre) => Object.keys(S.draft).forEach((k) => pre.some((p) => k.startsWith(p)) && delete S.draft[k]);
 A.pok = async (d) => { const ct = ctOf(d.id); const P = JSON.parse(JSON.stringify(ct.params || {})); P[d.p].ok = true; await save('contracts/' + d.id, { params: P }, true); };
-A['ct-save'] = async (d) => { const ct = ctOf(d.id); const { P, cfg } = collectParams(ct); await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || '' }, true); clearDrafts(['pv-', 'cf-']); toast('Đã lưu nháp'); };
+A['ct-save'] = async (d) => { const ct = ctOf(d.id); const { P, cfg } = collectParams(ct); if (S.draft['prc-ed-' + d.id] && !(await prcPersist(ct, true))) return; await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || '' }, true); clearDrafts(['pv-', 'cf-']); toast('Đã lưu nháp'); };
 A['ct-adsave'] = async (d) => {
   const ct = ctOf(d.id); if (!ct) return; const wf = wfOf(ct.wf);
   if (!acts(wf, 'admin')) return toast('Chỉ Người thiết lập (quản trị) sửa được tham số ở bước này');
@@ -1720,6 +1729,8 @@ A['ct-submit'] = async (d) => {
   const ct = ctOf(d.id); const { P, cfg } = collectParams(ct);
   const low = Object.entries(P).filter(([, x]) => x.c != null && x.c < 0.8 && !x.ok); if (low.length) return toast('Còn ' + low.length + ' tham số độ tin cậy dưới 80% cần xác nhận');
   if (!cfg.code) return toast('Điền tên công ty trong file raw');
+  if (S.draft['prc-ed-' + d.id] && !(await prcPersist(ct, true))) return;
+  if (!prcOf(ctOf(d.id))) return toast('Đặt phí dịch vụ & chiết khấu (hoặc cho agent đọc hợp đồng) trước khi nộp');
   const edited = Object.values(P).filter((x) => x.editedFrom != null).length; let note = '';
   if (edited && ((wfOf(ct.wf).rules || {}).hard || {}).reason !== false) { note = await ask('Bạn đã sửa ' + edited + ' giá trị agent đọc', 'Lý do sửa', { btn: 'Nộp' }); if (note == null) return; }
   /* agent sàng lọc đã trả về mà kế toán thấy thông tin đúng, nộp lại không sửa: ghi lý do giữ nguyên, chuyển thẳng người duyệt (agent không trả về lại) */
@@ -1736,7 +1747,7 @@ A['ct-submit'] = async (d) => {
 A.pdec = async (d) => {
   const ct = ctOf(d.id); const wf = wfOf(ct.wf); const PD = JSON.parse(JSON.stringify(ct.pdec || {}));
   if (!d.v) { delete PD[d.p]; await save('contracts/' + d.id, { pdec: PD }, true); return; }
-  const x = (ct.params || {})[d.p] || {}; const el = $('#pv-' + d.p); const nv = el ? el.value.trim() : x.v; const flag = ((ct.review || {}).flags || []).find((f) => f.id === d.p);
+  const x = d.p === '__prc' ? { v: '' } : (ct.params || {})[d.p] || {}; const el = $('#pv-' + d.p); const nv = d.p === '__prc' ? '' : el ? el.value.trim() : x.v; const flag = ((ct.review || {}).flags || []).find((f) => f.id === d.p);
   let v = d.v, note = '';
   if (v === 'ok' && nv !== (x.v || '')) v = 'edit';
   if (v === 'ret') { note = await ask('Trả về tham số này', 'Lý do (Kế toán sẽ thấy)', { btn: 'Ghi nhận' }); if (!note) return; }
@@ -1751,8 +1762,8 @@ A['ct-review'] = async (d) => {
   S.busy['cr' + d.id] = 1; render();
   try {
     const SK = skillBlockStep(roleAgent(wf, CR), ['review', 'config', 'general'], stepSkills(wf, (x) => x.kind === 'ctreview'), ctName(ct));
-    const t = await ai(wf, m, SK.text + 'Bạn là agent hỗ trợ ' + RNAME[CR] + ' duyệt tham số hợp đồng trước khi đặt cấu hình. Tham số Kế toán nộp (JSON): ' + JSON.stringify(Object.fromEntries(Object.entries(ct.params || {}).map(([k, x]) => [k, { v: x.v, trang: x.page, tincay: x.c, suaTu: x.editedFrom }]))) + '\nCách dựng bảng kê: ' + JSON.stringify(ct.cfg || {}) + '\nNguyên tắc công ty: ' + ((wf.rules || {}).soft || []).join('; ') + '\nViết 3–5 câu tiếng Việt: điều cần ' + RNAME[CR] + ' quyết định (ví dụ kỳ bảng kê thực tế khác hợp đồng), giá trị đáng ngờ, điểm cần đối chiếu. Không bịa số. Gắn cờ cho từng tham số đã có giá trị: level "block" khi người duyệt phải quyết định trước khi duyệt (giá trị khác cách đang làm thực tế hoặc mâu thuẫn), "warn" khi cần lưu ý, "ok" khi khớp. note: MỘT câu đầy đủ, dễ hiểu cho kế toán (dưới 35 chữ), nói rõ ở đâu trong hợp đồng, khác hay thiếu thế nào, và cần làm gì; không viết tắt hay cụt (ví dụ viết "Bản tiếng Việt ghi 10 ngày làm việc, bản tiếng Anh ghi 10 days (ngày lịch): cần xác nhận với khách dùng loại ngày nào", không viết "Bản Việt và Anh khác đơn vị ngày"). Trả JSON {"text":"...","flags":[{"id":"<mã tham số>","level":"block|warn|ok","note":"..."}]}');
-    const j = parseJSON(t); const flags = (Array.isArray(j.flags) ? j.flags : []).filter((f) => f && ctList(ct).some((p) => p.id === f.id) && ['block', 'warn', 'ok'].includes(f.level)).map((f) => ({ id: f.id, level: f.level, note: String(f.note || '').slice(0, 160) }));
+    const t = await ai(wf, m, SK.text + 'Bạn là agent hỗ trợ ' + RNAME[CR] + ' duyệt tham số hợp đồng trước khi đặt cấu hình. Tham số ' + (RNAME[ctPrep(wf)] || 'Kế toán') + ' nộp (JSON): ' + JSON.stringify(Object.fromEntries(Object.entries(ct.params || {}).map(([k, x]) => [k, { v: x.v, trang: x.page, tincay: x.c, suaTu: x.editedFrom }]))) + '\nCách dựng bảng kê: ' + JSON.stringify(ct.cfg || {}) + '\nBiểu phí dịch vụ & chiết khấu đã nộp (dùng để tính phí trên bảng kê): ' + (pricingTxt(ct) || 'CHƯA ĐẶT') + '\nKiểm cả biểu phí: so với các tham số và trích dẫn về phí dịch vụ, chiết khấu, VAT phí ở trên. Thêm đúng một cờ id "__prc" cho biểu phí: block khi thiếu loại dịch vụ hợp đồng có nêu, mức hay đơn vị (%, đồng/vé, đồng/booking) khác hợp đồng, bậc chiết khấu sai; warn khi cần lưu ý; ok khi khớp. Nhắc biểu phí trong phần text nếu có vấn đề.\nNguyên tắc công ty: ' + ((wf.rules || {}).soft || []).join('; ') + '\nViết 3–5 câu tiếng Việt: điều cần ' + RNAME[CR] + ' quyết định (ví dụ kỳ bảng kê thực tế khác hợp đồng), giá trị đáng ngờ, điểm cần đối chiếu. Không bịa số. Gắn cờ cho từng tham số đã có giá trị: level "block" khi người duyệt phải quyết định trước khi duyệt (giá trị khác cách đang làm thực tế hoặc mâu thuẫn), "warn" khi cần lưu ý, "ok" khi khớp. note: MỘT câu đầy đủ, dễ hiểu cho kế toán (dưới 35 chữ), nói rõ ở đâu trong hợp đồng, khác hay thiếu thế nào, và cần làm gì; không viết tắt hay cụt (ví dụ viết "Bản tiếng Việt ghi 10 ngày làm việc, bản tiếng Anh ghi 10 days (ngày lịch): cần xác nhận với khách dùng loại ngày nào", không viết "Bản Việt và Anh khác đơn vị ngày"). Trả JSON {"text":"...","flags":[{"id":"<mã tham số>","level":"block|warn|ok","note":"..."}]}');
+    const j = parseJSON(t); const flags = (Array.isArray(j.flags) ? j.flags : []).filter((f) => f && (f.id === '__prc' || ctList(ct).some((p) => p.id === f.id)) && ['block', 'warn', 'ok'].includes(f.level)).map((f) => ({ id: f.id, level: f.level, note: String(f.note || '').slice(0, 160) }));
     await save('contracts/' + d.id, { review: { round: ctRound(ct), text: j.text || '', flags, agent: (roleAgent(wf, CR) || {}).name || '', model: m.name, at: nowISO() } }, true);
   } catch (e) { toast(e.message); } finally { S.busy['cr' + d.id] = 0; render(); }
 };
@@ -1767,7 +1778,7 @@ A['ct-approve'] = async (d) => {
   await save('contracts/' + d.id, { params: P, cfg, status: (wf.options && wf.options.stage2 === false) || !findStep(wf, (x) => x.kind === 'config' || x.kind === 'activate') ? 'active' : 'approved', approvedBy: S.me.id, history: ctAgMark(pushHist(ct.history, 'duyệt tham số', note), ct) }, true);
   clearDrafts(['pv-', 'cf-']); logEv(ct.wf, 'duyệt tham số hợp đồng', ctName(ct), ct.id); setTimeout(() => { const c3 = ctOf(ct.id); if (c3 && c3.status === 'approved' && !((c3.config || {}).proposal)) A['cfg-propose']({ id: ct.id }); }, 800); toast('Đã duyệt, chuyển người thiết lập đặt cấu hình');
 };
-A['ct-return'] = async (d) => { const ct = ctOf(d.id); const PD = ct.pdec || {}; const pre = Object.keys(PD).filter((k) => PD[k].v === 'ret').map((k) => ((ctList(ct).find((p) => p.id === k) || {}).k || k) + (PD[k].note ? ': ' + PD[k].note : '')).join('; '); const n = await ask('Trả về ' + (RNAME[ctPrep(wfOf(ct.wf))] || 'Kế toán'), 'Lý do trả về', { btn: 'Trả về', value: pre }); if (!n) return; await save('contracts/' + d.id, { status: 'returned', returnNote: n, pdec: {}, history: ctAgMark(pushHist(ct.history, 'trả về', n), ct) }, true); logEv(ct.wf, 'trả về hợp đồng', n, ct.id); };
+A['ct-return'] = async (d) => { const ct = ctOf(d.id); const PD = ct.pdec || {}; const pre = Object.keys(PD).filter((k) => PD[k].v === 'ret').map((k) => pLabel(ct, k) + (PD[k].note ? ': ' + PD[k].note : '')).join('; '); const n = await ask('Trả về ' + (RNAME[ctPrep(wfOf(ct.wf))] || 'Kế toán'), 'Lý do trả về', { btn: 'Trả về', value: pre }); if (!n) return; await save('contracts/' + d.id, { status: 'returned', returnNote: n, pdec: {}, history: ctAgMark(pushHist(ct.history, 'trả về', n), ct) }, true); logEv(ct.wf, 'trả về hợp đồng', n, ct.id); };
 const cfgSave = async (ct, patch) => save('contracts/' + ct.id, { config: Object.assign({}, ct.config || {}, patch) }, true);
 A['cfg-propose'] = async (d) => {
   const ct = ctOf(d.id); const wf = wfOf(ct.wf); const st = findStep(wf, (x) => x.kind === 'config') || { role: 'ketoan' }; const r = st.role === 'admin' ? 'ketoan' : st.role;
@@ -3469,7 +3480,7 @@ async function runGateCt(id, rd) {
   await save('contracts/' + id, { gateLock: { r: '', round: rd, at: nowISO(), by: S.me.id } }, true);
   const t0 = Date.now(); await A['ct-review']({ id }); const c = ctOf(id); const w = wfOf(c.wf); const ag = roleAgent(w, ctRole(w));
   const rv = c.review; const okRv = rv && rv.at && Date.parse(rv.at) >= t0 - 5000; const blk = okRv ? (rv.flags || []).filter((f) => f.level === 'block') : []; const n = c.gateN || 0;
-  const pk = (f) => ((ctList(c).find((p) => p.id === f.id) || {}).k || f.id) + (f.note ? ': ' + f.note : '');
+  const pk = (f) => pLabel(c, f.id) + (f.note ? ': ' + f.note : '');
   const base = { round: rd, at: nowISO(), agentId: ag ? ag.id : null, agentName: ag ? ag.name : '', from: { status: c.status } };
   if (blk.length && n < GATE_MAX) { const note = blk.map((f) => '• ' + pk(f)).join('\n'); await save('contracts/' + id, { status: 'returned', returnNote: 'Agent ' + base.agentName + ' trả về: ' + note, pdec: {}, gateN: n + 1, gate: Object.assign(base, { v: 'ret', note, round: String(+rd + 1) }), history: pushHist(c.history, 'agent trả về', note) }, true); logEv(c.wf, 'agent sàng lọc trả về hợp đồng', ctName(c) + ': ' + note, id); }
   else { await save('contracts/' + id, { gate: Object.assign(base, { v: 'fwd', note: !okRv ? 'Agent chưa rà được, chuyển thẳng cho người' : blk.length ? 'Agent đã trả về ' + n + ' lần; lần này chuyển cho người quyết' : 'Không có tham số cần chặn' }) }, true); logEv(c.wf, 'agent sàng lọc chuyển tiếp hợp đồng', ctName(c), id); }
@@ -4577,17 +4588,18 @@ A['prc-gsvc'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) re
 A['prc-gnone'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; g.none = !g.none; if (!g.none && !g.tiers.length) g.tiers.push({ from: '0', rate: '' }); render(); };
 A['prc-tier-add'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; g.none = false; const last = g.tiers[g.tiers.length - 1]; g.tiers.push({ from: last ? '' : '0', rate: '' }); render(); };
 A['prc-tier-rm'] = (d) => { const w = prcW(d); const g = w.groups[+d.i]; if (!g) return; g.tiers.splice(+d.k, 1); render(); };
-A['prc-save'] = async (d) => {
-  const ct = ctOf(d.id); const w = prcSync(ct); const out = prcClean(w);
+async function prcPersist(ct, quiet) {
+  const w = prcSync(ct); const out = prcClean(w);
   const bad = PRC_FEES.filter(([fk]) => { const f = out.fees[fk]; return f && (f.val < 0 || (f.unit === 'pct' && f.val > 100)); }).map(([fk]) => prcFeeName(fk))
     .concat(out.groups.filter((g) => g.tiers.some((t) => t.rate < 0 || t.rate > 100)).map((g) => 'chiết khấu ' + g.svcs.map(prcSvcName).join(' + ')));
-  if (bad.length) return toast('Kiểm lại mức: ' + bad.join(', ') + ' (% từ 0 đến 100, không âm)');
+  if (bad.length) { toast('Kiểm lại mức: ' + bad.join(', ') + ' (% từ 0 đến 100, không âm)'); return false; }
   const prev = prcOf(ct); out.at = nowISO(); out.by = S.me.id;
   const txt = pricingTxt(Object.assign({}, ct, { pricing: out }));
   await save('contracts/' + ct.id, { pricing: out, history: pushHist(ct.history, prev ? 'sửa phí dịch vụ và chiết khấu' : 'đặt phí dịch vụ và chiết khấu', txt.slice(0, 500)) }, true);
   logEv(ct.wf, prev ? 'sửa phí dịch vụ và chiết khấu' : 'đặt phí dịch vụ và chiết khấu', ctName(ct), ct.id);
-  prcClear(d.id); toast('Đã lưu cho ' + ctName(ct)); render();
-};
+  prcClear(ct.id); if (!quiet) { toast('Đã lưu cho ' + ctName(ct)); render(); } return true;
+}
+A['prc-save'] = async (d) => { await prcPersist(ctOf(d.id)); };
 const PRC_JSON = '{"fees":{"ks_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"page":number|null,"quote":"..."},"ks_qt":{...},"vmb_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"basis":"ticket|booking"},"vmb_sea":{...},"vmb_euro":{...},"xe":{...}},"groups":[{"svcs":["ks","vmb","xe"],"none":bool,"vatNd":number|null,"vatQt":number|null,"tiers":[{"from":number,"rate":number}],"page":number|null,"quote":"..."}],"note":"điều/phụ lục đã dùng"}';
 const PRC_RULE = '\nfees: phí dịch vụ ĐÃ GỒM VAT. unit pct = % giá trị (2 nghĩa là 2%), vnd = số đồng; vé máy bay vnd thì basis ticket = mỗi vé (mỗi khách mỗi chiều), booking = mỗi booking. ks_nd/ks_qt = khách sạn nội địa/quốc tế; vmb_nd = vé nội địa; vmb_sea = vé quốc tế Đông Nam Á, Đông Bắc Á; vmb_euro = vé Âu, Úc, Mỹ, Canada (hợp đồng chỉ ghi "quốc tế" thì điền cả vmb_sea và vmb_euro); xe = xe mọi chuyến. Hợp đồng ghi rõ không thu phí thì val 0. Không thấy thì bỏ mục đó khỏi JSON.'
   + '\ngroups: chiết khấu theo tổng chi tiêu trong một kỳ bảng kê. Mỗi nhóm gồm các dịch vụ xét chung một mốc (ks, vmb, xe; mỗi dịch vụ chỉ ở một nhóm). tiers: from = mốc chi tiêu (đồng) bắt đầu bậc, bậc đầu from 0; rate = % chiết khấu. Chiết khấu một mức không bậc thì một bậc from 0. Hợp đồng ghi rõ không chiết khấu thì none true. Không thấy thì groups rỗng. Không bịa. Phụ lục sửa đổi thì lấy theo phụ lục.';
