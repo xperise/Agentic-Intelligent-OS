@@ -37,6 +37,13 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Agent sàng lọc trả về: chỉ Kế toán quyết (Nộp lại, giữ nguyên)**
+  - Bỏ nút "Kéo lại / Huỷ trả về của agent" của người duyệt (hợp đồng và bảng kê). Người duyệt chỉ xem trạng thái và đủ lý do (agent trả về vì sao, kế toán giữ nguyên vì sao).
+  - Bảng kê: thẻ agent trả về có nút **Nộp lại, giữ nguyên** (`st-keep`, vai Kế toán).
+    - Hỏi lý do, nộp lại vào chuỗi duyệt; `gate[vai].v='fwd'` kèm lý do.
+    - `gateKeep[vai] = {nRet}`: `gateKept` bỏ qua sàng lọc vai đó cho tới lần trả về sau. Ghi "nộp lại, giữ nguyên" vào lịch sử.
+  - Hợp đồng: như mục trước (`ct-submit` khi không sửa giá trị).
+
 - 2026-12-18 — Đổi nút "Kéo lại: đưa về người duyệt / … quyết" thành **"Huỷ trả về của agent, để <vai> tự duyệt"** (có chú thích khi rê chuột); hộp hỏi lý do: "Vì sao bạn tự duyệt thay vì để kế toán sửa?". Áp dụng cho hợp đồng và bảng kê.
 
 - 2026-12-18 — **Nộp lại hợp đồng, giữ nguyên thông tin**

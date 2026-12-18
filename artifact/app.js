@@ -3424,12 +3424,15 @@ const gateOn = (w, r) => !!(w && ((w.gate || {}).st || {})[r]);
 const gateCtOn = (w) => !!(w && (w.gate || {}).ct);
 const gateBusy = {}; let gateT = 0;
 const lockFresh = (lk, round, r) => lk && lk.round === round && (lk.r || '') === (r || '') && Date.now() - Date.parse(lk.at) < 180000;
+/* kế toán đã "Nộp lại, giữ nguyên" sau khi agent sàng lọc vai r trả về: agent vai r không sàng lọc lại cho tới lần trả về sau */
+const nReturns = (s) => (s.approvals || []).filter((a) => /trả về/.test(a.act || '')).length;
+const gateKept = (s, r) => { const k = (s.gateKeep || {})[r]; return !!(k && k.nRet === nReturns(s)); };
 function gateTick() {
   if (!S.me || !sample || !db || !S.ready) return;
   for (const s of S.sts) {
     const r = atRole(s); if (!REVIEWING.includes(s.status) || !r) continue; const w = wfOf(s.wf); if (!w || w.status !== 'active' || !gateOn(w, r)) continue;
     const ag = roleAgent(w, r); if (!ag || !canAct(w, r)) continue; const rd = stRound(s); const g = (s.gate || {})[r];
-    if ((g && g.round === rd) || lockFresh(s.gateLock, rd, r) || gateBusy[s.id]) continue;
+    if ((g && g.round === rd) || lockFresh(s.gateLock, rd, r) || gateBusy[s.id] || gateKept(s, r)) continue;
     gateBusy[s.id] = 1; runGateSt(s.id, r, rd).catch(() => {}).finally(() => { delete gateBusy[s.id]; }); return;
   }
   for (const c of S.cts) {
@@ -3470,19 +3473,28 @@ async function runGateCt(id, rd) {
 }
 function gateBanner(s) {
   const w = wfOf(s.wf); const r = atRole(s); const out = [];
-  if (REVIEWING.includes(s.status) && r && gateOn(w, r) && roleAgent(w, r) && !(((s.gate || {})[r] || {}).round === stRound(s))) out.push('<div class="alert ai small"><b>' + esc(roleAgent(w, r).name) + ' đang sàng lọc trước khi tới ' + esc(RNAME[r]) + '.</b> ' + (canAct(w, r) ? 'Agent chạy khi trang đang mở. Bạn vẫn duyệt hoặc trả về trực tiếp được.' : '') + '</div>');
+  if (REVIEWING.includes(s.status) && r && gateOn(w, r) && roleAgent(w, r) && !gateKept(s, r) && !(((s.gate || {})[r] || {}).round === stRound(s))) out.push('<div class="alert ai small"><b>' + esc(roleAgent(w, r).name) + ' đang sàng lọc trước khi tới ' + esc(RNAME[r]) + '.</b> ' + (canAct(w, r) ? 'Agent chạy khi trang đang mở. Bạn vẫn duyệt hoặc trả về trực tiếp được.' : '') + '</div>');
   Object.entries(s.gate || {}).filter(([, g]) => g.v === 'ret' || g.v === 'fwd').sort((a, b) => String(b[1].at).localeCompare(String(a[1].at))).slice(0, 1).forEach(([gr, g]) => {
     const ag = S.agents.find((x) => x.id === g.agentId); const canUndo = g.v === 'ret' && g.to && ((ag && ag.owner === S.me.id) || canAct(w, gr)) && (g.to === 'ketoan' ? s.status === 'returned' : (s.status === 'review' && s.at === g.to));
-    out.push('<div class="alert ' + (g.v === 'ret' ? 'err' : 'ok') + ' small"><b>' + (g.v === 'ret' ? 'Bị trả về ở bước ' + esc((stepCode(w, gr) ? stepCode(w, gr) + ' ' : '') + (RNAME[gr] || gr)) + '</b> · agent sàng lọc ' + esc(g.agentName) + ' trả về ' + esc(RNAME[g.to] || 'bước trước') : esc(g.agentName) + ' (' + esc(RNAME[gr] || gr) + ') đã sàng lọc, chuyển tới người</b>') + ' · ' + tshow(g.at) + '<div style="margin-top:4px;white-space:pre-line">' + (g.v === 'ret' ? '<b>Lý do:</b>\n' : '') + esc(String(g.note || '').replace(/^Agent [^:]*trả về:\s*/, '')) + '</div>' + (canUndo ? '<div class="row" style="margin-top:6px"><button class="btn sm" data-a="gate-undo" data-id="' + s.id + '" data-r="' + gr + '" title="Huỷ quyết định trả về của agent; bảng kê về thẳng bước duyệt, người duyệt tự quyết, kế toán không phải nộp lại">Huỷ trả về của agent, để ' + esc(RNAME[gr]) + ' tự duyệt</button></div>' : '') + '</div>');
+    out.push('<div class="alert ' + (g.v === 'ret' ? 'err' : 'ok') + ' small"><b>' + (g.v === 'ret' ? 'Bị trả về ở bước ' + esc((stepCode(w, gr) ? stepCode(w, gr) + ' ' : '') + (RNAME[gr] || gr)) + '</b> · agent sàng lọc ' + esc(g.agentName) + ' trả về ' + esc(RNAME[g.to] || 'bước trước') : esc(g.agentName) + ' (' + esc(RNAME[gr] || gr) + ') đã sàng lọc, chuyển tới người</b>') + ' · ' + tshow(g.at) + '<div style="margin-top:4px;white-space:pre-line">' + (g.v === 'ret' ? '<b>Lý do:</b>\n' : '') + esc(String(g.note || '').replace(/^Agent [^:]*trả về:\s*/, '')) + '</div>' + (g.v === 'ret' && s.status === 'returned' && g.to === 'ketoan' && acts(w, 'ketoan') ? '<div class="small" style="margin-top:6px">Sửa rồi nộp lại trong khung Nộp. Nếu thông tin đã đúng: bấm <b>Nộp lại, giữ nguyên</b> và ghi lý do; bảng kê tới thẳng ' + esc(RNAME[gr] || 'người duyệt') + ', agent không trả về lại.</div><div class="row" style="margin-top:6px"><button class="btn sm pri" data-a="st-keep" data-id="' + s.id + '" data-r="' + gr + '">Nộp lại, giữ nguyên</button></div>' : '') + '</div>');
   });
   return out.join('');
 }
 function gateBannerCt(c) {
   const w = wfOf(c.wf); const g = c.gate; const out = [];
   if (c.status === 'submitted' && gateCtOn(w) && roleAgent(w, ctRole(w)) && !(g && g.round === ctRound(c))) out.push('<div class="alert ai small"><b>' + esc(roleAgent(w, ctRole(w)).name) + ' đang sàng lọc tham số trước khi tới ' + esc(RNAME[ctRole(w)]) + '.</b></div>');
-  if (g && (g.v === 'ret' || g.v === 'fwd')) { const ag = S.agents.find((x) => x.id === g.agentId); const canUndo = g.v === 'ret' && c.status === 'returned' && ((ag && ag.owner === S.me.id) || canAct(w, ctRole(w))); out.push('<div class="alert ' + (g.v === 'ret' ? 'err' : 'ok') + ' small"><b>' + (g.v === 'ret' ? 'Bị trả về ở bước ' + esc(ctCode(w) + ' ' + (RNAME[ctRole(w)] || '')) + '</b> · agent sàng lọc ' + esc(g.agentName) + ' trả về Kế toán' : esc(g.agentName) + ' đã sàng lọc, chuyển tới người</b>') + ' · ' + tshow(g.at) + '<div style="margin-top:4px;white-space:pre-line">' + (g.v === 'ret' ? '<b>Lý do:</b>\n' : '') + esc(String(g.note || '').replace(/^Agent [^:]*trả về:\s*/, '')) + '</div>' + (g.v === 'ret' && c.status === 'returned' && acts(w, 'ketoan') ? '<div class="small" style="margin-top:6px">Sửa tham số rồi nộp lại. Nếu thông tin đã đúng: bấm <b>Nộp lại, giữ nguyên</b> và ghi lý do; hồ sơ chuyển thẳng cho ' + esc(RNAME[ctRole(w)] || 'người duyệt') + ', agent không trả về lại.</div>' : '') + '<div class="row" style="margin-top:6px;gap:6px">' + (g.v === 'ret' && c.status === 'returned' && acts(w, 'ketoan') ? '<button class="btn sm pri" data-a="ct-submit" data-id="' + c.id + '">Nộp lại, giữ nguyên</button>' : '') + (canUndo ? '<button class="btn sm" data-a="gate-undo-ct" data-id="' + c.id + '" title="Huỷ quyết định trả về của agent; hồ sơ về thẳng bước duyệt, người duyệt tự quyết, kế toán không phải nộp lại">Huỷ trả về của agent, để ' + esc(RNAME[ctRole(w)] || 'người duyệt') + ' tự duyệt</button>' : '') + '</div></div>'); }
+  if (g && (g.v === 'ret' || g.v === 'fwd')) { const ag = S.agents.find((x) => x.id === g.agentId); const canUndo = g.v === 'ret' && c.status === 'returned' && ((ag && ag.owner === S.me.id) || canAct(w, ctRole(w))); out.push('<div class="alert ' + (g.v === 'ret' ? 'err' : 'ok') + ' small"><b>' + (g.v === 'ret' ? 'Bị trả về ở bước ' + esc(ctCode(w) + ' ' + (RNAME[ctRole(w)] || '')) + '</b> · agent sàng lọc ' + esc(g.agentName) + ' trả về Kế toán' : esc(g.agentName) + ' đã sàng lọc, chuyển tới người</b>') + ' · ' + tshow(g.at) + '<div style="margin-top:4px;white-space:pre-line">' + (g.v === 'ret' ? '<b>Lý do:</b>\n' : '') + esc(String(g.note || '').replace(/^Agent [^:]*trả về:\s*/, '')) + '</div>' + (g.v === 'ret' && c.status === 'returned' && acts(w, 'ketoan') ? '<div class="small" style="margin-top:6px">Sửa tham số rồi nộp lại. Nếu thông tin đã đúng: bấm <b>Nộp lại, giữ nguyên</b> và ghi lý do; hồ sơ chuyển thẳng cho ' + esc(RNAME[ctRole(w)] || 'người duyệt') + ', agent không trả về lại.</div>' : '') + '<div class="row" style="margin-top:6px;gap:6px">' + (g.v === 'ret' && c.status === 'returned' && acts(w, 'ketoan') ? '<button class="btn sm pri" data-a="ct-submit" data-id="' + c.id + '">Nộp lại, giữ nguyên</button>' : '') + '' + '</div></div>'); }
   return out.join('');
 }
+A['st-keep'] = async (d) => {
+  const s = stOf(d.id); const w = wfOf(s.wf); if (!acts(w, 'ketoan') || s.status !== 'returned') return;
+  const n = await ask('Nộp lại, giữ nguyên thông tin', 'Vì sao thông tin đã đúng? (gửi kèm cho ' + (RNAME[d.r] || 'người duyệt') + ')', { btn: 'Nộp lại' }); if (!n) return;
+  const X = stState(s); const ch = chainOf(w, Object.assign({}, s, { totals: X.T, openErr: X.openErr })); const first = ch[0];
+  const G = Object.assign({}, s.gate || {}); if (G[d.r]) G[d.r] = Object.assign({}, G[d.r], { v: 'fwd', at: nowISO(), note: 'Kế toán giữ nguyên thông tin agent đã trả về. Lý do: ' + n });
+  const K = Object.assign({}, s.gateKeep || {}); K[d.r] = { nRet: nReturns(s), note: n, by: S.me.id, at: nowISO() };
+  await save('statements/' + d.id, { status: first ? 'review' : 'approved', at: first ? first.role : null, totals: X.T, returnNote: '', gate: G, gateKeep: K, approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'nộp lại, giữ nguyên', note: n, at: nowISO() }]) }, true);
+  logEv(s.wf, 'nộp lại bảng kê, giữ nguyên', stLabel(s) + ' · ' + n, d.id); toast('Đã nộp lại; bảng kê tới thẳng ' + (RNAME[(first || {}).role] || 'người duyệt'));
+};
 A['gate-undo'] = async (d) => { const s = stOf(d.id); const g = (s.gate || {})[d.r]; if (!g || !g.from) return; const n = await ask('Huỷ trả về của agent', 'Vì sao bạn tự duyệt thay vì để kế toán sửa? (ghi vào nhật ký)', { btn: 'Huỷ trả về' }); if (!n) return;
   const rd2 = ((s.approvals || []).length + 1) + '.' + (s.version || 1);
   const G = Object.assign({}, s.gate, { [d.r]: Object.assign({}, g, { v: 'undone', round: rd2, undoBy: S.me.id, undoAt: nowISO() }) });
