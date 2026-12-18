@@ -23,6 +23,9 @@
     },
     "api/members.js": {
       "maxDuration": 60
+    },
+    "api/uts.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

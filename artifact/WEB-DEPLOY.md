@@ -37,6 +37,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Bản web gọi Uts MCP qua máy chủ**
+  - API mới `api/uts.js`: người đã đăng nhập gửi `{tool, input}`. Chỉ cho 4 công cụ chỉ đọc (`corporate_terms`, `corporate_statement_periods`, `flight_statement`, `hotel_statement`). Máy chủ gọi Uts MCP kiểu Streamable HTTP (initialize → tools/call, đọc được JSON hoặc SSE, giữ `mcp-session-id`) và trả `{payload}`.
+  - Biến môi trường Vercel: **`UTS_MCP_URL`** (địa chỉ máy chủ Uts MCP) và **`UTS_MCP_TOKEN`** (khoá Bearer, bỏ trống nếu máy chủ không cần). Thiếu URL thì trang báo "Bản web chưa cấu hình Uts MCP" và hướng dẫn tải file gốc.
+  - Shim: `mcp.callTool` với server chứa "uts" chuyển sang `/api/uts`. `vercel.json` thêm `api/uts.js` (60s).
+  - Artifact claude.ai không đổi: vẫn dùng connector "Uts MCP" đã khai báo.
+
 - 2026-12-18 — `retBanner` tìm mã bước theo vai trong các chặng (ưu tiên chặng 3 bước duyệt), ghi "Bị trả về ở bước 3.3 CEO". SOP vận hành (kèm ảnh) ở `sop/` trong repo và artifact riêng.
 
 - 2026-12-18 — **Uts MCP khi tạo bảng kê; kỳ linh hoạt; System Assistant + skill hệ thống; agent riêng mỗi người; Trò chuyện (tiêu đề, Trợ lý, dán ảnh); Agents/Skills (lọc workflow, danh sách); skill cập nhật qua diễn giải; trả về ghi rõ bước; kết quả agent dễ đọc; thông tin booking**

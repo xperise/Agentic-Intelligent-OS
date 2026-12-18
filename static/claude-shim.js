@@ -783,6 +783,13 @@
   const mcp = {
     callTool: async (server, tool, input) => {
       await ready;
+      /* Uts MCP: gọi qua máy chủ (/api/uts), máy chủ giữ địa chỉ và khoá */
+      if (/uts/i.test(String(server))) {
+        const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;
+        let r; try { r = await window.fetch('/api/uts', { method: 'POST', headers, body: JSON.stringify({ tool, input: input || {} }) }); } catch (e) { throw err('network', 'Không kết nối được máy chủ để gọi Uts.'); }
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw err(j.code || 'uts_error', j.error || ('Lỗi gọi Uts (' + r.status + ')'));
+        return { payload: j.payload };
+      }
       if (String(server).toLowerCase() !== 'gmail' || tool !== 'send_message') throw err('unsupported_tool', 'Bản web chưa hỗ trợ ' + server + '.' + tool);
       const j = await mailApi('send', input || {}, true);
       return { payload: { id: j.id || '', threadId: j.threadId || '', from: j.from || '' } };
