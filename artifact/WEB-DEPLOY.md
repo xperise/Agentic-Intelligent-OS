@@ -37,6 +37,8 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — `retBanner` tìm mã bước theo vai trong các chặng (ưu tiên chặng 3 bước duyệt), ghi "Bị trả về ở bước 3.3 CEO". SOP vận hành (kèm ảnh) ở `sop/` trong repo và artifact riêng.
+
 - 2026-12-18 — **Uts MCP khi tạo bảng kê; kỳ linh hoạt; System Assistant + skill hệ thống; agent riêng mỗi người; Trò chuyện (tiêu đề, Trợ lý, dán ảnh); Agents/Skills (lọc workflow, danh sách); skill cập nhật qua diễn giải; trả về ghi rõ bước; kết quả agent dễ đọc; thông tin booking**
   - Uts MCP (`utsCall`, `utsAll`, `utsCorp`, `utsFetchRaw`; connector claude.ai `window.claude.use('mcp')`, tên server thử `Uts MCP` / `Uts_MCP` / …):
     - Tạo bảng kê: chọn khách + **Từ ngày / Đến ngày**. Có nút "Lấy kỳ của khách từ hệ thống" (`corporate_statement_periods`), nhanh theo tháng (cả tháng / đợt 1 / đợt 2), sửa tay được (kỳ 21→20, đợt 1 là 1–14…). Không còn cứng 1–15 / 16–cuối.
