@@ -37,6 +37,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — Lấy dữ liệu Uts (`utsFetchRaw`) theo **đúng khoảng Từ ngày – Đến ngày** đã chọn (bỏ nới ±7 ngày). Ngày lọc theo "Cách dựng bảng kê" của khách (`cfg.flightBy` / `cfg.hotelBy`), chưa đặt thì theo điều khoản back-office. Tên nguồn ghi rõ khoảng ngày và lọc theo ngày nào.
 - 2026-12-18 — **Trang hợp đồng: bảng tham số rộng hết khung, duyệt hàng loạt**
   - Bảng tham số và thẻ phí rộng hết khung; "Bản gốc" nằm trên dạng gọn. Bấm một trang thì mới chia 2 cột để xem trang (cột phải dính khi cuộn), có nút "Đóng trang, mở rộng bảng" (`A.pg` với p=0).
   - Bước duyệt tham số: nút "Duyệt hàng loạt n mục khớp" (có giá trị, agent không gắn cờ hoặc báo khớp, chưa quyết, ô không bị sửa) và "Duyệt n mục lưu ý" (một lý do chung). Thêm nút "Duyệt n mục cần quyết định" (lý do chung bắt buộc, hộp hỏi liệt kê tên các mục). `pdBulk(ct)`, `A['pdec-bulk']`, ghi `pdec[id].bulk = true`.

@@ -1868,16 +1868,19 @@ async function utsFetchRaw(sid) {
   const s = stOf(sid); const ct = ctOf(s.contract) || {};
   S.busy['raw' + sid] = 'Đang tìm khách trên hệ thống Uts…'; render();
   try {
-    const corp = await utsCorp(ct); const t = (ctOf(s.contract).cfg || {}).utsTerms || {};
-    const pad = (iso, n) => { const d = fromIso(iso); d.setDate(d.getDate() + n); return isoDay(d); }; const f0 = pad(s.from, -7), t0 = pad(s.to, 7);
-    S.busy['raw' + sid] = 'Đang lấy vé máy bay của ' + (corp.name || ctName(ct)) + '…'; render();
-    const fl = await utsAll('flight_statement', t.flightBasis === 'check_out_date' ? { corporate_id: corp.id, departure_date_from: f0, departure_date_to: t0, include_personal: true } : { corporate_id: corp.id, booking_date_from: f0, booking_date_to: t0, include_personal: true });
+    const corp = await utsCorp(ct); const cf = ctOf(s.contract).cfg || {}; const t = cf.utsTerms || {};
+    /* lấy đúng khoảng Từ ngày – Đến ngày người tạo chọn, theo ngày lọc của khách (Cách dựng bảng kê; chưa đặt thì theo điều khoản back-office) */
+    const f0 = s.from, t0 = s.to;
+    const fDep = cf.flightBy ? cf.flightBy === 'Ngày checkin/Ngày đi' : t.flightBasis === 'check_out_date';
+    const hBook = cf.hotelBy ? cf.hotelBy === 'Ngày giao dịch' : t.hotelBasis === 'booking_date';
+    S.busy['raw' + sid] = 'Đang lấy vé máy bay của ' + (corp.name || ctName(ct)) + ' (' + dshow(f0) + '–' + dshow(t0) + ')…'; render();
+    const fl = await utsAll('flight_statement', fDep ? { corporate_id: corp.id, departure_date_from: f0, departure_date_to: t0, include_personal: true } : { corporate_id: corp.id, booking_date_from: f0, booking_date_to: t0, include_personal: true });
     S.busy['raw' + sid] = 'Đang lấy khách sạn…'; render();
-    const ho = await utsAll('hotel_statement', t.hotelBasis === 'booking_date' ? { corporate_id: corp.id, booking_date_from: f0, booking_date_to: t0, include_personal: true } : { corporate_id: corp.id, checkout_date_from: f0, checkout_date_to: t0, include_personal: true });
+    const ho = await utsAll('hotel_statement', hBook ? { corporate_id: corp.id, booking_date_from: f0, booking_date_to: t0, include_personal: true } : { corporate_id: corp.id, checkout_date_from: f0, checkout_date_to: t0, include_personal: true });
     const raw = { flight: fl.map(utsFlight), hotel: utsHotels(ho) };
     if (!raw.flight.length && !raw.hotel.length) throw new Error('Hệ thống Uts không có giao dịch nào của khách trong kỳ này');
     S.raw[sid] = raw; const nm = 'Uts MCP · ' + dshow(f0) + '–' + dshow(t0);
-    await save('statements/' + sid, { files: { flight: nm + ' (vé)', hotel: nm + ' (khách sạn)' }, rawRows: { flight: raw.flight.length, hotel: raw.hotel.length }, rawSource: 'uts' }, true);
+    await save('statements/' + sid, { files: { flight: nm + ' (vé theo ' + (fDep ? 'ngày bay' : 'ngày đặt') + ')', hotel: nm + ' (khách sạn theo ' + (hBook ? 'ngày đặt' : 'ngày trả phòng') + ')' }, rawRows: { flight: raw.flight.length, hotel: raw.hotel.length }, rawSource: 'uts' }, true);
     logEv(s.wf, 'lấy dữ liệu từ Uts MCP', raw.flight.length + ' dòng vé, ' + raw.hotel.length + ' dòng khách sạn · ' + (corp.name || ''), sid);
   } catch (e) { toast(e.message || 'Chưa lấy được dữ liệu từ Uts'); S.busy['raw' + sid] = 0; render(); return false; }
   S.busy['raw' + sid] = 0; await agentBuild(sid); return true;
