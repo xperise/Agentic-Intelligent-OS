@@ -756,7 +756,7 @@ function configPanel(ct, wf, can) {
     + (can ? '<div class="row"><span class="small muted">Hạn mức, kỳ bảng kê, phí dịch vụ và chiết khấu: đẩy lên Admin / Beautiful ở phần “Cấu hình lên hệ thống” bên dưới, mục đẩy xong tự đánh dấu. Mục khác đặt tay theo cột "Giá trị đặt" rồi đánh dấu.</span><button class="btn pri sp" data-a="cfg-done" data-id="' + ct.id + '">Đã đọc lại, kích hoạt hợp đồng</button></div>' : '<span class="small muted">Chờ người phụ trách đặt cấu hình.</span>') + '</section>';
 }
 /* ================= cấu hình lên hệ thống: Admin (hạn mức tháng) và Beautiful (Điều khoản DN: kỳ & hoá đơn, phí dịch vụ, chiết khấu) =================
-   Chỉ bản web (máy chủ giữ tài khoản dịch vụ, /api/uts-sys). Giá trị "theo hợp đồng" lấy từ tham số đã duyệt (Chặng 2) và biểu phí của khách.
+   Chỉ bản web (máy chủ giữ tài khoản dịch vụ, /api/uts-sys). Giá trị "theo hợp đồng" lấy từ tham số đã duyệt (params) và biểu phí của khách (pricing); hạn mức có thể giữ theo Admin (sys.keepLimit, có căn cứ).
    Beautiful chỉ thêm phiên bản mới (không sửa, không xoá): phí và chiết khấu gửi đủ bộ, phần hợp đồng không nêu giữ như phiên bản đang có. */
 const SYS_FEE = { ks_nd: ['hotel', 'domestic'], ks_qt: ['hotel', 'international'], vmb_nd: ['flight', 'domestic'], vmb_sea: ['flight', 'sea_nea'], vmb_euro: ['flight', 'euro_aus_us_ca'], xe: ['transport', 'all'] };
 const SYS_SVC = { ks: 'hotel', vmb: 'flight', xe: 'transport' };
@@ -794,12 +794,12 @@ const sysFeeTxt = (r) => !r ? '' : (r.unit === 'percent' ? String(r6(r.amount * 
 const sysGrpTxt = (g) => !g ? '' : (!(g.tiers || []).length ? 'Không chiết khấu' : g.tiers.map((t, i, a) => (i + 1 < a.length ? vnd(t.from) + 'đ – ' + vnd(a[i + 1].from - 1) + 'đ' : 'từ ' + vnd(t.from) + 'đ') + ': ' + g.services.map((s) => String(r6(((t.rates || {})[s] || 0) * 100)).replace('.', ',') + '%').join(' / ')).join(' · ')) + ((g.tiers || []).length ? ' · VAT chiết khấu ' + r6((+g.vat_domestic || 0) * 100) + '% / ' + r6((+g.vat_international || 0) * 100) + '%' : '');
 /* giá trị theo hợp đồng */
 function sysWant(ct) {
-  const it = (ct.config || {}).items || {}; const P = ct.params || {};
-  const lt = it.hanmuc && it.hanmuc.val ? it.hanmuc.val : cfgDefault(ct, 'hanmuc');
-  let limit = sysMoney(lt); if ((!limit || limit < 1000) && P.hanmuc && +P.hanmuc.num > 0) limit = +P.hanmuc.num;
-  const kt = String((it.kybangke && it.kybangke.val) || (P.kybangke && P.kybangke.v) || cfgDefault(ct, 'kybangke') || '');
+  const P = ct.params || {}; const keep = (ct.sys || {}).keepLimit;
+  const lt = (P.hanmuc && P.hanmuc.v) || cfgDefault(ct, 'hanmuc') || '';
+  let limit = P.hanmuc && +P.hanmuc.num > 0 ? +P.hanmuc.num : sysMoney(lt); if (keep && keep.val > 0) limit = keep.val;
+  const kt = String((P.kybangke && P.kybangke.v) || cfgDefault(ct, 'kybangke') || '');
   const p = prcOf(ct);
-  return { limit: limit > 0 ? limit : null, limitTxt: lt || '', cycle: /2\s*(đợt|kỳ)|hai\s*(đợt|kỳ)|nửa tháng|half|15 ngày/i.test(kt) ? 'half_month' : 'monthly', cycleTxt: kt, fees: sysFeeRows(p), p };
+  return { limit: limit > 0 ? limit : null, limitTxt: lt, keep: keep || null, cycle: /2\s*(đợt|kỳ)|hai\s*(đợt|kỳ)|nửa tháng|half|15 ngày/i.test(kt) ? 'half_month' : 'monthly', cycleTxt: kt, fees: sysFeeRows(p), p };
 }
 const sysMst = (ct) => String((((ct.params || {}).mst || {}).v) || '').replace(/\s/g, '');
 const sysNextMonth = () => { const d = today(); return isoDay(new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
@@ -833,25 +833,6 @@ function sysPlan(ct, live) {
   const nSame = B ? [termsSame, !feeDiff, !grpDiff].filter(Boolean).length : 0;
   return { W, cid, A, B, adm, T, FV, RV, terms, termsSame, haveCyc, feeRows, missing, feeDiff, grpRows, grpDiff, eff, effBad, send, nSame };
 }
-/* sau khi đọc hệ thống: mục Chặng 2 đã khớp sẵn (hoặc hợp đồng không nêu, hệ thống giữ như đang có) thì tự đánh dấu; không đè mục người đã đánh dấu */
-function sysAutoTick(ct, L) {
-  if (ct.status !== 'approved') return null;
-  const items = JSON.parse(JSON.stringify((ct.config || {}).items || {})); const rows = new Set(cfgRows(ct).map((x) => x[0])); const at = nowISO(); let n = 0;
-  const tick = (k, val, note) => { if (!rows.has(k) || (items[k] || {}).done) return; items[k] = Object.assign({}, items[k], { done: true, val, src: 'he_thong', old: val, note, at, by: S.me.id }); n++; };
-  if (L.A && L.adm.same) tick('hanmuc', vnd(L.adm.have) + ' đ', 'Khớp sẵn trên Admin');
-  if (L.B && L.termsSame) tick('kybangke', L.terms.statement_cycle === 'half_month' ? '2 đợt/tháng' : '1 đợt/tháng', 'Khớp sẵn trên Beautiful');
-  if (L.B) {
-    const rowOf = (k) => L.feeRows.filter((r) => (k === 'ks_nd' ? r.svc === 'hotel' && r.scope === 'domestic' : k === 'ks_qt' ? r.svc === 'hotel' && r.scope === 'international' : k === 'vmb_nd' ? r.svc === 'flight' && r.scope === 'domestic' : r.svc === 'flight' && r.scope !== 'domestic'));
-    const curG = (L.RV && L.RV.groups) || [];
-    CFG_SVC.forEach(([k]) => { const fr = rowOf(k); const svc = SYS_SVC[k.split('_')[0]];
-      if (fr.length && fr.every((r) => r.want ? r.same : true)) { const t = fr.map((r) => sysFeeTxt(r.want || r.have)).filter(Boolean).join('; '); const none = !fr.some((r) => r.want); const note = none ? 'Hợp đồng không nêu; Beautiful giữ như đang có' : 'Khớp sẵn trên Beautiful';
-        tick(k + '_phi', t.replace(/ · VAT [^;]*/g, '') || 'Không', note); tick(k + '_vatphi', fr.map((r) => String(r6(((r.want || r.have).vat_rate || 0) * 100)) + '%').filter((v, i, a) => a.indexOf(v) === i).join('; '), note); }
-      else if (!fr.length && !Object.keys(L.W.fees).some((x) => x.indexOf(svc + '/') === 0)) tick(k + '_phi', 'Không', 'Hợp đồng không nêu; Beautiful chưa cấu hình dịch vụ này');
-      const gr = L.grpRows.find((r) => r.want.services.includes(svc)); const cg = curG.find((g) => (g.services || []).includes(svc));
-      if (gr ? gr.same : true) tick(k + '_ck', gr ? sysGrpTxt(gr.want) : cg ? sysGrpTxt(cg) : 'Không', gr ? 'Khớp sẵn trên Beautiful' : 'Hợp đồng không nêu; Beautiful giữ như đang có'); });
-  }
-  return n ? { items, n } : null;
-}
 const sysChip = (same, txtSame, txtDiff) => same == null ? tag('Chưa kiểm', '') : same ? tag(txtSame || 'Đã khớp', 'ok') : tag(txtDiff || 'Khác', 'warn');
 function sysPanel(ct, wf, can) {
   const id = ct.id; const sy = ct.sys || {}; const live = (S.sysLive || {})[id]; const busy = S.busy['sys' + id];
@@ -874,10 +855,10 @@ function sysPanel(ct, wf, can) {
   const admRows = [['Hạn mức tháng (Monthly limit)', L.adm.want != null ? vnd(L.adm.want) + ' đ' : '<span class="muted">Hợp đồng không nêu</span>', L.A ? (L.adm.noContract ? '<span class="muted">Chưa có hợp đồng trên Admin</span>' : L.adm.have != null ? vnd(L.adm.have) + ' đ' : '<span class="muted">Chưa đặt</span>') : '—', live ? sysChip(L.adm.same) : '']];
   const admBox = '<div class="col" style="gap:8px"><div class="row"><b>Trang Admin</b><a class="small sp" href="' + SYS_ADMIN_URL(sy.cid) + '" target="_blank" rel="noopener">Mở trang Admin ↗</a></div>'
     + (live && !L.A ? err(live.admin) : '')
-    + '<div class="tw"><table><thead><tr><th>Tham số</th><th>' + (/^Giữ trên Admin/.test(((((ct.config || {}).items || {}).hanmuc) || {}).note || '') ? 'Giá trị đặt' : 'Theo hợp đồng') + '</th><th>Trên Admin</th><th></th></tr></thead><tbody>' + admRows.map((r) => '<tr><td>' + r[0] + '</td><td><b>' + r[1] + '</b></td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>').join('') + '</tbody></table></div>'
+    + '<div class="tw"><table><thead><tr><th>Tham số</th><th>' + (L.W.keep ? 'Giá trị đặt' : 'Theo hợp đồng') + '</th><th>Trên Admin</th><th></th></tr></thead><tbody>' + admRows.map((r) => '<tr><td>' + r[0] + '</td><td><b>' + r[1] + '</b></td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>').join('') + '</tbody></table></div>'
     + (L.A && L.A.credit ? '<div class="small muted">Để tham khảo · Credit Information: hạn mức ' + (L.A.credit.monthly_limit != null ? vnd(L.A.credit.monthly_limit) + ' đ' : '—') + ', nợ tối đa ' + (L.A.credit.max_debt != null ? vnd(L.A.credit.max_debt) + ' đ' : '—') + ' (không đổi)</div>' : '')
     + ((((ct.params || {}).hanmuc || {}).v || L.W.limitTxt) ? '<div class="small muted">Hợp đồng: “' + esc(String(((ct.params || {}).hanmuc || {}).v || L.W.limitTxt).slice(0, 120)) + '”</div>' : '')
-    + (/^Giữ trên Admin/.test(((((ct.config || {}).items || {}).hanmuc) || {}).note || '') ? '<div class="small">' + tag('Giữ trên Admin', 'info') + ' ' + esc(ct.config.items.hanmuc.note.replace(/^Giữ trên Admin: /, '')) + ' · ' + esc(pname(ct.config.items.hanmuc.by)) + '</div>' : '')
+    + (L.W.keep ? '<div class="row small" style="gap:6px">' + tag('Giữ trên Admin', 'info') + '<span>' + esc(L.W.keep.why) + ' · ' + esc(pname(L.W.keep.by)) + ' · ' + tshow(L.W.keep.at) + '</span>' + (can ? '<button class="btn ghost sm" data-a="sys-unkeep" data-id="' + id + '">Về theo hợp đồng</button>' : '') + '</div>' : '')
     + (can && L.A && !L.adm.same && L.adm.want && !L.adm.noContract ? '<div class="row">' + (L.adm.have ? '<button class="btn sp" data-a="sys-keep" data-id="' + id + '" title="Hạn mức trên Admin đã được điều chỉnh có căn cứ (ví dụ văn bản thông báo): giữ nguyên, ghi lý do">Giữ ' + vnd(L.adm.have) + ' đ trên Admin</button>' : '') + '<button class="btn pri' + (L.adm.have ? '' : ' sp') + '" data-a="sys-push" data-id="' + id + '" data-t="admin"' + (busy ? ' disabled' : '') + '>' + (busy === 'admin' ? 'Đang đẩy…' : 'Đẩy hạn mức lên Admin') + '</button></div>' : '') + '</div>';
   /* Beautiful */
   const B = L.B; const ro = !can;
@@ -1989,10 +1970,12 @@ const sysConfirm = (html, btn) => new Promise((res) => { let done = false;
   modal(html + '<div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">' + esc(btn) + '</button></div>', (a, m, close) => { if (a === 'ok') { done = true; close(); res(true); } });
   const obs = new MutationObserver(() => { if (!document.body.contains($('#sysok'))) { obs.disconnect(); if (!done) res(false); } }); obs.observe($('#layer'), { childList: true }); });
 A['sys-keep'] = async (d) => { const ct = ctOf(d.id); const live = (S.sysLive || {})[d.id]; if (!ct || !live) return; const L = sysPlan(ct, live); if (L.adm.have == null) return;
-  const why = await ask('Giữ hạn mức ' + vnd(L.adm.have) + ' đ trên Admin', 'Căn cứ giữ khác hợp đồng (' + vnd(L.adm.want) + ' đ), ví dụ văn bản điều chỉnh số…', { btn: 'Giữ và đánh dấu đã đặt' }); if (!why) return;
-  const items = JSON.parse(JSON.stringify((ct.config || {}).items || {})); items.hanmuc = Object.assign({}, items.hanmuc, { done: true, val: vnd(L.adm.have) + ' đ', src: 'nguoi', old: vnd(L.adm.have) + ' đ', note: 'Giữ trên Admin: ' + why, at: nowISO(), by: S.me.id });
-  await save('contracts/' + ct.id, { config: Object.assign({}, ct.config || {}, { items, started: true }), history: pushHist(ct.history, 'giữ hạn mức trên Admin', vnd(L.adm.have) + ' đ: ' + why) }, true);
-  logEv(ct.wf, 'giữ hạn mức trên Admin', ctName(ct) + ': ' + vnd(L.adm.have) + ' đ (' + why + ')', ct.id); toast('Đã giữ hạn mức trên Admin và đánh dấu đã đặt');
+  const why = await ask('Giữ hạn mức ' + vnd(L.adm.have) + ' đ trên Admin', 'Căn cứ giữ khác hợp đồng (' + vnd(L.adm.want) + ' đ), ví dụ văn bản điều chỉnh số…', { btn: 'Giữ hạn mức này' }); if (!why) return;
+  await save('contracts/' + ct.id, { sys: Object.assign({}, ct.sys, { keepLimit: { val: L.adm.have, why, by: S.me.id, at: nowISO() } }), history: pushHist(ct.history, 'giữ hạn mức trên Admin', vnd(L.adm.have) + ' đ: ' + why) }, true);
+  logEv(ct.wf, 'giữ hạn mức trên Admin', ctName(ct) + ': ' + vnd(L.adm.have) + ' đ (' + why + ')', ct.id); toast('Đã giữ hạn mức trên Admin');
+  A['sys-read']({ id: ct.id, quiet: 1 }); };
+A['sys-unkeep'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; const k = (ct.sys || {}).keepLimit; if (!k) return;
+  await save('contracts/' + ct.id, { sys: Object.assign({}, ct.sys, { keepLimit: null }), history: pushHist(ct.history, 'bỏ giữ hạn mức trên Admin, về theo hợp đồng') }, true);
   A['sys-read']({ id: ct.id, quiet: 1 }); };
 A['sys-pick'] = (d) => { if (d.v === '0') delete S.draft['sys-pick-' + d.id]; else S.draft['sys-pick-' + d.id] = 1; render(); };
 A['sys-find'] = async (d) => { const q = String(($('#sys-q-' + d.id) || {}).value || '').trim(); if (!q) return toast('Nhập tên hoặc mã số thuế');
@@ -2008,9 +1991,7 @@ A['sys-read'] = async (d) => { const ct = ctOf(d.id); if (!ct || !(ct.sys || {})
     const j = await sysCall('read', { corporate_id: ct.sys.cid }); S.sysLive = S.sysLive || {}; S.sysLive[id] = j;
     const L = sysPlan(ct, j); const snap = { at: j.at, admin: L.A ? (L.adm.same ? 'ok' : 'diff') : 'err', beau: L.B ? (L.nSame === 3 ? 'ok' : 'diff') : 'err', nSame: L.nSame };
     const o = (ct.sys || {}).snap || {}; const nm = L.A ? (L.A.display || L.A.name) : (ct.sys.cname || '');
-    const auto = acts(wfOf(ct.wf), 'admin') ? sysAutoTick(ct, L) : null;
-    if (acts(wfOf(ct.wf), 'admin') && (auto || o.admin !== snap.admin || o.beau !== snap.beau || o.nSame !== snap.nSame || nm !== ct.sys.cname)) await save('contracts/' + id, Object.assign({ sys: Object.assign({}, ct.sys, { snap, cname: nm }) }, auto ? { config: Object.assign({}, ct.config || {}, { items: auto.items, started: true }) } : {}), true).catch(() => {});
-    if (auto) toast('Đã tự đánh dấu ' + auto.n + ' mục khớp sẵn trên hệ thống ở Chặng 2');
+    if (acts(wfOf(ct.wf), 'admin') && (o.admin !== snap.admin || o.beau !== snap.beau || o.nSame !== snap.nSame || nm !== ct.sys.cname)) await save('contracts/' + id, { sys: Object.assign({}, ct.sys, { snap, cname: nm }) }, true).catch(() => {});
   } catch (e) { S.sysErr[id] = e.message; if (!d.quiet) toast(e.message); }
   finally { S.busy['sys' + id] = 0; render(); } };
 A['sys-push'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; const id = ct.id; const live = (S.sysLive || {})[id]; if (!live) return toast('Bấm Kiểm tra lại trước');
@@ -2033,15 +2014,10 @@ A['sys-push'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; const id 
   S.busy['sys' + id] = t; render();
   try {
     const r = await sysCall('push', payload);
-    const items = JSON.parse(JSON.stringify((ct.config || {}).items || {})); const rows = new Set(cfgRows(ct).map((x) => x[0])); const at = nowISO();
-    const tick = (k, val, old) => { if (rows.has(k)) items[k] = Object.assign({}, items[k], { done: true, val, src: 'he_thong', old: old != null ? old : (items[k] || {}).old || '', at, by: S.me.id }); };
-    const st = r.steps || [];
-    if (t === 'admin' && r.ok) tick('hanmuc', vnd(L.adm.want) + ' đ', L.adm.have != null ? vnd(L.adm.have) + ' đ' : '');
-    if (st.some((x) => x.step === 'terms' && x.ok)) tick('kybangke', payload.terms.statement_cycle === 'half_month' ? '2 đợt/tháng' : '1 đợt/tháng');
-    if (st.some((x) => x.step === 'pricing' && x.ok)) { const p = payload.pricing; CFG_SVC.forEach(([k]) => { const fk = k === 'vmb_qt' ? 'vmb_sea' : k; if (p.fees && ((prcOf(ct) || {}).fees || {})[fk]) { tick(k + '_phi', cfgDefault(ct, k + '_phi')); tick(k + '_vatphi', cfgDefault(ct, k + '_vatphi')); } if (p.rebate_groups && ((prcOf(ct) || {}).groups || []).some((g) => g.svcs.includes(k.split('_')[0]))) tick(k + '_ck', cfgDefault(ct, k + '_ck')); }); }
+    const at = nowISO(); const st = r.steps || [];
     const warn = st.map((x) => x.warn).filter(Boolean).join('; ');
     const rec = { at, by: S.me.id, target: t, ok: !!r.ok, summary: r.ok ? summary + (warn ? ' · ' + warn : '') : 'Lỗi: ' + (r.error || '') };
-    await save('contracts/' + id, { sys: Object.assign({}, ct.sys, { pushes: ((ct.sys || {}).pushes || []).concat([rec]).slice(-20) }), config: Object.assign({}, ct.config || {}, { items, started: true }) }, true);
+    await save('contracts/' + id, { sys: Object.assign({}, ct.sys, { pushes: ((ct.sys || {}).pushes || []).concat([rec]).slice(-20) }) }, true);
     logEv(ct.wf, 'đẩy cấu hình lên ' + (t === 'admin' ? 'Admin' : 'Beautiful'), ctName(ct) + ': ' + rec.summary, id);
     toast(r.ok ? 'Đã đẩy lên ' + (t === 'admin' ? 'Admin' : 'Beautiful') + (warn ? '. ' + warn : '') : 'Chưa đẩy được: ' + (r.error || ''));
   } catch (e) { toast(e.message); }
