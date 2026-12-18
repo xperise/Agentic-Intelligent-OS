@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Bỏ bảng thủ công "Chặng 2 · Đặt cấu hình hệ thống"**: cấu hình đã đẩy tự động ở "Cấu hình lên hệ thống" (`sysPanel`). Thay bằng thẻ "Kích hoạt hợp đồng" (`activatePanel`) đọc trạng thái lần kiểm gần nhất (`ct.sys.snap`: Admin và Beautiful đều `ok`). `cfg-done` không còn đòi tích từng mục; hệ thống chưa khớp thì phải ghi lý do (ghi vào lịch sử, `config.sysOk`). Bỏ việc agent tự đề xuất cấu hình sau khi duyệt tham số (`cfg-propose` không tự chạy). `configPanel` và các handler `cfg-*` còn trong code, không dùng.
 - 2026-12-18 — **Skill Lập bảng kê theo khách: thêm mẫu Masterise** (bộ skill 2026-12-21)
   - `khach-hang/masterise.md` bản 2 (kỳ 21–20, chỉ khách sạn, lọc theo ngày đặt, gộp ô theo booking, các mục cần xác nhận); thêm `mau-bang-ke/masterise.md` (bảng map + kế hoạch đổ) và file mẫu `mau-bang-ke/masterise.xlsx` (`templates/masterise-mau.json`).
   - `tmpl.js`: `sortBy` so ngày dạng chữ dd/mm/yyyy theo đúng thứ tự ngày (trước đây so như chữ).
