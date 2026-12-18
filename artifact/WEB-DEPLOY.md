@@ -37,6 +37,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — Bước 1.1 hợp đồng (tải và kiểm tham số) chạy theo **vai đặt trong workflow** (bước kind `extract`), không còn cố định Kế toán: `ctPrep(wf)` / `ctPrepCode(wf)` dùng cho chuỗi bước, nút tải/nộp/sửa, danh sách chờ, agent đọc hợp đồng và agent điền phí dịch vụ (`prc-ai`), nhãn trả về. Mặc định vẫn là Kế toán nếu workflow không có bước extract.
 - 2026-12-18 — **Agent sàng lọc trả về: chỉ Kế toán quyết (Nộp lại, giữ nguyên)**
   - Bỏ nút "Kéo lại / Huỷ trả về của agent" của người duyệt (hợp đồng và bảng kê). Người duyệt chỉ xem trạng thái và đủ lý do (agent trả về vì sao, kế toán giữ nguyên vì sao).
   - Bảng kê: thẻ agent trả về có nút **Nộp lại, giữ nguyên** (`st-keep`, vai Kế toán).
