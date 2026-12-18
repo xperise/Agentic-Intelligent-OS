@@ -793,6 +793,7 @@ function sysWant(ct) {
   const p = prcOf(ct);
   return { limit: limit > 0 ? limit : null, limitTxt: lt || '', cycle: /2\s*(đợt|kỳ)|hai\s*(đợt|kỳ)|nửa tháng|half|15 ngày/i.test(kt) ? 'half_month' : 'monthly', cycleTxt: kt, fees: sysFeeRows(p), p };
 }
+const sysMst = (ct) => String((((ct.params || {}).mst || {}).v) || '').replace(/\s/g, '');
 const sysNextMonth = () => { const d = today(); return isoDay(new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
 /* so hợp đồng với dữ liệu đọc từ hệ thống; dựng phần sẽ gửi */
 function sysPlan(ct, live) {
@@ -837,8 +838,8 @@ function sysPanel(ct, wf, can) {
   /* doanh nghiệp trên hệ thống */
   const corp = sy.cid && !S.draft['sys-pick-' + id]
     ? '<div class="row small" style="gap:8px"><span class="muted">Doanh nghiệp trên hệ thống</span><b>' + esc(sy.cname || (L.A && (L.A.display || L.A.name)) || '') + '</b><code class="small">' + esc(sy.cid) + '</code>' + (can ? '<button class="btn ghost sm" data-a="sys-pick" data-id="' + id + '">Đổi</button>' : '') + '</div>'
-    : (can ? '<div class="col" style="gap:6px"><div class="small muted">Chọn doanh nghiệp tương ứng trên Admin (tìm theo tên hoặc mã số thuế).</div><div class="row" style="gap:8px"><input type="text" id="sys-q-' + id + '" data-dk="sys-q-' + id + '" value="' + esc(dv('sys-q-' + id, ((ct.params || {}).mst || {}).v || ctName(ct))) + '" style="flex:1"><button class="btn sm" data-a="sys-find" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + (busy === 'find' ? 'Đang tìm…' : 'Tìm') + '</button>' + (sy.cid ? '<button class="btn ghost sm" data-a="sys-pick" data-id="' + id + '" data-v="0">Huỷ</button>' : '') + '</div>'
-      + ((S.sysFind || {})[id] ? '<div class="list">' + (S.sysFind[id].length ? S.sysFind[id].map((c) => '<div class="row small" style="gap:8px"><b>' + esc(c.display || c.name) + '</b><span class="muted">' + esc(c.name) + (c.taxCode ? ' · MST ' + esc(c.taxCode) : '') + ' · ' + esc(c.status) + '</span><code class="small">' + esc(c.id) + '</code><button class="btn sm sp" data-a="sys-set" data-id="' + id + '" data-c="' + esc(c.id) + '" data-n="' + esc(c.display || c.name) + '">Chọn</button></div>').join('') : '<span class="small muted">Không thấy doanh nghiệp nào.</span>') + '</div>' : '') + '</div>'
+    : (can ? '<div class="col" style="gap:6px"><div class="small muted">Chọn doanh nghiệp tương ứng trên Admin. Tìm theo tên (Admin không tìm theo mã số thuế); dòng khớp mã số thuế của hợp đồng xếp lên đầu.</div><div class="row" style="gap:8px"><input type="text" id="sys-q-' + id + '" data-dk="sys-q-' + id + '" value="' + esc(dv('sys-q-' + id, (ct.cfg || {}).code || ctName(ct))) + '" style="flex:1"><button class="btn sm" data-a="sys-find" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + (busy === 'find' ? 'Đang tìm…' : 'Tìm') + '</button>' + (sy.cid ? '<button class="btn ghost sm" data-a="sys-pick" data-id="' + id + '" data-v="0">Huỷ</button>' : '') + '</div>'
+      + ((S.sysFind || {})[id] ? '<div class="list">' + (S.sysFind[id].length ? S.sysFind[id].map((c) => '<div class="row small" style="gap:8px"><b>' + esc(c.display || c.name) + '</b><span class="muted">' + esc(c.name) + (c.taxCode ? ' · MST ' + esc(c.taxCode) : '') + ' · ' + esc(c.status) + '</span>' + (sysMst(ct) && c.taxCode === sysMst(ct) ? tag('Khớp MST', 'ok') : '') + '<code class="small">' + esc(c.id) + '</code><button class="btn sm sp" data-a="sys-set" data-id="' + id + '" data-c="' + esc(c.id) + '" data-n="' + esc(c.display || c.name) + '">Chọn</button></div>').join('') : '<span class="small muted">Không thấy doanh nghiệp nào.</span>') + '</div>' : '') + '</div>'
       : '<div class="small muted">Người thiết lập workflow chọn doanh nghiệp trên hệ thống để đối chiếu.</div>');
   if (!sy.cid) return '<section class="card">' + head + corp + '</section>';
   const err = (x) => '<div class="alert warn small">' + esc((x && x.error) || 'Chưa đọc được') + '</div>';
@@ -1963,7 +1964,8 @@ const sysConfirm = (html, btn) => new Promise((res) => { let done = false;
 A['sys-pick'] = (d) => { if (d.v === '0') delete S.draft['sys-pick-' + d.id]; else S.draft['sys-pick-' + d.id] = 1; render(); };
 A['sys-find'] = async (d) => { const q = String(($('#sys-q-' + d.id) || {}).value || '').trim(); if (!q) return toast('Nhập tên hoặc mã số thuế');
   S.busy['sys' + d.id] = 'find'; render();
-  try { const j = await sysCall('find', { q }); S.sysFind = S.sysFind || {}; S.sysFind[d.id] = j.rows || []; } catch (e) { toast(e.message); } finally { S.busy['sys' + d.id] = 0; render(); } };
+  try { const j = await sysCall('find', { q }); const ct = ctOf(d.id); const mst = ct ? sysMst(ct) : ''; const rk = (c) => (mst && c.taxCode === mst ? 0 : 2) + ({ CONFIRMED: 0, APPROVED: 1 }[c.status] != null ? { CONFIRMED: 0, APPROVED: 1 }[c.status] : 2) * 0.5;
+  S.sysFind = S.sysFind || {}; S.sysFind[d.id] = (j.rows || []).slice().sort((a, b) => rk(a) - rk(b)); } catch (e) { toast(e.message); } finally { S.busy['sys' + d.id] = 0; render(); } };
 A['sys-set'] = async (d) => { const ct = ctOf(d.id); if (!ct) return;
   await save('contracts/' + ct.id, { sys: Object.assign({}, ct.sys || {}, { cid: d.c, cname: d.n || '', setBy: S.me.id, setAt: nowISO(), snap: null }) }, true);
   delete S.draft['sys-pick-' + d.id]; if (S.sysLive) delete S.sysLive[d.id]; if (S.sysFind) delete S.sysFind[d.id]; A['sys-read']({ id: d.id }); };
