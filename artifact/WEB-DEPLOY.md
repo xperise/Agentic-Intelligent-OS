@@ -38,12 +38,15 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Skill Lập bảng kê theo khách: thêm mẫu Masterise** (bộ skill 2026-12-21)
+  - `khach-hang/masterise.md` bản 2 (kỳ 21–20, chỉ khách sạn, lọc theo ngày đặt, gộp ô theo booking, các mục cần xác nhận); thêm `mau-bang-ke/masterise.md` (bảng map + kế hoạch đổ) và file mẫu `mau-bang-ke/masterise.xlsx` (`templates/masterise-mau.json`).
+  - `tmpl.js`: `sortBy` so ngày dạng chữ dd/mm/yyyy theo đúng thứ tự ngày (trước đây so như chữ).
+  - Thử đổ lại dữ liệu bảng kê T11 vào mẫu: 44 dòng, tổng 126.080.000 đ khớp; chưa VAT/VAT lệch 4 đ do làm tròn theo dòng.
 - 2026-12-18 — **Cấu hình lên hệ thống: đẩy tham số hợp đồng lên Admin và Beautiful** (trang hợp đồng, trạng thái Đặt cấu hình hoặc Đang hiệu lực, thẻ "Cấu hình lên hệ thống" dưới Chặng 2)
   - Chọn doanh nghiệp trên Admin (tìm theo tên — Admin không tìm theo mã số thuế; ô tìm mặc định `cfg.code` hoặc tên khách; kết quả khớp MST của hợp đồng có nhãn "Khớp MST" và xếp đầu, rồi CONFIRMED, APPROVED), lưu ở `contracts.sys.cid`, `sys.cname`. Mở trang tự đọc hệ thống một lần (`A['sys-read']`), nút "Kiểm tra lại".
   - **Admin**: hạn mức tháng theo hợp đồng (mục `hanmuc` đã đặt, hoặc `params.hanmuc.num`) so với Contract Information › Monthly limit. "Đẩy hạn mức lên Admin" gọi `update_corporate_contract` (giữ số hợp đồng, ngày hiệu lực, file). Credit Information chỉ hiện để tham khảo, không đổi.
   - **Beautiful** (Điều khoản DN, chỉ thêm phiên bản): kỳ & hoá đơn (chu kỳ 1 tháng / nửa tháng từ mục `kybangke` hoặc `params.kybangke`; ngày chốt, xuất HĐ sau, hạn trả mặc định theo điều khoản đang có), phí dịch vụ (biểu phí `contracts.pricing` → `fees`, phần trăm thành phân số, đ/phòng → `per_room`, đ/vé → `per_ticket`, đ/booking → `per_booking`, xe → `per_trip`), chiết khấu (nhóm → `rebate_groups`). Gửi đủ bộ: dòng phí / nhóm chiết khấu hợp đồng không nêu giữ như phiên bản đang có. Ô "Hiệu lực từ" (mặc định đầu tháng sau, phải sau phiên bản mới nhất).
   - Mỗi phần có nhãn Đã khớp / Khác / Sẽ thêm phiên bản; đầu thẻ có nhãn "Admin: đã cấu hình", "Beautiful: chưa khớp hợp đồng" (lưu `sys.snap` để người khác thấy). Đẩy có hộp xác nhận liệt kê thay đổi. Đẩy xong tự đánh dấu các mục Chặng 2 tương ứng (`hanmuc`, `kybangke`, `*_phi`, `*_vatphi`, `*_ck`, `src: 'he_thong'`) và ghi `sys.pushes` (20 lần gần nhất).
-
 - 2026-12-18 — Lấy dữ liệu Uts (`utsFetchRaw`) theo **đúng khoảng Từ ngày – Đến ngày** đã chọn (bỏ nới ±7 ngày). Ngày lọc theo "Cách dựng bảng kê" của khách (`cfg.flightBy` / `cfg.hotelBy`), chưa đặt thì theo điều khoản back-office. Tên nguồn ghi rõ khoảng ngày và lọc theo ngày nào.
 - 2026-12-18 — **Trang hợp đồng: bảng tham số rộng hết khung, duyệt hàng loạt**
   - Bảng tham số và thẻ phí rộng hết khung; "Bản gốc" nằm trên dạng gọn. Bấm một trang thì mới chia 2 cột để xem trang (cột phải dính khi cuộn), có nút "Đóng trang, mở rộng bảng" (`A.pg` với p=0).

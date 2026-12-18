@@ -141,7 +141,7 @@
       if (filterG) rows = rows.filter((o) => gval(o, filterG.col[src]) === filterG.g);
       if (blk.where && C) rows = rows.filter((o) => blk.where.every((c) => C.cond(o, c)));
       /* sortBy [{column, desc}]: xếp dòng của khối (ví dụ INVOICE VMB theo số hoá đơn) */
-      if (Array.isArray(blk.sortBy) && blk.sortBy.length) { const key = (o, c) => { const v = o[c]; if (v instanceof Date) return v.getTime(); const n = typeof v === 'number' ? v : (/^-?\d+(\.\d+)?$/.test(String(v == null ? '' : v).trim()) ? +v : null); return n != null ? n : String(v == null ? '' : v); };
+      if (Array.isArray(blk.sortBy) && blk.sortBy.length) { const key = (o, c) => { const v = o[c]; if (v instanceof Date) return v.getTime(); const dm = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v == null ? '' : v).trim()); if (dm) return +dm[3] * 10000 + +dm[2] * 100 + +dm[1]; const n = typeof v === 'number' ? v : (/^-?\d+(\.\d+)?$/.test(String(v == null ? '' : v).trim()) ? +v : null); return n != null ? n : String(v == null ? '' : v); };
         rows = rows.map((o, i) => [o, i]).sort((a, b) => { for (const sb of blk.sortBy) { const x = key(a[0], sb.column), y = key(b[0], sb.column); if (x === y) continue; const d = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true }); if (d) return sb.desc ? -d : d; } return a[1] - b[1]; }).map((x) => x[0]); }
       /* distinct ['cột',...]: mỗi tổ hợp giá trị một dòng (giữ dòng đầu), ví dụ bảng gộp (hoá đơn, phòng ban) */
       if (Array.isArray(blk.distinct) && blk.distinct.length) { const seen = new Set(); rows = rows.filter((o) => { const k = blk.distinct.map((c) => gval2(o, c, blk)).join('\u0001'); if (seen.has(k)) return false; seen.add(k); return true; }); }
