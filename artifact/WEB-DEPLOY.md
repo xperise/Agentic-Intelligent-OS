@@ -37,6 +37,9 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Trang hợp đồng: bảng tham số rộng hết khung, duyệt hàng loạt**
+  - Bảng tham số và thẻ phí rộng hết khung; "Bản gốc" nằm trên dạng gọn. Bấm một trang thì mới chia 2 cột để xem trang (cột phải dính khi cuộn), có nút "Đóng trang, mở rộng bảng" (`A.pg` với p=0).
+  - Bước duyệt tham số: nút "Duyệt hàng loạt n mục khớp" (có giá trị, agent không gắn cờ hoặc báo khớp, chưa quyết, ô không bị sửa) và "Duyệt n mục lưu ý" (một lý do chung). Mục "cần quyết định" vẫn quyết từng mục. `pdBulk(ct)`, `A['pdec-bulk']`, ghi `pdec[id].bulk = true`.
 - 2026-12-18 — **Biểu phí dịch vụ & chiết khấu đi cùng tham số ở bước 1.1 / 1.2**
   - Agent đọc hợp đồng (`A.extract`) điền luôn biểu phí trong cùng lượt đọc trang (mục C của prompt, khoá `pricing`, gộp bằng `prcMerge`: chỉ điền ô trống, phụ lục ghi đè). Lưu vào `contracts.pricing` với `ai: true`; nhãn "Agent điền".
   - Ở bước 1.1 và 1.2, tab đổi thành "Tham số & phí": thẻ phí dịch vụ & chiết khấu nằm ngay dưới bảng tham số, trên nút nộp/duyệt. Tab "Phí & chiết khấu" riêng chỉ còn từ bước cấu hình trở đi.
