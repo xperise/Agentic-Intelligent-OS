@@ -37,6 +37,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Nộp lại hợp đồng, giữ nguyên thông tin**
+  - Hợp đồng bị agent sàng lọc trả về: thẻ "Bị trả về" có nút **Nộp lại, giữ nguyên** (vai Kế toán) và hướng dẫn ngắn.
+  - `ct-submit` khi không sửa giá trị nào: hỏi "Vì sao thông tin đã đúng?". Lưu `gate = {v:'fwd', round: <vòng mới>, note: 'Kế toán giữ nguyên… Lý do: …'}` nên agent không sàng lọc lại; hồ sơ tới thẳng người duyệt kèm lý do. Lịch sử ghi "nộp lại, giữ nguyên".
+  - Có sửa tham số thì nộp như thường, agent rà lại.
+
 - 2026-12-18 — **Lý do agent sàng lọc hợp đồng dễ đọc**
   - Prompt duyệt tham số: `note` mỗi cờ là một câu đầy đủ (dưới 35 chữ), nói rõ ở đâu, khác / thiếu thế nào, cần làm gì; có ví dụ đúng / sai.
   - Lý do trả về ghi mỗi tham số một dòng (`• Tham số: lý do`), thẻ hiện xuống dòng (`white-space:pre-line`).

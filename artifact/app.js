@@ -1722,9 +1722,15 @@ A['ct-submit'] = async (d) => {
   if (!cfg.code) return toast('Điền tên công ty trong file raw');
   const edited = Object.values(P).filter((x) => x.editedFrom != null).length; let note = '';
   if (edited && ((wfOf(ct.wf).rules || {}).hard || {}).reason !== false) { note = await ask('Bạn đã sửa ' + edited + ' giá trị agent đọc', 'Lý do sửa', { btn: 'Nộp' }); if (note == null) return; }
+  /* agent sàng lọc đã trả về mà kế toán thấy thông tin đúng, nộp lại không sửa: ghi lý do giữ nguyên, chuyển thẳng người duyệt (agent không trả về lại) */
+  let keep = '';
+  if (ct.status === 'returned' && ct.gate && ct.gate.v === 'ret' && !edited) { keep = await ask('Nộp lại, giữ nguyên thông tin', 'Vì sao thông tin đã đúng? (gửi kèm cho người duyệt)', { btn: 'Nộp lại' }); if (keep == null) return; note = note || keep; }
   const wfc = wfOf(ct.wf); const hasRev = !!findStep(wfc, (x) => x.kind === 'ctreview'); const hasCfg = !!findStep(wfc, (x) => x.kind === 'config' || x.kind === 'activate') && !(wfc.options && wfc.options.stage2 === false);
   const nst = hasRev ? 'submitted' : hasCfg ? 'approved' : 'active';
-  await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || '', status: nst, submittedBy: S.me.id, returnNote: '', pdec: {}, review: null, history: pushHist(ct.history, 'nộp tham số', note) }, true);
+  const hist = pushHist(ct.history, keep ? 'nộp lại, giữ nguyên' : 'nộp tham số', note);
+  const upC = { params: P, cfg, custName: (P.ten || {}).v || '', status: nst, submittedBy: S.me.id, returnNote: '', pdec: {}, review: null, history: hist };
+  if (keep) upC.gate = Object.assign({}, ct.gate, { v: 'fwd', round: String(hist.length), at: nowISO(), note: 'Kế toán giữ nguyên thông tin agent đã trả về. Lý do: ' + keep });
+  await save('contracts/' + d.id, upC, true);
   clearDrafts(['pv-', 'cf-']); logEv(ct.wf, 'nộp tham số hợp đồng', ctName(ct), ct.id); toast(hasRev ? 'Đã nộp cho ' + (RNAME[ctRole(wfc)] || 'người duyệt') : hasCfg ? 'Workflow không có bước duyệt tham số: chuyển thẳng sang đặt cấu hình' : 'Workflow không có bước duyệt và cấu hình: hợp đồng hiệu lực ngay');
 };
 A.pdec = async (d) => {
@@ -3474,7 +3480,7 @@ function gateBanner(s) {
 function gateBannerCt(c) {
   const w = wfOf(c.wf); const g = c.gate; const out = [];
   if (c.status === 'submitted' && gateCtOn(w) && roleAgent(w, ctRole(w)) && !(g && g.round === ctRound(c))) out.push('<div class="alert ai small"><b>' + esc(roleAgent(w, ctRole(w)).name) + ' đang sàng lọc tham số trước khi tới ' + esc(RNAME[ctRole(w)]) + '.</b></div>');
-  if (g && (g.v === 'ret' || g.v === 'fwd')) { const ag = S.agents.find((x) => x.id === g.agentId); const canUndo = g.v === 'ret' && c.status === 'returned' && ((ag && ag.owner === S.me.id) || canAct(w, ctRole(w))); out.push('<div class="alert ' + (g.v === 'ret' ? 'err' : 'ok') + ' small"><b>' + (g.v === 'ret' ? 'Bị trả về ở bước ' + esc(ctCode(w) + ' ' + (RNAME[ctRole(w)] || '')) + '</b> · agent sàng lọc ' + esc(g.agentName) + ' trả về Kế toán' : esc(g.agentName) + ' đã sàng lọc, chuyển tới người</b>') + ' · ' + tshow(g.at) + '<div style="margin-top:4px;white-space:pre-line">' + (g.v === 'ret' ? '<b>Lý do:</b>\n' : '') + esc(String(g.note || '').replace(/^Agent [^:]*trả về:\s*/, '')) + '</div>' + (canUndo ? '<div class="row" style="margin-top:6px"><button class="btn sm" data-a="gate-undo-ct" data-id="' + c.id + '">Kéo lại: đưa về người duyệt</button></div>' : '') + '</div>'); }
+  if (g && (g.v === 'ret' || g.v === 'fwd')) { const ag = S.agents.find((x) => x.id === g.agentId); const canUndo = g.v === 'ret' && c.status === 'returned' && ((ag && ag.owner === S.me.id) || canAct(w, ctRole(w))); out.push('<div class="alert ' + (g.v === 'ret' ? 'err' : 'ok') + ' small"><b>' + (g.v === 'ret' ? 'Bị trả về ở bước ' + esc(ctCode(w) + ' ' + (RNAME[ctRole(w)] || '')) + '</b> · agent sàng lọc ' + esc(g.agentName) + ' trả về Kế toán' : esc(g.agentName) + ' đã sàng lọc, chuyển tới người</b>') + ' · ' + tshow(g.at) + '<div style="margin-top:4px;white-space:pre-line">' + (g.v === 'ret' ? '<b>Lý do:</b>\n' : '') + esc(String(g.note || '').replace(/^Agent [^:]*trả về:\s*/, '')) + '</div>' + (g.v === 'ret' && c.status === 'returned' && acts(w, 'ketoan') ? '<div class="small" style="margin-top:6px">Sửa tham số rồi nộp lại. Nếu thông tin đã đúng: bấm <b>Nộp lại, giữ nguyên</b> và ghi lý do; hồ sơ chuyển thẳng cho ' + esc(RNAME[ctRole(w)] || 'người duyệt') + ', agent không trả về lại.</div>' : '') + '<div class="row" style="margin-top:6px;gap:6px">' + (g.v === 'ret' && c.status === 'returned' && acts(w, 'ketoan') ? '<button class="btn sm pri" data-a="ct-submit" data-id="' + c.id + '">Nộp lại, giữ nguyên</button>' : '') + (canUndo ? '<button class="btn sm" data-a="gate-undo-ct" data-id="' + c.id + '">Kéo lại: đưa về người duyệt</button>' : '') + '</div></div>'); }
   return out.join('');
 }
 A['gate-undo'] = async (d) => { const s = stOf(d.id); const g = (s.gate || {})[d.r]; if (!g || !g.from) return; const n = await ask('Kéo lại quyết định của agent', 'Lý do (ghi vào nhật ký)', { btn: 'Kéo lại' }); if (!n) return;
