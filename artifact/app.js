@@ -1182,7 +1182,7 @@ function stLines(s, X, kind) {
 /* bị trả về: ghi rõ bước, vai trò, ai trả về (người hay agent), lúc nào, lý do */
 function retBanner(a, note, wf) {
   if (!a) return '<div class="alert err"><b>Bị trả về:</b> ' + esc(note) + '</div>';
-  const st = a.role ? stepOfRole(wf, a.role) : {}; const g = st && st.name ? stagesOf(wf).find((x) => x.steps.includes(st)) : null; const code = g ? codeOf(g, g.steps.indexOf(st)) + ' ' : '';
+  let code = ''; for (const g of stagesOf(wf)) { const i = g.steps.findIndex((b) => b.role === a.role && (b.approval || g.num !== 3)); if (i >= 0 && (g.num === 3 || !code)) { code = codeOf(g, i) + ' '; if (g.num === 3) break; } }
   const who = a.agentId && !a.uid ? 'agent ' + ((S.agents.find((x) => x.id === a.agentId) || {}).name || '') : /^agent/.test(a.act || '') ? (a.agentName || 'agent') : pname(a.uid);
   return '<div class="alert err"><b>Bị trả về ở bước ' + esc(code + (RNAME[a.role] || a.role || '')) + '</b> · ' + esc(who) + ' · ' + tshow(a.at) + '<div style="margin-top:4px"><b>Lý do:</b> ' + esc(note) + '</div></div>';
 }
