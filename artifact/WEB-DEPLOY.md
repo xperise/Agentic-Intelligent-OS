@@ -37,6 +37,36 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Uts MCP khi tạo bảng kê; kỳ linh hoạt; System Assistant + skill hệ thống; agent riêng mỗi người; Trò chuyện (tiêu đề, Trợ lý, dán ảnh); Agents/Skills (lọc workflow, danh sách); skill cập nhật qua diễn giải; trả về ghi rõ bước; kết quả agent dễ đọc; thông tin booking**
+  - Uts MCP (`utsCall`, `utsAll`, `utsCorp`, `utsFetchRaw`; connector claude.ai `window.claude.use('mcp')`, tên server thử `Uts MCP` / `Uts_MCP` / …):
+    - Tạo bảng kê: chọn khách + **Từ ngày / Đến ngày**. Có nút "Lấy kỳ của khách từ hệ thống" (`corporate_statement_periods`), nhanh theo tháng (cả tháng / đợt 1 / đợt 2), sửa tay được (kỳ 21→20, đợt 1 là 1–14…). Không còn cứng 1–15 / 16–cuối.
+    - Ô "Lấy dữ liệu vé máy bay và khách sạn từ hệ thống Uts ngay sau khi tạo".
+    - Panel tải file gốc có nút "Lấy dữ liệu vé + khách sạn từ hệ thống Uts". File MISA vẫn tải tay; tải MISA sau khi lấy từ Uts thì lấy lại Uts rồi dựng.
+    - `utsCorp`: tìm doanh nghiệp qua `corporate_terms` theo tên công ty của hợp đồng, lưu `ct.cfg.utsCorpId` + `utsTerms` (chu kỳ, ngày bắt đầu, vé theo ngày đặt/ngày bay, khách sạn theo ngày trả phòng/ngày đặt).
+    - Lấy `flight_statement` / `hotel_statement` theo điều khoản (±7 ngày), `include_personal: true`. Đổi cột sang đúng tên cột file gốc (`utsFlight`, `utsHotels`): ngày Unix → dd/mm/yyyy giờ VN; "<Chưa cấp số>" → trống; payer → Doanh nghiệp/Cá nhân; khách sạn chỉ giữ tiền ở dòng khách đầu của booking. Đã so một dòng Toshiba T11 với file gốc: khớp.
+    - Bản web (Vercel) chưa có cầu nối MCP: nút báo dùng bản claude.ai hoặc tải file gốc.
+  - System Assistant:
+    - `skills-pack.json` (2026-12-20) thêm 2 skill "Hướng dẫn dùng hệ thống" (theo vai) và "Logic kiểm và chạy của hệ thống" (file gốc → bảng kê, máy kiểm, quy tắc cứng, phí, thay đổi của kế toán, agent và người, quyền).
+    - `sk-import` tạo agent chung `agents/xpsystemassistant` (shared, system) dùng 2 skill này. `PACK_VERSION` 2026-12-20 để tự nhập.
+  - Agent riêng: `ensurePersonalAgent` tạo `agents/pa-<uid>` "Agent của <tên>" (personal) cho mỗi người khi vào lần đầu.
+    - Trang Nhận vai trò chỉ cho chọn agent của mình (hoặc tạo mới), không chọn agent dùng chung của quy trình.
+  - Trò chuyện:
+    - Mục "Trợ lý" luôn ở đầu cột trái (`chatPins`): System Assistant, agent riêng, agent các vai.
+    - Tiêu đề cuộc chat do AI đặt 3–7 từ nêu chủ đề (`chatTitle`, lưu `chats.title`, tạm thời "Hỏi về bảng kê …" / "Trò chuyện với …"). Trao đổi bảng kê ghi "Trao đổi · Bảng kê X" + số tin.
+    - Dán ảnh (Ctrl+V) hoặc kéo thả file vào ô chat để đính kèm.
+  - Agents & Skills: lọc theo workflow (`agInWf`, `skInWf`); xem dạng Danh sách (mặc định, `agTable`/`skTable`) hoặc Thẻ.
+  - Cập nhật skill từ ý người dùng:
+    - Đề xuất vào skill chung (`offerSkillNote`): bước 1 agent diễn giải thành quy tắc đúng nghiệp vụ, bước 2 người sửa/xác nhận rồi mới gửi.
+    - Công cụ chat `de_xuat_sua_skill` bắt buộc `dien_giai`; thẻ hiện "Agent hiểu ý bạn và sẽ ghi vào skill" + nút "Đúng ý, áp dụng".
+  - Bị trả về (bảng kê, hợp đồng): `retBanner` ghi rõ bước (mã + vai), ai trả về (người/agent), lúc nào, lý do.
+  - Kết quả agent:
+    - Kết luận hiện đủ câu, không cắt.
+    - Phần agent tự hỏi agent khác tách khung riêng (`rv.ask`). Bỏ mã kỹ thuật trong dấu `. Agent trả lời bằng lời thường, không dùng tên quy tắc / biến.
+  - Chi tiết bảng kê:
+    - Thêm cột Mã giao dịch.
+    - Mở dòng hiện "Thông tin booking (file gốc)" (`bookingInfo`): trạng thái, mã, đơn giá, thành tiền, VAT, phí, chiết khấu, người thanh toán, hoá đơn…
+    - Mục máy kiểm trên dòng có nút ngay sau nội dung.
+
 - 2026-12-18 — **Chi tiết bảng kê: nội dung máy kiểm trên từng dòng; nút Loại cạnh Sửa dòng**
   - Cột "Máy kiểm" ghi tên lỗi / cảnh báo (không chỉ nhãn), rộng tối thiểu 240px.
   - Mở dòng: từng mục máy kiểm kèm lý do cụ thể của dòng (`r.why`) và nút ngay sau nội dung: lỗi → "Giữ kèm lý do"; cảnh báo → "Xác nhận đã xem" (cả nhóm).
