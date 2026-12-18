@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Lý do agent sàng lọc hợp đồng dễ đọc**
+  - Prompt duyệt tham số: `note` mỗi cờ là một câu đầy đủ (dưới 35 chữ), nói rõ ở đâu, khác / thiếu thế nào, cần làm gì; có ví dụ đúng / sai.
+  - Lý do trả về ghi mỗi tham số một dòng (`• Tham số: lý do`), thẻ hiện xuống dòng (`white-space:pre-line`).
+
 - 2026-12-18 — **Bị trả về chỉ một thẻ**
   - Agent sàng lọc trả về (hợp đồng / bảng kê): chỉ hiện thẻ của agent, tiêu đề "Bị trả về ở bước 1.2 Head of Demand · agent sàng lọc X trả về Kế toán", kèm lý do và nút Kéo lại. Thẻ `retBanner` ẩn khi lần trả về mới nhất là của agent sàng lọc.
   - `stepCode(wf, role)` dùng chung. Hợp đồng do người trả về thì ghi bước của người duyệt tham số (`ctRole`), không còn ghi nhầm "Kế toán".
