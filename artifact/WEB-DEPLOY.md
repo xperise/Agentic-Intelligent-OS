@@ -37,6 +37,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-18 — **Bị trả về chỉ một thẻ**
+  - Agent sàng lọc trả về (hợp đồng / bảng kê): chỉ hiện thẻ của agent, tiêu đề "Bị trả về ở bước 1.2 Head of Demand · agent sàng lọc X trả về Kế toán", kèm lý do và nút Kéo lại. Thẻ `retBanner` ẩn khi lần trả về mới nhất là của agent sàng lọc.
+  - `stepCode(wf, role)` dùng chung. Hợp đồng do người trả về thì ghi bước của người duyệt tham số (`ctRole`), không còn ghi nhầm "Kế toán".
+
 - 2026-12-18 — **Email khách: một quy tắc quyền cho mọi chỗ**
   - `canContacts(wf)` = người thiết lập / quản trị, người giữ vai trong workflow, hoặc đang đóng vai một vai trò mình làm được (`canAct`). Dùng chung cho: trang hợp đồng (tab Gửi bảng kê), Dataroom, bước Gửi khách của bảng kê (ô Gửi tới / CC / Tiêu đề, lưu email vào hợp đồng). Trước đây trang hợp đồng không cho Kế toán đang đóng vai sửa; bước Gửi khách không cho người thiết lập sửa.
   - Nút gửi email: Kế toán hoặc người thiết lập (khi bảng kê đã duyệt đủ).
