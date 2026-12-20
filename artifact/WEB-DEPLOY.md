@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Sửa bảng kê xong thì agent kế toán rà lại**: `ktChangedAt` ghi khi kế toán sửa dòng (`saveEdits`) hoặc tải Excel tự sửa (`onManualFile`); `rvKFresh` so lần rà của agent kế toán với mốc thay đổi gần nhất (dựng lại, sửa, tải Excel). Khung Nộp: rà trước thay đổi thì mục agent về chưa xong ("Bảng kê đã thay đổi sau lần agent rà… cho agent rà lại") và chặn nộp khi quy tắc "agent rà trước" bật. Tải Excel tự sửa thì tự chạy `A.review` của agent kế toán; agent nhận tới 60 ô khác bản hệ thống kèm yêu cầu đối chiếu raw và hợp đồng.
 - 2026-12-20 — **Quyết định của kế toán cho Bản Việt, Crystabaya; địa chỉ UTS mới trên mọi mẫu** (bộ skill 2027-01-03):
   - Bản Việt lọc khách sạn theo ngày checkout. Crystabaya không thu phí dịch vụ (phí 20.000 đ/vé Uts ghi không đưa vào bảng kê).
   - Quy tắc không làm tròn chỉ áp cho Bản Việt và khách có ghi; khách khác theo công thức mẫu. `utsHotels` trở lại làm tròn đồng tiền gom theo phòng; DCorp, Đồng Tâm – Miền Trung đơn giá `=ROUND(G/F,0)` như bản kế toán.

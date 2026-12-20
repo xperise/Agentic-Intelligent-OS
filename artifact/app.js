@@ -1375,7 +1375,7 @@ function stActions(s, X, needCeo) {
     if (H.contract_active !== false && X.ct.status !== 'active') block.push('Hợp đồng chưa kích hoạt');
     if (H.errors_resolved !== false && X.openErr) block.push('Còn ' + X.openErr + ' dòng lỗi chưa xử lý');
     if (H.warn_ack !== false && X.openWarn) block.push('Còn ' + X.openWarn + ' nhóm cảnh báo chưa xác nhận');
-    if (needK && !rvK) block.push('Agent kế toán chưa rà soát');
+    if (needK && !(rvK && rvKFresh(s))) block.push(rvK ? 'Agent kế toán chưa rà lại sau thay đổi' : 'Agent kế toán chưa rà soát');
     if (openK) block.push('Còn đề xuất của agent chưa quyết định');
     if (H.contract_active !== false) items.push(gateItem(X.ct.status === 'active', X.ct.status === 'active' ? 'Hợp đồng của khách đã kích hoạt' : 'Hợp đồng của khách chưa kích hoạt', X.ct.status === 'active' ? '' : '<div class="row small muted">Hợp đồng phải qua chặng 1–2 rồi kích hoạt. <a class="btn sm ghost" href="#ct-' + X.ct.id + '">Mở hợp đồng</a></div>'));
     const ckOff = H.errors_resolved === false && H.warn_ack === false;
@@ -1383,7 +1383,8 @@ function stActions(s, X, needCeo) {
     if (H.errors_resolved !== false) items.push(gateItem(!X.openErr, X.openErr ? 'Xử lý ' + X.openErr + ' dòng lỗi của máy kiểm (loại dòng hoặc giữ kèm lý do)' : 'Không còn dòng lỗi', X.checks.some((c) => c.sev === 'error') ? '<div class="col" style="gap:6px"><span class="small muted">Máy kiểm là quy tắc tự động (không dùng AI) soát từng dòng. Lỗi phải xử lý hết mới nộp được: loại dòng, hoặc giữ kèm lý do.</span>' + ckList(s, X, 'error', true) + '</div>' : '', !!X.openErr));
     if (H.warn_ack !== false) items.push(gateItem(!X.openWarn, X.openWarn ? 'Xác nhận đã xem ' + X.openWarn + ' nhóm cảnh báo' : 'Đã xác nhận các nhóm cảnh báo', X.checks.some((c) => c.sev !== 'error') ? '<div class="col" style="gap:6px"><div class="row" style="gap:8px"><span class="small muted" style="flex:1">Cảnh báo không chặn nộp nhưng cần bạn xem: bấm "Xem dòng" để kiểm, đúng rồi thì "Xác nhận đã xem".</span>' + (X.openWarn > 1 ? '<button class="btn sm" data-a="ack-all" data-id="' + s.id + '">Xác nhận đã xem tất cả (' + X.openWarn + ' nhóm)</button>' : '') + '</div>' + ckList(s, X, 'warn', true) + '</div>' : '', !!X.openWarn));
     items.push(gateItem(true, 'Agent thay đổi gì so với file gốc? Không đồng ý thì sửa ở đây', changesCard(s, X, true), s.status === 'returned' || !!s.manualFile || !!Object.keys((s.edits || {}).rows || {}).length));
-    if (needK) items.push(gateItem(!!rvK, rvK ? 'Agent kế toán đã rà soát' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
+    const rvKOk = !!rvK && rvKFresh(s);
+    if (needK) items.push(gateItem(rvKOk, rvKOk ? 'Agent kế toán đã rà soát' : rvK ? 'Bảng kê đã thay đổi sau lần agent rà (sửa dòng hoặc tải Excel tự sửa): cho agent rà lại' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
     if (fsK.length) items.push(gateItem(!openK, openK ? 'Quyết ' + openK + ' đề xuất của agent (đã quyết ' + (fsK.length - openK) + '/' + fsK.length + ')' : 'Đã quyết ' + fsK.length + ' đề xuất của agent', openK ? findList(s, 'ketoan', true) : ''));
     const left = block.length;
     out.push('<section class="card" style="gap:6px;border:2px solid ' + (left ? 'var(--color-action-warning-primary-active,#b7791f)' : 'var(--color-action-accent-primary)') + '"><div class="row"><h2>Nộp bảng kê cho ' + esc(RNAME[(chainOf(wf, s)[0] || {}).role] || 'CAO') + '</h2><span class="sp"></span>' + tag(left ? 'Còn ' + left + ' việc trước khi nộp' : 'Sẵn sàng nộp', left ? 'warn' : 'ok') + '</div>'
@@ -1706,7 +1707,7 @@ A.lp = (d) => { S.draft['lp-' + d.k] = +d.v; render(); };
 /* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
 async function saveEdits(sid, mut, what) {
   const s = stOf(sid); const E = JSON.parse(JSON.stringify(s.edits || {})); E.rows = E.rows || {}; E.restore = E.restore || {}; mut(E);
-  const X = stState(Object.assign({}, s, { edits: E })); const up = { edits: E, totals: X.T || s.totals };
+  const X = stState(Object.assign({}, s, { edits: E })); const up = { edits: E, totals: X.T || s.totals, ktChangedAt: nowISO() };
   if (s.manualFile) { up.manualFile = null; toast('Đã bỏ bản Excel tải lên vì bạn vừa sửa trên giao diện; tải lại bản Excel nếu vẫn muốn dùng'); }
   await save('statements/' + sid, up, true); logEv(s.wf, what, '', sid);
 }
@@ -2501,7 +2502,7 @@ function ktChangesTxt(s, X) {
   if (c.rows.length) out.push('Kế toán sửa ' + c.rows.length + ' dòng: ' + c.rows.slice(0, 15).map(([id, e]) => id + ' ' + Object.entries(e.f).map(([f, v]) => f + '=' + v).join(', ') + ' (lý do: ' + e.note + ')').join('; '));
   if (c.rs.length) out.push('Kế toán đưa lại ' + c.rs.length + ' dòng agent đã loại: ' + c.rs.slice(0, 15).map(([x, e]) => x + ' (' + e.note + ')').join('; '));
   if (c.rc && c.rc.n) out.push('So với raw ban đầu (lần tải đầu), raw hiện tại: thêm ' + c.rc.added.length + ', bớt ' + c.rc.removed.length + ', đổi tiền ' + c.rc.changed.length + ' dòng. ' + c.rc.added.slice(0, 5).map((x) => '+ ' + rawBrief(x.o)).concat(c.rc.removed.slice(0, 5).map((x) => '− ' + rawBrief(x.o))).concat(c.rc.changed.slice(0, 5).map((x) => '~ ' + rawBrief(x.o) + ' (trước ' + vnd(x.from) + 'đ)')).join('; '));
-  if (c.mf) out.push('Kế toán tải bản Excel tự sửa (' + c.mf.name + '), khác bản hệ thống ' + (c.mf.n || 0) + ' ô: ' + (c.mf.diff || []).slice(0, 20).map((x) => x.sheet + '!' + x.cell + ' ' + x.a + ' → ' + x.b).join('; ') + '. File này sẽ gửi khách.');
+  if (c.mf) out.push('Kế toán tải bản Excel tự sửa (' + c.mf.name + '), khác bản hệ thống ' + (c.mf.n || 0) + ' ô: ' + (c.mf.diff || []).slice(0, 60).map((x) => x.sheet + '!' + x.cell + ' ' + x.a + ' → ' + x.b).join('; ') + '. File này sẽ gửi khách: kiểm ô số tiền, số lượng, mã giao dịch bị sửa có khớp raw và hợp đồng không; ô sửa không có căn cứ trong raw thì nêu rõ.' + (c.mf.handoff ? ' Bộ phận khác điền: thiếu ' + c.mf.handoff.missing.length + ' dòng, ngoài khoảng ' + c.mf.handoff.out.length + ' dòng.' : ''));
   return out.join('\n');
 }
 /* thẻ "Kế toán đã thay đổi" cho mọi vai trò ở tab Kiểm tra; với kế toán đang soạn có thêm nút làm */
@@ -2547,7 +2548,8 @@ async function onManualFile(sid, f) {
         const keys = new Set(Object.keys(wa).concat(Object.keys(wb2)).filter((k) => k[0] !== '!')); keys.forEach((k) => { const x = val(wa[k]), y = val(wb2[k]); if (x !== y) { n++; if (diff.length < 200) diff.push({ sheet: sn, cell: k, a: x.slice(0, 60), b: y.slice(0, 60) }); } }); });
     } catch (e) { diff = [{ sheet: '-', cell: '-', a: 'Không so được với bản hệ thống', b: String(e.message || e).slice(0, 80) }]; }
     const ho = handoffOf(s); let hc = null; if (ho) { try { hc = handoffCheck(ho, XLSX.read(buf, { type: 'array' })); } catch (e) { hc = null; } }
-    await save('statements/' + sid, { manualFile: { assetId: a.id, name: f.name, by: S.me.id, at: nowISO(), n, diff, handoff: hc } }, true); logEv(s.wf, ho ? 'tải bảng kê ' + ho.who + ' đã điền' : 'tải bảng kê Excel tự sửa', f.name + ' · khác ' + n + ' ô' + (hc ? ' · thiếu ' + hc.missing.length + ', ngoài mức giảm ' + hc.out.length : ''), sid);
+    await save('statements/' + sid, { manualFile: { assetId: a.id, name: f.name, by: S.me.id, at: nowISO(), n, diff, handoff: hc }, ktChangedAt: nowISO() }, true); logEv(s.wf, ho ? 'tải bảng kê ' + ho.who + ' đã điền' : 'tải bảng kê Excel tự sửa', f.name + ' · khác ' + n + ' ô' + (hc ? ' · thiếu ' + hc.missing.length + ', ngoài mức giảm ' + hc.out.length : ''), sid);
+    { const wf2 = wfOf(s.wf); if (agentOf(wf2, 'ketoan') && !agentOffAt(wf2, 'ketoan')) setTimeout(() => { Promise.resolve(A.review({ id: sid, r: 'ketoan' })).catch(() => {}); }, 800); }
     if (hc && (hc.missing.length || hc.out.length)) toast('Đã tải; còn ' + hc.missing.length + ' dòng chưa có giá công bố, ' + hc.out.length + ' dòng mức giảm ngoài ' + ho.range + ' (xem Cần quyết định)');
     else toast(n ? 'Đã tải; khác bản hệ thống ' + n + ' ô. File này sẽ dùng để gửi khách' : 'Đã tải; giống bản hệ thống');
   } catch (e) { toast('Chưa tải được: ' + ((e && e.message) || 'lỗi')); }
@@ -3243,6 +3245,9 @@ const czSplitHelp = (b) => {
 const CZ_SPLIT = [['khong', 'Không dùng agent'], ['gop', 'Một bước: người duyệt, agent đề xuất'], ['tach', 'Hai bước: agent duyệt → người duyệt']];
 const splitStep = (wf, r) => (r ? findStep(wf, (x, g) => g.num === 3 && x.approval && x.role === r && x.split === 'tach') : null);
 const lastSubmitAt = (s) => ((s.approvals || []).filter((a) => a.act === 'nộp').pop() || {}).at || '';
+/* lần kế toán thay đổi bảng kê gần nhất (dựng lại, sửa dòng, tải Excel tự sửa): agent kế toán rà trước mốc này thì phải rà lại */
+const ktChangeAt = (s) => [s.ktChangedAt, (s.manualFile || {}).at, (s.build || {}).at].filter(Boolean).sort().pop() || '';
+const rvKFresh = (s) => { const rv = (s.reviews || {}).ketoan; return !!(rv && String(rv.at || '') >= ktChangeAt(s)); };
 const rvFresh = (s, r) => { const rv = (s.reviews || {})[r]; return !!(rv && String(rv.at || '') >= String(lastSubmitAt(s))); };
 const VERDICT = { dat: ['Agent: Đạt', 'ok'], dat_luu_y: ['Agent: Đạt, có lưu ý', 'warn'], tra_ve: ['Agent: Đề nghị trả về', 'err'] };
 const verdictOf = (rv) => (rv ? (VERDICT[rv.verdict] ? rv.verdict : ((rv.findings || []).length ? 'dat_luu_y' : 'dat')) : null);
