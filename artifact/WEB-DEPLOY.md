@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **File phân bổ dùng chung cho Unicharm** (bộ skill 2026-12-23): `C.readAlloc` nhận thêm cột "Phân bổ" / Đơn vị (`phanbo`), ghi `has` = các cột file có; `C.matchAlloc` thêm cột "Phân bổ" vào dòng khách sạn và chỉ báo "Chưa phân bổ đủ" với cột file có (file Unicharm chỉ có Phân bổ thì không đòi Xuất hd / Charge to). Hồ sơ `khach-hang/unicharm.md` bản 2 và `mau-bang-ke/unicharm.md`: cách làm giống Ý Tưởng Việt, cột Z lấy từ file phân bổ, khoá tách 3 sheet đơn vị; còn thiếu file mẫu Excel.
 - 2026-12-20 — **Ý Tưởng Việt: file mẫu + file phân bổ của khách** (bộ skill 2026-12-22)
   - Skill Lập bảng kê theo khách: `khach-hang/y-tuong-viet.md` bản 2, `mau-bang-ke/y-tuong-viet.md` (bảng map, quy tắc file phân bổ, kế hoạch đổ) và file mẫu `mau-bang-ke/y-tuong-viet.xlsx` (`templates/ytv-mau.json`: sheet KHÁCH SẠN + sheet nội bộ CẢNH BÁO).
   - **File phân bổ** (khách ghi Xuất hd / Charge to theo booking, định dạng đổi theo kỳ): `C.readAlloc` nhận cột theo tên gần đúng (mã giao dịch, xuất hd/chi nhánh, charge to/phòng ban, tên khách, khách sạn, checkin, checkout, thành tiền, số phòng, số đêm); `onRaw` nhận file này trước raw, bỏ sheet ẩn, lưu `statements.alloc {at, by, files, rows}`. Nút "Tải file phân bổ" ở thẻ dựng (chỉ tải file phân bổ thì không dựng lại).

@@ -410,6 +410,7 @@
     code: [/^ma giao dich/, /^ma (dat phong|booking|dat cho)/, /^booking( code| id| no)?$/, /^code$/, /^ma code$/],
     xuat: [/^xuat (hd|hoa don)/, /chi nhanh/, /^branch/, /^invoice (to|branch)/],
     charge: [/^charge( to)?/, /^phong ban/, /^bo phan/, /^department/, /^dept/],
+    phanbo: [/^phan bo/, /^don vi( phan bo)?$/, /^allocation/, /^unit$/],
     guest: [/^ho (va )?ten( khach)?/, /^ten khach/, /^khach( hang)?$/, /^guest/, /^customer name/],
     hotel: [/^ten (khach san|dich vu)/, /^khach san/, /^hotel/],
     checkin: [/^ngay ?check ?in/, /^check ?in/],
@@ -418,7 +419,7 @@
     rooms: [/^so (luong )?phong/], nights: [/^so (luong )?dem/],
   };
   const alHead = (x) => norm(String(x == null ? '' : x).replace(/[\n\-_/.:]+/g, ' '));
-  C.isAllocHeader = (r) => { const h = (r || []).map(alHead); return h.some((x) => AL_COLS.xuat.some((re) => re.test(x)) || AL_COLS.charge.some((re) => re.test(x))) && h.some((x) => AL_COLS.code.some((re) => re.test(x)) || AL_COLS.guest.some((re) => re.test(x))); };
+  C.isAllocHeader = (r) => { const h = (r || []).map(alHead); return h.some((x) => ['xuat', 'charge', 'phanbo'].some((k) => AL_COLS[k].some((re) => re.test(x)))) && h.some((x) => AL_COLS.code.some((re) => re.test(x)) || AL_COLS.guest.some((re) => re.test(x))); };
   C.readAlloc = (aoa, sheet) => {
     let hi = -1; for (let i = 0; i < Math.min(aoa.length, 40); i++) if (C.isAllocHeader(aoa[i])) { hi = i; break; }
     if (hi < 0) return [];
@@ -428,7 +429,7 @@
     for (let i = hi + 1; i < aoa.length; i++) { const r = aoa[i] || []; const g = (k) => (at[k] != null ? r[at[k]] : null);
       const code = C.allocKey(g('code')); const guest = String(g('guest') == null ? '' : g('guest')).trim();
       if (!code && !guest) continue; if (/^(tong|total|chiet khau|bang chu)/.test(norm(r.find((v) => v != null && v !== '') || ''))) continue;
-      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), sheet: sheet || '', row: i + 1 }); }
+      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), phanbo: String(g('phanbo') == null ? '' : g('phanbo')).trim(), has: ['xuat', 'charge', 'phanbo'].filter((k) => at[k] != null), sheet: sheet || '', row: i + 1 }); }
     return out;
   };
   /* mã giao dịch so khớp: bỏ khoảng trắng, dấu ', số dạng 2,61E+09 hay 2611109115.0 về chuỗi số */
@@ -450,11 +451,13 @@
       const key = code || ('#' + ri); const G = groups[key] || (groups[key] = { code, rows: [], al: new Set() }); G.rows.push(ri);
       /* khách cùng booking: ưu tiên dòng phân bổ cùng tên khách */
       let ai = cand.find((i) => !used.has(i) && nn(alloc[i].guest) === nn(h[o.guestCol])); if (ai == null) ai = cand.find((i) => !used.has(i)); if (ai == null) ai = cand[0];
-      if (ai == null) { h['Xuất hd'] = ''; h['Charge to'] = ''; W('Thiếu trong file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'error', ds(h[o.outCol]) + ' · ' + (C.num(h[o.amountCol]) || ''), '', 'Booking có trong raw (bảng kê) nhưng file phân bổ không có: hỏi khách phân bổ, Xuất hd và Charge to để trống'); return; }
+      if (ai == null) { h['Xuất hd'] = ''; h['Charge to'] = ''; h['Phân bổ'] = ''; W('Thiếu trong file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'error', ds(h[o.outCol]) + ' · ' + (C.num(h[o.amountCol]) || ''), '', 'Booking có trong raw (bảng kê) nhưng file phân bổ không có: hỏi khách phân bổ, Xuất hd và Charge to để trống'); return; }
       used.add(ai); cand.forEach((i) => G.al.add(i)); const a = alloc[ai];
-      h['Xuất hd'] = a.xuat; h['Charge to'] = a.charge;
+      h['Xuất hd'] = a.xuat; h['Charge to'] = a.charge; h['Phân bổ'] = a.phanbo;
       const x = { code, guest: h[o.guestCol], hotel: h[o.hotelCol] };
-      if (!a.xuat || !a.charge) W('Chưa phân bổ đủ', x, 'warn', '', [a.xuat || '(trống Xuất hd)', a.charge || '(trống Charge to)'].join(' · '), 'Khách chưa ghi ' + [!a.xuat ? 'chi nhánh xuất hoá đơn' : '', !a.charge ? 'phòng ban' : ''].filter(Boolean).join(' và '));
+      /* chỉ đòi các cột file phân bổ có (YTV: Xuất hd + Charge to; Unicharm: Phân bổ) */
+      const LB = { xuat: ['Xuất hd', 'chi nhánh xuất hoá đơn'], charge: ['Charge to', 'phòng ban'], phanbo: ['Phân bổ', 'đơn vị phân bổ'] }; const has = a.has && a.has.length ? a.has : ['xuat', 'charge']; const miss = has.filter((k) => !a[k]);
+      if (miss.length) W('Chưa phân bổ đủ', x, 'warn', '', has.map((k) => a[k] || '(trống ' + LB[k][0] + ')').join(' · '), 'Khách chưa ghi ' + miss.map((k) => LB[k][1]).join(' và '));
       if (a.guest && nn(a.guest) !== nn(h[o.guestCol]) && !(byCode[code] || []).some((i) => nn(alloc[i].guest) === nn(h[o.guestCol]))) W('Khác tên khách', x, 'warn', h[o.guestCol], a.guest, '');
       if (a.hotel && h[o.hotelCol] && !nn(h[o.hotelCol]).includes(nn(a.hotel)) && !nn(a.hotel).includes(nn(h[o.hotelCol]))) W('Khác khách sạn', x, 'warn', h[o.hotelCol], a.hotel, '');
       if (a.checkin && h[o.inCol] && !sameD(a.checkin, h[o.inCol])) W('Khác ngày checkin', x, 'warn', ds(h[o.inCol]), ds(a.checkin), '');
