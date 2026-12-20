@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Quyết định kế toán: Unicharm, ROX, MSB, Prime** (bộ skill 2027-01-05): MST người mua Unicharm 0100507058 cho mọi sheet; ROX, MSB khách sạn lọc theo ngày checkout; số tiền lấy đúng raw (hoàn, huỷ, phí huỷ) trừ khi kế toán sửa. SOP thêm phần làm việc với agent ở từng điểm chạm theo vai.
 - 2026-12-20 — **Mẫu Prime, Unicharm, MSB, ROX; lưu ý TPB; tìm hợp đồng theo từ khoá** (bộ skill 2027-01-04):
   - Skill: `prime` (2 sheet PRIME GROUP / PRIME TRADE tách theo Cost center bằng `where`), `unicharm.xlsx` (sheet TH + sheet mỗi vùng theo cột Phân bổ của file phân bổ, `cellsByGroup` cho Bắc Ninh, cột Ký hiệu hoá đơn `1C{yy}TUT` và MST người mua), `msb`, `rox` (chỉ khách sạn; ROX chiết khấu 4%, cột Phân bổ). Hồ sơ ROX/MSB: chỉ làm bảng kê khách sạn. TPB: thêm lưu ý tách phí và tách dòng theo cost center.
   - Bộ đổ mẫu: `cellsByGroup` (phần đầu riêng từng nhóm của perGroup); nhóm trống của cột Phân bổ ghi "(Chưa phân bổ)". Thông tin kỳ thêm `{yy}`.
