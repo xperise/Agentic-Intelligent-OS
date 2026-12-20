@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Skill: mẫu bảng kê Lavicom** (bộ skill 2027-01-01): `khach-hang/lavicom.md`, `mau-bang-ke/lavicom.md` + file mẫu `mau-bang-ke/lavicom.xlsx` (`templates/lavicom-mau.json`): 1 sheet, khối khách sạn tự bỏ khi trống, một dòng Tổng cộng = SUM từng khối; bản T9 làm tay đảo cột G/H, mẫu máy ghi đúng theo tiêu đề. Thử T9: 10 vé, tổng 33.614.258 đ khớp. Lavicom rời nhóm khách nhỏ `_mac-dinh.md`.
 - 2026-12-20 — **Tải nhiều hợp đồng, lưu cách dựng bảng kê**:
   - Tab Hợp đồng của workflow có nút "Tải nhiều hợp đồng" (`onBulkPdf`): chọn nhiều PDF, mỗi tệp một hợp đồng mới, tải lên, agent đọc lần lượt (`A.extract`), giữ trạng thái đang kiểm (draft); thông báo số tệp đọc xong và tệp lỗi.
   - Thẻ "Cách dựng bảng kê cho khách này" có nút **Lưu cách dựng** (`A['ct-cfgsave']`, ghi lịch sử từng thay đổi); các ô giữ giá trị khi chuyển tab (`data-dk` + `collectParams` đọc bản nháp khi ô không có trên màn hình). Cảnh báo "Hợp đồng ghi 1 kỳ nhưng đang 2 đợt" chỉ hiện khi hợp đồng ghi 1 kỳ / hàng tháng và đang chọn 2 đợt.
