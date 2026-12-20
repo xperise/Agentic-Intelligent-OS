@@ -41,7 +41,7 @@
   };
 
   const safeSheet = (n, used) => { let b = String(n || 'Sheet').replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Sheet'; let x = b, i = 2; while (used.has(x.toLowerCase())) { const suf = ' (' + i++ + ')'; x = b.slice(0, 31 - suf.length) + suf; } used.add(x.toLowerCase()); return x; };
-  const gval = (o, col) => { const v = o && col ? o[col] : null; return String(v == null || v === '' ? '(Chưa có phòng ban)' : v).trim(); };
+  const gval = (o, col) => { const v = o && col ? o[col] : null; return String(v == null || v === '' ? (col === 'Phân bổ' ? '(Chưa phân bổ)' : '(Chưa có phòng ban)') : v).trim(); };
   const quoteName = (n) => (/^[A-Za-z0-9_.]+$/.test(n) ? n : "'" + String(n).replace(/'/g, "''") + "'");
   const isRed = (argb) => { const h = String(argb || '').replace(/^#/, ''); if (!/^[0-9a-f]{6,8}$/i.test(h)) return false; const x = h.slice(-6); const r = parseInt(x.slice(0, 2), 16), g = parseInt(x.slice(2, 4), 16), b = parseInt(x.slice(4, 6), 16); return r >= 150 && g < 110 && b < 110; };
 
@@ -323,6 +323,8 @@
           const maps = []; let rowsN = 0; const sums = {};
           blocksOf(sh).forEach((blk) => { const r = fillBlock(ws2, blk, data, { filterG: { g, col } }); if (r) { maps.push(r.rowMap); rowsN += r.rows; Object.entries(r.sums || {}).forEach(([k, v]) => { sums[k] = (sums[k] || 0) + v; }); } });
           Object.entries(sh.cells || {}).forEach(([a, t]) => { ws2.getCell(a).value = fill(t, Object.assign({}, info, { group: g })); });
+          /* cellsByGroup {nhóm: {ô: chữ}}: phần đầu riêng của từng nhóm, ví dụ sheet Bắc Ninh ghi tên chi nhánh */
+          { const cg = sh.cellsByGroup || {}; const key = Object.keys(cg).find((k) => k.trim().toLowerCase() === String(g).trim().toLowerCase()); if (key) Object.entries(cg[key] || {}).forEach(([a, t]) => { ws2.getCell(a).value = fill(t, Object.assign({}, info, { group: g })); }); }
           made.push({ g, name, maps, ws: ws2 }); stats.push({ sheet: name, rows: rowsN, group: g, sums });
         });
         wb.removeWorksheet(proto.id); made.forEach((m) => { m.ws.name = m.name; delete m.ws; }); groupSheets[sh.sheet] = made;

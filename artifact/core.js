@@ -412,6 +412,7 @@
     charge: [/^charge( to)?/, /^phong ban/, /^bo phan/, /^department/, /^dept/],
     phanbo: [/^phan bo/, /^don vi( phan bo)?$/, /^allocation/, /^unit$/],
     phapnhan: [/^phap nhan/, /^legal entity/, /^entity$/],
+    cc: [/^cost ?center/, /^ma chi phi/], lvl: [/^level$/, /^cap bac$/],
     guest: [/^ho (va )?ten( khach)?/, /^ten khach/, /^khach( hang)?$/, /^guest/, /^customer name/],
     hotel: [/^ten (khach san|dich vu)/, /^khach san/, /^hotel/],
     checkin: [/^ngay ?check ?in/, /^check ?in/],
@@ -430,7 +431,7 @@
     for (let i = hi + 1; i < aoa.length; i++) { const r = aoa[i] || []; const g = (k) => (at[k] != null ? r[at[k]] : null);
       const code = C.allocKey(g('code')); const guest = String(g('guest') == null ? '' : g('guest')).trim();
       if (!code && !guest) continue; if (/^(tong|total|chiet khau|bang chu)/.test(norm(r.find((v) => v != null && v !== '') || ''))) continue;
-      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), phanbo: String(g('phanbo') == null ? '' : g('phanbo')).trim(), phapnhan: String(g('phapnhan') == null ? '' : g('phapnhan')).trim(), has: ['xuat', 'charge', 'phanbo'].filter((k) => at[k] != null), sheet: sheet || '', row: i + 1 }); }
+      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), phanbo: String(g('phanbo') == null ? '' : g('phanbo')).trim(), phapnhan: String(g('phapnhan') == null ? '' : g('phapnhan')).trim(), cc: String(g('cc') == null ? '' : g('cc')).trim(), lvl: String(g('lvl') == null ? '' : g('lvl')).trim(), has: ['xuat', 'charge', 'phanbo'].filter((k) => at[k] != null), sheet: sheet || '', row: i + 1 }); }
     return out;
   };
   /* mã giao dịch so khớp: bỏ khoảng trắng, dấu ', số dạng 2,61E+09 hay 2611109115.0 về chuỗi số */
@@ -464,6 +465,8 @@
       if (ai == null) { h['Xuất hd'] = ''; h['Charge to'] = ''; h['Phân bổ'] = ''; W('Thiếu trong file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'error', ds(h[o.outCol]) + ' · ' + (C.num(h[o.amountCol]) || ''), '', 'Booking có trong raw (bảng kê) nhưng file phân bổ không có: hỏi khách phân bổ, Xuất hd và Charge to để trống'); return; }
       used.add(ai); cand.forEach((i) => G.al.add(i)); const a = alloc[ai];
       h['Xuất hd'] = a.xuat; h['Charge to'] = a.charge; h['Phân bổ'] = a.phanbo;
+      /* cột thêm của file phân bổ (Unicharm): cost center và level khách ghi, đổ vào bảng kê khi mẫu có cột */
+      if (a.cc) h['Cost center (phân bổ)'] = a.cc; if (a.lvl) h['Level'] = a.lvl;
       /* pháp nhân: kế toán phân bổ lại trong file (ví dụ khách Guest của SCG) thì dùng giá trị trong file */
       if (a.phapnhan && a.phapnhan !== String(h['Pháp nhân'] || '').trim()) { W('Đổi pháp nhân theo file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'warn', h['Pháp nhân'] || '(trống)', a.phapnhan, 'Bảng kê dùng pháp nhân trong file phân bổ'); h['Pháp nhân'] = a.phapnhan; }
       const x = { code, guest: h[o.guestCol], hotel: h[o.hotelCol] };

@@ -38,6 +38,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Mẫu Prime, Unicharm, MSB, ROX; lưu ý TPB; tìm hợp đồng theo từ khoá** (bộ skill 2027-01-04):
+  - Skill: `prime` (2 sheet PRIME GROUP / PRIME TRADE tách theo Cost center bằng `where`), `unicharm.xlsx` (sheet TH + sheet mỗi vùng theo cột Phân bổ của file phân bổ, `cellsByGroup` cho Bắc Ninh, cột Ký hiệu hoá đơn `1C{yy}TUT` và MST người mua), `msb`, `rox` (chỉ khách sạn; ROX chiết khấu 4%, cột Phân bổ). Hồ sơ ROX/MSB: chỉ làm bảng kê khách sạn. TPB: thêm lưu ý tách phí và tách dòng theo cost center.
+  - Bộ đổ mẫu: `cellsByGroup` (phần đầu riêng từng nhóm của perGroup); nhóm trống của cột Phân bổ ghi "(Chưa phân bổ)". Thông tin kỳ thêm `{yy}`.
+  - File phân bổ (`C.readAlloc`, `C.matchAlloc`): nhận thêm cột Cost center (→ "Cost center (phân bổ)") và Level.
+  - Uts khách sạn (`utsHotels`): khách cùng phòng khác cost center không gộp tiền (khoá gom thêm cost center). Kiểm lại Masterise, YTV, TPB T11: không đổi.
+  - Tab Hợp đồng của workflow: ô tìm theo từ khoá (tên khách, số HĐ, MST, tên công ty trong raw, tên tệp, trạng thái; không dấu), đếm "x / y hợp đồng".
 - 2026-12-20 — **Sửa bảng kê xong thì agent kế toán rà lại**: `ktChangedAt` ghi khi kế toán sửa dòng (`saveEdits`) hoặc tải Excel tự sửa (`onManualFile`); `rvKFresh` so lần rà của agent kế toán với mốc thay đổi gần nhất (dựng lại, sửa, tải Excel). Khung Nộp: rà trước thay đổi thì mục agent về chưa xong ("Bảng kê đã thay đổi sau lần agent rà… cho agent rà lại") và chặn nộp khi quy tắc "agent rà trước" bật. Tải Excel tự sửa thì tự chạy `A.review` của agent kế toán; agent nhận tới 60 ô khác bản hệ thống kèm yêu cầu đối chiếu raw và hợp đồng.
 - 2026-12-20 — **Quyết định của kế toán cho Bản Việt, Crystabaya; địa chỉ UTS mới trên mọi mẫu** (bộ skill 2027-01-03):
   - Bản Việt lọc khách sạn theo ngày checkout. Crystabaya không thu phí dịch vụ (phí 20.000 đ/vé Uts ghi không đưa vào bảng kê).
