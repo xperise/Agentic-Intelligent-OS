@@ -38,6 +38,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Mẫu Bản Việt (gửi team hotel điền giá), DCorp, Crystabaya, Đồng Tâm – Miền Trung; tên công ty bỏ chú thích sau dấu gạch; số không làm tròn** (bộ skill 2027-01-02):
+  - Skill: hồ sơ + mẫu `ban-viet`, `dcorp`, `crystabaya`, `dong-tam-mien-trung` (`templates/*-mau.json`); DTMT, DCorp, Crystabaya rời nhóm khách nhỏ. Nguyên tắc chung: số trên bảng kê và hóa đơn không làm tròn, đơn giá để nguyên số lẻ (trừ công thức ROUND có sẵn trong mẫu khách).
+  - Kế hoạch `handoff` (`handoffOf`, `handoffCheck`): bảng kê có cột bộ phận khác điền (Bản Việt: Team hotel điền Giá công bố cột G, giảm 4–10%). Trang bảng kê nhắc tải về gửi, "Cần quyết định" có mục `handoff`; tải lên bảng kê đã sửa thì máy kiểm dòng thiếu giá công bố, dòng giảm ngoài khoảng, lưu ở `manualFile.handoff`.
+  - Bộ đổ mẫu (`tmpl.js`): cột `join` (ghép trường raw, ví dụ "Tên khách sạn_Mã giao dịch"), `orDiv` (đơn giá = chưa VAT / số đêm khi raw thiếu cột, không làm tròn).
+  - Uts khách sạn (`utsHotels`): thêm cột "Đơn giá chưa VAT", "Thuế suất"; số đêm mỗi phòng = quantity / số phòng (Uts có booking nhiều phòng ghi tổng đêm là số đêm); tiền gom theo phòng giữ 2 chữ số lẻ thay vì làm tròn đồng (lệch dưới 0,02 đ thì về số tròn). Kiểm lại Masterise, YTV, TPB T11: không đổi.
+  - Tên công ty (`cleanName`): bỏ chú thích sau "—", "–", ";", ",", ":" hoặc " - " khi phần sau là chú thích vai trò ("— bên sử dụng dịch vụ, được gọi là Bên B…; ô chữ ký…"); gạch nối trong tên (ĐỒNG TÂM - MIỀN TRUNG, SCG - JWD) giữ. Prompt đọc hợp đồng dặn agent chỉ ghi tên pháp lý.
 - 2026-12-20 — **Skill: mẫu bảng kê Lavicom** (bộ skill 2027-01-01): `khach-hang/lavicom.md`, `mau-bang-ke/lavicom.md` + file mẫu `mau-bang-ke/lavicom.xlsx` (`templates/lavicom-mau.json`): 1 sheet, khối khách sạn tự bỏ khi trống, một dòng Tổng cộng = SUM từng khối; bản T9 làm tay đảo cột G/H, mẫu máy ghi đúng theo tiêu đề. Thử T9: 10 vé, tổng 33.614.258 đ khớp. Lavicom rời nhóm khách nhỏ `_mac-dinh.md`.
 - 2026-12-20 — **Tải nhiều hợp đồng, lưu cách dựng bảng kê**:
   - Tab Hợp đồng của workflow có nút "Tải nhiều hợp đồng" (`onBulkPdf`): chọn nhiều PDF, mỗi tệp một hợp đồng mới, tải lên, agent đọc lần lượt (`A.extract`), giữ trạng thái đang kiểm (draft); thông báo số tệp đọc xong và tệp lỗi.
