@@ -373,10 +373,12 @@ function tasks() {
   return out;
 }
 /* tên khách: bỏ phần ngoặc là chú thích của hợp đồng ("(bên sử dụng dịch vụ, được gọi là Bên B…)", "(sau đây gọi là…)"); giữ ngoặc là một phần tên (ví dụ "(Việt Nam)") */
-const NOTE_KW = '(bên\\s|bên$|được gọi|gọi là|gọi tắt|sau đây|viết tắt|sử dụng dịch vụ|cung cấp dịch vụ|ô chữ ký|chữ ký|party|hereinafter|referred|trong hợp đồng)';
+const NOTE_KW = '(bên\\s|bên$|được gọi|gọi là|gọi tắt|gọi khách|sau đây|viết tắt|sử dụng dịch vụ|cung cấp dịch vụ|ô chữ ký|chữ ký|party|hereinafter|referred|hợp đồng|khách hàng là)';
 /* chú thích sau dấu gạch dài, chấm phẩy, phẩy, hai chấm hoặc gạch có khoảng trắng ("— bên sử dụng dịch vụ, được gọi là Bên B…"): bỏ từ dấu đó tới hết; gạch nối trong tên ("ĐỒNG TÂM - MIỀN TRUNG") giữ vì sau đó không có chữ chú thích */
-const NOTE_TAIL = new RegExp('\\s*(?:[—–;:,]|\\s-\\s)\\s*(?:[^\\s—–;:,]+\\s+){0,3}?' + NOTE_KW + '[\\s\\S]*$', 'i');
-const cleanName = (v) => String(v == null ? '' : v).replace(/\s*[(（][^()（）]*?(bên\s|bên$|gọi là|gọi tắt|sau đây|viết tắt|party|hereinafter|referred|dịch vụ|hợp đồng)[^()（）]*[)）]/gi, '').replace(NOTE_TAIL, '').replace(/[\s,;:–-]+$/, '').replace(/\s{2,}/g, ' ').trim();
+const NOTE_TAIL = new RegExp('\\s*(?:[—–:,]|\\s-\\s)\\s*(?:[^\\s—–;:,]+\\s+){0,8}?' + NOTE_KW + '[\\s\\S]*$', 'i');
+/* tên pháp lý không có dấu chấm phẩy: từ ";" trở đi luôn là ghi chú ("…Ý TƯỞNG VIỆT; hợp đồng gọi khách hàng là Bên B") */
+const SEMI_TAIL = /\s*;[\s\S]*$/;
+const cleanName = (v) => String(v == null ? '' : v).replace(/\s*[(（][^()（）]*?(bên\s|bên$|gọi là|gọi tắt|sau đây|viết tắt|party|hereinafter|referred|dịch vụ|hợp đồng)[^()（）]*[)）]/gi, '').replace(SEMI_TAIL, '').replace(NOTE_TAIL, '').replace(/[\s,;:–-]+$/, '').replace(/\s{2,}/g, ' ').trim();
 const ctName = (c) => cleanName((c.params && c.params.ten && c.params.ten.v) || c.custName || c.fileName || 'hợp đồng mới') || 'hợp đồng mới';
 const stLabel = (s) => (s.code || s.customerName || 'Khách') + ' ' + periodName(s) + (s.version > 1 ? ' (bản ' + s.version + ')' : '');
 const periodName = (s) => { const d = fromIso(s.from); if (!d) return ''; return 'T' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() + (s.dot ? ' Đợt ' + s.dot : ''); };
@@ -4285,7 +4287,7 @@ let mailLogoP = null;
 const mailLogoB64 = () => mailLogoP || (mailLogoP = fetch(MAIL_LOGO).then((r) => { if (!r.ok) throw new Error('logo'); return r.blob(); }).then(b64buf).catch(() => { mailLogoP = null; return null; }));
 const mailKy = (s) => { const d = fromIso(s.from); return d ? 'T' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() : ''; };
 const mailPhamVi = (s) => { if (!s.dot) return null; const a = fromIso(s.from), b = fromIso(s.to); const dm = (x) => String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'); return 'Đợt ' + s.dot + (a && b ? ': ' + dm(a) + '–' + dm(b) : ''); };
-const mailNhom = (s) => { const ct = ctOf(s.contract); const t = ct && ct.params && ct.params.ten && ct.params.ten.v; return t || s.customerName || s.code || 'Quý khách hàng'; };
+const mailNhom = (s) => { const ct = ctOf(s.contract); const t = ct && ct.params && ct.params.ten && cleanName(ct.params.ten.v); return t || s.customerName || s.code || 'Quý khách hàng'; };
 const periodInWordsM = (ky) => { const m = String(ky).match(/^T(\d{2})\.(\d{4})$/); return m ? 'tháng ' + m[1] + '/' + m[2] : ky; };
 const periodWordsFullM = (ky, pv) => periodInWordsM(ky) + (pv ? ' (' + pv + ')' : '');
 const periodFullM = (ky, pv, dot) => [ky].concat(pv ? [pv] : dot && dot > 1 ? ['Đợt ' + dot] : []).join(' · ');

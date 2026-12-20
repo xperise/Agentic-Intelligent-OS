@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Tên khách: bỏ ghi chú sau dấu chấm phẩy** (`cleanName`): từ ";" trở đi luôn bỏ ("…Ý TƯỞNG VIỆT; hợp đồng gọi khách hàng là Bên B"); chú thích sau "—", ",", ":", " - " nhận thêm "hợp đồng", "gọi khách", "khách hàng là", xét tới 8 chữ sau dấu. Email gửi khách (`mailNhom`) cũng dùng tên đã làm sạch.
 - 2026-12-20 — **Mẫu Bản Việt (gửi team hotel điền giá), DCorp, Crystabaya, Đồng Tâm – Miền Trung; tên công ty bỏ chú thích sau dấu gạch; số không làm tròn** (bộ skill 2027-01-02):
   - Skill: hồ sơ + mẫu `ban-viet`, `dcorp`, `crystabaya`, `dong-tam-mien-trung` (`templates/*-mau.json`); DTMT, DCorp, Crystabaya rời nhóm khách nhỏ. Nguyên tắc chung: số trên bảng kê và hóa đơn không làm tròn, đơn giá để nguyên số lẻ (trừ công thức ROUND có sẵn trong mẫu khách).
   - Kế hoạch `handoff` (`handoffOf`, `handoffCheck`): bảng kê có cột bộ phận khác điền (Bản Việt: Team hotel điền Giá công bố cột G, giảm 4–10%). Trang bảng kê nhắc tải về gửi, "Cần quyết định" có mục `handoff`; tải lên bảng kê đã sửa thì máy kiểm dòng thiếu giá công bố, dòng giảm ngoài khoảng, lưu ở `manualFile.handoff`.
