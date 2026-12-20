@@ -329,7 +329,7 @@ function pvSet(k, v, e) {
   if (S.pv && PV_BLOCK.includes(route()[0]) && !S.wfs.some(isAdmin)) location.hash = '#chat-viec'; else if (!S.pv && route()[0] === 'chat' && route()[1] === 'viec') location.hash = '#home'; else render();
 }
 /* Agents & Skills: một mục menu, hai tab con (giữ giao diện từng trang) */
-const asTabs = (cur) => '<nav class="row astabs" aria-label="Agents và Skills">' + [['#agents', 'agents', 'Agents', S.agents.filter((a) => agSeen(a) && a.status !== 'archived').length], ['#skills', 'skills', 'Skills', S.skills.filter((k) => k.status !== 'archived').length]].map(([h, k, l, n]) => '<a href="' + h + '" class="' + (cur === k ? 'on' : '') + '"' + (cur === k ? ' aria-current="page"' : '') + '>' + l + ' <span class="muted">' + n + '</span></a>').join('') + '</nav>';
+const asTabs = (cur) => '<nav class="row astabs" aria-label="Agents và Skills">' + [['#agents', 'agents', 'Agents', S.agents.filter((a) => agSeen(a) && a.status !== 'archived').length], ['#skills', 'skills', 'Skills', S.skills.filter((k) => skSeen(k) && k.status !== 'archived').length]].map(([h, k, l, n]) => '<a href="' + h + '" class="' + (cur === k ? 'on' : '') + '"' + (cur === k ? ' aria-current="page"' : '') + '>' + l + ' <span class="muted">' + n + '</span></a>').join('') + '</nav>';
 function renderSide() {
   const cur = NAV_OF[route()[0]] || '#home';
   const roles = myRoles();
@@ -2648,7 +2648,7 @@ const SK_KIND = { extract: 'Đọc tài liệu', config: 'Cấu hình', build: '
 const REF_GROUP = { '': 'Luôn dùng', 'khach-hang': 'Hồ sơ từng khách', 'mau-bang-ke': 'Mẫu bảng kê từng khách' };
 /* skill: người dùng sửa được skill mà agent của họ đang dùng (giai đoạn này không cần duyệt), người thiết lập sửa được mọi skill */
 const skMine = (k) => !!k && myAgents().some((a) => (a.skills || []).includes(k.id));
-const canSkill = (k) => canAsset(k) || skMine(k);
+const canSkill = (k) => { if (!k) return canAsset(null); const P = skPairs(k); return (P.length ? relOk(k, P) : canAsset(k)) || skMine(k); };
 const canAsset = (doc) => S.owner || S.wfs.some(isAdmin) || !!(doc && S.me && doc.owner === S.me.id);
 const curV = (sk) => (sk.versions || []).find((v) => v.v === sk.current) || (sk.versions || []).slice(-1)[0] || { v: 0, instructions: '', examples: [], ref: '' };
 /* tài liệu kèm skill: lưu đầy đủ ở phiên bản đổi tài liệu, các phiên bản sau trỏ về bằng refsFrom để không phình dữ liệu */
@@ -2726,7 +2726,7 @@ const segBtns = (act, cur, opts, extra) => '<div class="pill-btns">' + opts.map(
 function vAgent(id) {
   const a = S.agents.find((x) => x.id === id); if (!a) return '<div class="alert warn">Không tìm thấy agent.</div>';
   if (!agSeen(a)) return '<div class="alert warn">Agent này gắn với vai trò bạn không giữ, nên bạn không xem được. Hỏi người thiết lập workflow nếu cần.</div>';
-  const D = S.draft; const can = canAsset(a); const st = a.stats || {}; const tot = (st.agree || 0) + (st.disagree || 0);
+  const D = S.draft; const can = canAgent(a); const st = a.stats || {}; const tot = (st.agree || 0) + (st.disagree || 0);
   const stt = AG_ST[a.status || 'active'] || AG_ST.active; const m = MODELS.find((x) => x.id === a.model) || MODELS[1];
   const uses = agentUses(id); const sks = (a.skills || []).map((k) => S.skills.find((x) => x.id === k)).filter(Boolean);
   const dis = []; S.sts.forEach((s) => Object.values(s.reviews || {}).forEach((rv) => { if (rv.agentId === id) (rv.findings || []).forEach((f) => { if (f.decision) dis.push({ s, f, rv }); }); }));
@@ -2745,7 +2745,7 @@ function vAgent(id) {
     + dlRow('Loại', uses.length ? 'Dùng chung (agent của vai trò)' : 'Agent riêng, chưa gắn vai trò')
     + dlRow('Trạng thái', '<b>' + stt[0] + '</b>' + (a.status === 'paused' ? ' · bước được gắn dùng agent mặc định của mẫu' : ''))
     + dlRow('Sở hữu', '<b>' + esc((S.org && S.org.short) || 'Công ty') + '</b>')
-    + dlRow('Người phụ trách', ownOpen && can ? '<span class="row" style="gap:6px"><select id="ag-own-sel-' + id + '" style="flex:1">' + owners.map((u) => '<option value="' + esc(u) + '"' + (u === a.owner ? ' selected' : '') + '>' + esc(pname(u)) + '</option>').join('') + '</select><button class="btn sm pri" data-a="ag-own" data-id="' + id + '">Lưu</button></span>' : esc(pname(a.owner)) + (can ? ' · <button type="button" class="lnk" data-a="ag-own-open" data-id="' + id + '">Chuyển</button>' : ''))
+    + dlRow('Người phụ trách', ownOpen && can ? '<span class="row" style="gap:6px"><select id="ag-own-sel-' + id + '" style="flex:1">' + owners.map((u) => '<option value="' + esc(u) + '"' + (u === a.owner ? ' selected' : '') + '>' + esc(pname(u)) + '</option>').join('') + '</select><button class="btn sm pri" data-a="ag-own" data-id="' + id + '">Lưu</button></span>' : esc(pname(a.owner)) + (can ? ' · <button type="button" class="lnk" data-a="ag-own-open" data-id="' + id + '">Đổi người phụ trách</button>' : ''))
     + dlRow('Cách gọi', esc(agHandle(a)) + ' trong chat của hợp đồng, bảng kê' + (uses.length ? '; bước được gắn tự gọi' : ''))
     + dlRow('Dùng trong', uses.length ? uses.map(esc).join('<br>') : '<span class="muted">Chưa gắn vào bước nào. Gắn ở Workflow › Người & vai trò.</span>')
     + dlRow('Tạo', esc(pname(a.createdBy || a.owner)) + ' · ' + dshow(a.createdAt)) + '</section>';
@@ -2790,7 +2790,7 @@ function vAgent(id) {
 }
 A['ag-pause'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const p = a.status === 'paused'; await save('agents/' + d.id, { status: p ? 'active' : 'paused' }, true); logEv('', p ? 'chạy lại agent' : 'tạm dừng agent', a.name); toast(p ? 'Agent chạy lại.' : 'Đã tạm dừng. Bước được gắn dùng agent mặc định của mẫu cho tới khi chạy lại.'); };
 A['ag-own-open'] = (d) => { S.draft['ag-own-' + d.id] = 1; S.draft['ag-menu-' + d.id] = 0; render(); };
-A['ag-own'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const u = ($('#ag-own-sel-' + d.id) || {}).value; if (!u || u === a.owner) { S.draft['ag-own-' + d.id] = 0; return render(); } await save('agents/' + d.id, { owner: u }, true); S.draft['ag-own-' + d.id] = 0; logEv('', 'chuyển người phụ trách agent', a.name + ' → ' + pname(u)); toast('Đã chuyển người phụ trách sang ' + pname(u)); };
+A['ag-own'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); if (!canAgent(a)) return toast('Chỉ người phụ trách, người giữ vai trò liên quan hoặc người thiết lập đổi được'); const u = ($('#ag-own-sel-' + d.id) || {}).value; if (!u || u === a.owner) { S.draft['ag-own-' + d.id] = 0; return render(); } notify([u], { kind: 'phu_trach', href: '#agent-' + a.id, t: pname(S.me.id) + ' giao bạn phụ trách agent ' + a.name }); await save('agents/' + d.id, { owner: u }, true); S.draft['ag-own-' + d.id] = 0; logEv('', 'chuyển người phụ trách agent', a.name + ' → ' + pname(u)); toast('Đã chuyển người phụ trách sang ' + pname(u)); };
 A['ag-clone'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const id = rid(); const c = JSON.parse(JSON.stringify(a)); delete c.id; Object.assign(c, { name: a.name + ' (bản sao)', owner: S.me.id, createdBy: S.me.id, createdAt: nowISO(), status: 'active', stats: { agree: 0, disagree: 0 } }); await save('agents/' + id, c); logEv('', 'nhân bản agent', a.name); location.hash = '#agent-' + id; };
 A['ag-skon'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const sk = [...new Set((a.skills || []).concat([d.k]))]; await save('agents/' + d.id, { skills: sk }, true); const k = S.skills.find((x) => x.id === d.k); logEv('', 'cài skill lên agent', (k ? k.name : d.k) + ' → ' + a.name); toast('Đã cài. Áp dụng từ lượt chạy kế tiếp.'); };
 A['ag-skoff'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const k = S.skills.find((x) => x.id === d.k); const n = await ask('Gỡ skill ' + (k ? k.name : '') + ' khỏi ' + a.name, 'Lý do (ghi vào nhật ký)', { btn: 'Gỡ' }); if (n == null) return; const notes = Object.assign({}, a.skillNotes || {}); delete notes[d.k]; await save('agents/' + d.id, { skills: (a.skills || []).filter((x) => x !== d.k), skillNotes: notes }, true); logEv('', 'gỡ skill khỏi agent', (k ? k.name : d.k) + ' ← ' + a.name + (n ? ' · ' + n : '')); };
@@ -2965,7 +2965,7 @@ function skHead(k, sub) {
   const src = k.pack ? 'Nhập từ ' + esc(k.pack.name || 'bộ skill') : 'Tạo trong ' + esc((S.org && S.org.short) || 'công ty');
   return '<a class="small" href="#skills">‹ Skills</a><section class="card" style="gap:10px"><div class="row" style="gap:14px;align-items:flex-start"><span class="ic40" style="width:56px;height:56px;font-size:18px;border-radius:16px">' + esc(skIni(k.name)) + '</span>'
     + '<div class="col" style="gap:4px;flex:1;min-width:0"><span class="row" style="gap:8px"><h1 style="margin:0">' + esc(k.name) + '</h1>' + tag(st[0], st[1]) + tag(SK_KIND[k.kind] || 'Chung') + '</span>'
-    + '<span class="small muted">v' + (cur.v || 0) + ' · Sở hữu: <b style="color:var(--color-text-default)">' + esc((S.org && S.org.short) || 'Công ty') + '</b> · Phụ trách: ' + esc(pname(k.owner)) + ' · ' + src + '</span>'
+    + '<span class="small muted">v' + (cur.v || 0) + ' · Sở hữu: <b style="color:var(--color-text-default)">' + esc((S.org && S.org.short) || 'Công ty') + '</b> · Phụ trách: ' + esc(pname(k.owner)) + (can ? ' <button type="button" class="lnk" data-a="sk-own-open" data-id="' + k.id + '">Đổi</button>' : '') + ' · ' + src + '</span>'
     + (k.desc ? '<p class="small" style="margin:4px 0 0;max-width:760px">' + esc(k.desc) + '</p>' : '') + '</div>'
     + '<div class="row" style="gap:8px;position:relative">' + (can ? '<a class="btn" href="#skill-' + k.id + '-soan">Chỉnh sửa</a>' : '') + (canAsset(null) && k.status !== 'archived' ? '<a class="btn pri" href="#skill-' + k.id + '-cai">Cài lên agent</a>' : '')
     + (can ? '<button class="btn ghost" data-a="tg" data-k="sk-menu-' + k.id + '" aria-expanded="' + !!menu + '" aria-label="Thao tác khác">⋯</button>' + (menu ? '<div class="card" style="position:absolute;right:0;top:44px;z-index:20;width:300px;padding:6px;gap:0;box-shadow:var(--elevation-lg)">' + [['sk-own-open', 'Chuyển người phụ trách', 'Dùng khi người phụ trách đổi vai trò hoặc nghỉ việc.'], ['sk-off', k.status === 'off' ? 'Dùng lại trong công ty' : 'Ngừng dùng trong công ty', 'Bản cài hiện có vẫn chạy cho tới khi gỡ. Không cài mới được.'], ['sk-arch', k.status === 'archived' ? 'Dùng lại' : 'Lưu trữ', 'Không có Xoá: skill đã chạy được giữ để truy vết.']].map(([act, t, d]) => '<button type="button" class="czrow" data-a="' + act + '" data-id="' + k.id + '"><span class="col" style="gap:0;text-align:left"><b class="small">' + t + '</b><span class="small muted">' + d + '</span></span></button>').join('') + '</div>' : '') : '')
@@ -3012,10 +3012,11 @@ A['si-ag'] = (d) => { const X = S.draft['si-' + d.id]; X.agent = d.v; X.touched 
 A['si-step'] = (d) => { const X = S.draft['si-' + d.id]; const el = $('#si-note-' + d.id); if (el) X.note = el.value; X.step = +d.v; render(); };
 A['si-do'] = async (d) => { const X = S.draft['si-' + d.id]; const a = S.agents.find((x) => x.id === X.agent); const k = S.skills.find((x) => x.id === d.id); if (!a || !k) return; const notes = Object.assign({}, a.skillNotes || {}); const n = String(X.note || '').trim(); if (n) notes[d.id] = n; else delete notes[d.id]; await save('agents/' + a.id, { skills: [...new Set((a.skills || []).concat([d.id]))], skillNotes: notes }, true); logEv('', 'cài skill lên agent', k.name + ' → ' + a.name + (n ? ' (đã chỉnh)' : '')); X.done = 1; render(); };
 A['sk-own-open'] = (d) => { S.draft['sk-own-' + d.id] = 1; S.draft['sk-menu-' + d.id] = 0; render(); };
-A['sk-own'] = async (d) => { const k = S.skills.find((x) => x.id === d.id); const u = ($('#sk-own-sel-' + d.id) || {}).value; S.draft['sk-own-' + d.id] = 0; if (!u || u === k.owner) return render(); await save('skills/' + d.id, { owner: u }, true); logEv('', 'chuyển người phụ trách skill', k.name + ' → ' + pname(u)); toast('Đã chuyển người phụ trách sang ' + pname(u)); };
+A['sk-own'] = async (d) => { const k = S.skills.find((x) => x.id === d.id); if (!canSkill(k)) return toast('Chỉ người phụ trách, người giữ vai trò liên quan hoặc người thiết lập đổi được'); const u = ($('#sk-own-sel-' + d.id) || {}).value; S.draft['sk-own-' + d.id] = 0; if (!u || u === k.owner) return render(); notify([u], { kind: 'phu_trach', href: '#skill-' + k.id, t: pname(S.me.id) + ' giao bạn phụ trách skill ' + k.name }); await save('skills/' + d.id, { owner: u }, true); logEv('', 'chuyển người phụ trách skill', k.name + ' → ' + pname(u)); toast('Đã chuyển người phụ trách sang ' + pname(u)); };
 A['sk-off'] = async (d) => { const k = S.skills.find((x) => x.id === d.id); const on = k.status === 'off'; S.draft['sk-menu-' + d.id] = 0; await save('skills/' + d.id, { status: on ? 'active' : 'off' }, true); logEv('', on ? 'dùng lại skill' : 'ngừng dùng skill trong công ty', k.name); toast(on ? 'Skill dùng lại trong công ty' : 'Đã ngừng dùng: bản cài hiện có vẫn chạy, không cài mới được'); };
 function vSkill(id, sub, sub2) {
   const k = S.skills.find((x) => x.id === id); if (!k) return '<div class="alert warn">Không tìm thấy skill.</div>';
+  if (!skSeen(k)) return '<div class="alert warn">Skill này dùng cho vai trò bạn không giữ, nên bạn không xem được. Hỏi người phụ trách skill (' + esc(pname(k.owner)) + ') nếu cần.</div>';
   if ((sub === 'hoso' || sub === 'mau') && isBkSkill(k)) return '<div class="col" style="gap:16px">' + skHead(k, sub) + (sub === 'hoso' ? vSkHoSo(k) : vSkMau(k)) + '</div>';
   if (sub === 'cai') { const X = S.draft['si-' + id]; if (X && (X.for || '') !== (sub2 || '')) delete S.draft['si-' + id]; return '<div class="col" style="gap:16px">' + skHead(k, 'cai') + vSkInstall(k, sub2) + '</div>'; }
   delete S.draft['si-' + id];
@@ -3139,14 +3140,15 @@ A['ag-roles'] = (d) => {
 
 /* quyền xem agent: agent đã gắn vai trò thì chỉ người giữ vai trò đó (và người thiết lập workflow, chủ tổ chức, người phụ trách agent) thấy;
    agent chưa gắn vai trò nào hoặc đánh dấu "chung" thì mọi người thấy. Đóng vai / xem như tính theo vai, người đang xem. */
-function agSeen(a) {
-  if (!a || a.shared) return true;
-  const pairs = []; (S._wfs || S.wfs || []).forEach((w) => Object.entries(w.roles || {}).forEach(([r, x]) => { if (x && x.agentId === a.id) pairs.push([w, r]); }));
-  if (!pairs.length) return true;
-  if (S.owner) return true; const V = viewMe(); if (V && a.owner === V.id && !(S.pv && !S.asUid)) return true;
-  if (S.pv && !S.asUid) return pairs.some(([w, r]) => r === S.acting); /* đóng vai: chỉ agent của vai đang đóng */
-  return pairs.some(([w, r]) => isAdmin(w) || inRole(w, r));
-}
+const agPairs = (a) => { const out = []; if (!a) return out; (S._wfs || S.wfs || []).forEach((w) => Object.entries(w.roles || {}).forEach(([r, x]) => { if (x && x.agentId === a.id) out.push([w, r]); })); return out; };
+/* skill gắn với vai trò qua agent đang cài nó, hoặc qua "skill của bước" */
+const skPairs = (k) => { const out = []; if (!k) return out; S.agents.filter((a) => (a.skills || []).includes(k.id)).forEach((a) => out.push(...agPairs(a))); (S._wfs || S.wfs || []).forEach((w) => (w.stages || []).forEach((g) => ((g && g.steps) || []).forEach((b) => { if (b && b.role && (b.skills || []).includes(k.id)) out.push([w, b.role]); }))); return out; };
+/* người liên quan: chủ tổ chức, người phụ trách, người giữ vai trò liên quan, người thiết lập workflow liên quan. Đóng vai: chỉ theo vai đang đóng */
+const relOk = (doc, pairs) => { if (S.owner) return true; const V = viewMe(); const roleView = S.pv && !S.asUid; if (V && doc && doc.owner === V.id && !roleView) return true; if (roleView) return pairs.some(([w, r]) => r === S.acting); return pairs.some(([w, r]) => isAdmin(w) || inRole(w, r)); };
+function agSeen(a) { if (!a || a.shared) return true; const P = agPairs(a); return !P.length || relOk(a, P); }
+function skSeen(k) { if (!k) return true; const P = skPairs(k); return !P.length || relOk(k, P); }
+/* sửa, đổi người phụ trách: người liên quan; chưa gắn vai trò nào thì người phụ trách và người thiết lập */
+function canAgent(a) { const P = agPairs(a); return P.length ? relOk(a, P) : canAsset(a); }
 /* Agents & Skills: lọc theo workflow, xem dạng danh sách (mặc định) hoặc thẻ */
 const agInWf = (a, w) => !!w && rolesOfWf(w).some((r) => ((w.roles || {})[r.id] || {}).agentId === a.id);
 const skInWf = (k, w) => !!w && (S.agents.some((a) => agInWf(a, w) && (a.skills || []).includes(k.id)) || stagesOf(w).some((g) => g.steps.some((b) => (b.skills || []).includes(k.id))));
@@ -3181,7 +3183,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-07';
+const PACK_VERSION = '2027-01-08';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -3211,7 +3213,7 @@ function vSkills() {
   const fit = (k, x) => x === 'mine' ? k.status !== 'archived' && skMine(k) : x === 'all' ? k.status !== 'archived' : x === 'arch' ? k.status === 'archived' : k.status !== 'archived' && (k.kind || 'general') === x;
   const fl = [['mine', 'Agent của tôi dùng'], ['all', 'Tất cả']].concat(Object.entries(SK_KIND).filter(([kk]) => kk === 'general' || S.skills.some((x) => x.kind === kk))).concat([['arch', 'Đã lưu trữ']]);
   const wq = S.draft['sk-wf'] || 'all'; const view = S.draft['sk-view'] || 'list';
-  const list = S.skills.filter((k) => fit(k, f) && (!q || C.norm(k.name + ' ' + (k.desc || '')).includes(q)) && (wq === 'all' || skInWf(k, wfOf(wq))));
+  const list = S.skills.filter((k) => skSeen(k) && fit(k, f) && (!q || C.norm(k.name + ' ' + (k.desc || '')).includes(q)) && (wq === 'all' || skInWf(k, wfOf(wq))));
   return '<div class="row" style="align-items:flex-end"><div class="col" style="gap:6px"><h1>Skills</h1><p class="sub">Hướng dẫn viết sẵn để agent làm theo, kèm ví dụ đã duyệt và tài liệu tham chiếu. Mọi skill là tài sản của ' + esc((S.org && S.org.short) || 'công ty') + ': người viết là người phụ trách, không phải chủ sở hữu.</p></div>' + (canAsset(null) ? '<span class="sp row" style="gap:8px"><button class="btn" data-a="sk-import"' + (S.busy.skimp ? ' disabled' : '') + '>' + (S.busy.skimp ? 'Đang nhập…' : 'Nhập bộ skill đối soát') + '</button><button class="btn pri" data-a="sk-new">Tạo skill</button></span>' : '') + '</div>' + starterBox()
     + '<div class="row" style="gap:8px;flex-wrap:wrap"><input type="search" id="sk-q" data-lq2="1" placeholder="Tìm skill…" value="' + esc(S.draft['sk-q'] || '') + '" style="flex:1 1 280px;width:auto">' + asWfSel('sk-wf') + asViewTg('sk-view') + '<div class="chips">' + fl.map(([k, l]) => '<button data-a="sk-f" data-v="' + k + '" class="' + (f === k ? 'on' : '') + '" aria-pressed="' + (f === k) + '">' + l + ' <span class="muted">' + S.skills.filter((x) => fit(x, k)).length + '</span></button>').join('') + '</div></div>'
     + (list.length && view === 'list' ? skTable(list) : list.length ? '<div class="g3">' + list.map((k) => { const inst = S.agents.filter((a) => (a.skills || []).includes(k.id)).length; const ab = k.name.split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase(); return '<div class="card hov" style="padding:18px;gap:10px"><div class="row" style="align-items:flex-start;gap:12px"><span class="ic40">' + esc(ab) + '</span><span class="col" style="gap:2px;flex:1"><a href="#skill-' + esc(k.id) + '" style="font-size:15px;line-height:20px;font-weight:600;color:var(--color-text-default)">' + esc(k.name) + '</a><span class="small muted">v' + (k.current || 0) + ' · phụ trách: ' + esc(pname(k.owner)) + '</span></span></div><span class="small muted" style="font-size:13px;line-height:20px">' + esc(k.desc || '') + '</span><div class="row" style="gap:6px">' + tag(k.status === 'archived' ? 'Đã lưu trữ' : (k.current ? 'Đang dùng' : 'Nháp'), k.status === 'archived' ? '' : (k.current ? 'ok' : 'warn')) + tag(SK_KIND[k.kind] || 'Chung') + '</div><div class="row small muted" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--color-border-tertiary)"><span>' + (k.versions || []).length + ' phiên bản · ' + (refsOf(k, curV(k)).length ? refsOf(k, curV(k)).length + ' tài liệu · ' : '') + 'cài trên ' + inst + ' agent</span><a class="sp b" href="#skill-' + esc(k.id) + '">Mở</a></div></div>'; }).join('') + '</div>' : (S.skills.length ? '<div class="empty">Không có skill khớp. Thử từ khoá khác hoặc bấm Tạo skill.</div>' : ''))
