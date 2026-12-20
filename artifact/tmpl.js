@@ -55,6 +55,34 @@
     const out = Object.assign({}, data); const dr = spec.drop || {};
     const dropped = []; const track = (k, before, after, why) => { const keep = new Set(after); before.forEach((o) => { if (!keep.has(o)) dropped.push({ kind: k, o, why: typeof why === 'function' ? why(o) : why }); }); };
     const od = spec.order || {};
+    /* mergePersonal {hotel:{}, flight:{}}: dòng khách tự trả (Người thanh toán = Cá nhân, doanh nghiệp 0 đ) cộng "Cá nhân thanh toán" vào dòng doanh nghiệp cùng mã
+       (cột Split payment / cá nhân trả của mẫu), rồi bỏ dòng tự trả khỏi bảng kê */
+    ['flight', 'hotel'].forEach((k) => { const mp = (spec.mergePersonal || {})[k]; if (!mp) return; const kc = mp.key || (k === 'hotel' ? 'Mã giao dịch' : 'Mã giao dịch (Chiều đi)'); const pc = mp.payerColumn || 'Người thanh toán'; const vc = mp.column || 'Cá nhân thanh toán';
+      const list = (out[k] || []).map((o) => Object.assign({}, o, { __src: o.__src || o })); const isP = (o) => /cá nhân|traveller/i.test(String(o[pc] || '')); const gone = new Set();
+      list.forEach((o) => { if (!isP(o)) return; const key = String(o[kc] || '').trim(); const t = key && list.find((x) => x !== o && !isP(x) && !gone.has(x) && String(x[kc] || '').trim() === key && toNum(x[vc]) !== undefined && x[vc] !== null);
+        const t2 = t || (key && list.find((x) => x !== o && !isP(x) && String(x[kc] || '').trim() === key)); if (t2) t2[vc] = (toNum(t2[vc]) || 0) + (toNum(o[vc]) || 0); gone.add(o); });
+      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Phần khách tự trả: ghi vào cột cá nhân trả của dòng booking'); out[k] = list.filter((o) => !gone.has(o)); });
+    /* joinGuests {hotel: {key, column, sep}}: booking nhiều khách ghi một dòng, tên khách nối bằng sep (" & "); dòng khách không có tiền cùng mã bỏ đi (như Ý Tưởng Việt) */
+    ['flight', 'hotel'].forEach((k) => { const jg = (spec.joinGuests || {})[k]; if (!jg) return; const kc = jg.key || 'Mã giao dịch'; const gc = jg.column || 'Họ và tên Khách'; const sep = jg.sep || ' & ';
+      const amtC = jg.amountColumn || (k === 'hotel' ? 'Thành tiền (đã VAT)' : 'Thành tiền'); const list = (out[k] || []).map((o) => Object.assign({}, o, { __src: o.__src || o })); const keep = []; let last = null;
+      list.forEach((o) => { const empty = o[amtC] == null || o[amtC] === ''; if (empty && last && String(last[kc] || '').trim() && String(last[kc]).trim() === String(o[kc] || '').trim()) { const nm = String(o[gc] || '').trim(); if (nm && !String(last[gc] || '').split(sep).includes(nm)) last[gc] = String(last[gc] || '') + sep + nm; return; } keep.push(o); if (!empty) last = o; });
+      track(k, list, keep, 'Khách cùng booking ghi chung một dòng'); out[k] = keep; });
+    /* netAdjust {hotel: {key, noteColumn, dateColumn, match}}: dòng điều chỉnh (Ghi chú khớp match: thay đổi đêm, đổi phòng, surcharge…) cộng vào dòng gốc
+       gần nhất trước nó cùng mã (dòng không ghi chú, có tiền), rồi bỏ dòng điều chỉnh và dòng khách đi kèm: bảng kê chỉ còn số ròng của booking (như Masterise). */
+    ['flight', 'hotel'].forEach((k) => { const na = (spec.netAdjust || {})[k]; if (!na) return; const list = (out[k] || []).map((o) => Object.assign({}, o, { __src: o.__src || o })); if (!list.length) return;
+      const kc = na.key || (k === 'hotel' ? 'Mã giao dịch' : 'Mã giao dịch (Chiều đi)'); const nc = na.noteColumn || 'Ghi chú'; const dc = na.dateColumn || 'Ngày giao dịch';
+      const re = new RegExp(na.match || 'thay đổi|đổi phòng|đổi loại|surcharge|gia hạn|phụ thu|hoàn|refund|hủy|huỷ', 'i');
+      const money = na.sum || ['Thành tiền chưa VAT', 'VAT', 'Thành tiền', 'Thành tiền (đã VAT)', 'Phí dịch vụ chưa VAT', 'VAT phí dịch vụ', 'Tổng phí dịch vụ', 'Chiết khấu trước VAT', 'VAT chiết khấu', 'Tổng tiền chiết khấu', 'Tổng thành tiền', 'Cá nhân thanh toán'];
+      const dkey = (v) => (C ? C.dkey(C.parseDate(v)) : 0); const has = (o) => o[money.find((c) => o[c] != null && o[c] !== '')] != null && money.some((c) => o[c] != null && o[c] !== '');
+      const gone = new Set();
+      list.forEach((o, i) => { if (!re.test(String(o[nc] || '')) || !has(o)) return; const key = String(o[kc] || '').trim(); if (!key) return;
+        const cand = list.filter((x) => x !== o && !gone.has(x) && String(x[kc] || '').trim() === key && !re.test(String(x[nc] || '')) && has(x) && dkey(x[dc]) <= dkey(o[dc]));
+        if (!cand.length) return; const t = cand.sort((a, b) => dkey(b[dc]) - dkey(a[dc]))[0];
+        money.forEach((c) => { if (o[c] != null && o[c] !== '') t[c] = Math.round(((+toNum(t[c]) || 0) + (+toNum(o[c]) || 0)) * 100) / 100; });
+        /* thay đổi đêm lưu trú: số đêm của dòng gốc cộng/trừ số đêm của dòng điều chỉnh theo dấu tiền */
+        const nn = na.nights === false ? null : (na.nights || { column: 'Số lượng đêm', match: 'đêm' }); if (nn && new RegExp(nn.match, 'i').test(String(o[nc] || '')) && toNum(o[nn.column])) { const amt = toNum(o[money.find((c) => toNum(o[c]))]); t[nn.column] = (toNum(t[nn.column]) || 0) + (amt < 0 ? -1 : 1) * toNum(o[nn.column]); }
+        gone.add(o); for (let j = i + 1; j < list.length && !has(list[j]) && String(list[j][kc] || '').trim() === key && String(list[j][nc] || '') === String(o[nc] || ''); j++) gone.add(list[j]); });
+      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Dòng điều chỉnh đã cộng vào dòng booking gốc'); out[k] = list.filter((o) => !gone.has(o)); });
     ['flight', 'hotel'].forEach((k) => { const col = od[k]; if (!col) return; const n = (o) => { const v = toNum(o[col]); return v || 1e12; }; out[k] = (out[k] || []).map((o, i) => [o, i]).sort((a, b) => n(a[0]) - n(b[0]) || a[1] - b[1]).map((x) => x[0]); });
     ['flight', 'hotel'].forEach((k) => { const d = dr[k]; const list = out[k] || []; if (!d || !d.amountColumn) return;
       const empty = (o) => o[d.amountColumn] == null || o[d.amountColumn] === '';
@@ -223,7 +251,7 @@
           else if (sp && sp.key === 'scope') v = x.scope;
           else if (sp && sp.key === 'service') v = (blk.services || {})[x.k] || (x.k === 'flight' ? 'Vé máy bay' : x.k === 'hotel' ? 'Khách sạn' : 'Hoá đơn');
           else if (sp && sp.sumOf && x.k) { const col = sp.sumOf[x.k]; v = col ? sumRows(x, col) : 0; }
-          else if (sp && sp.column) { let raw = x.o ? x.o[sp.column] : null; if (sp.blankIf && raw != null && new RegExp(sp.blankIf, 'i').test(String(raw))) raw = null; if ((raw == null || raw === '' || (sp.type === 'number' && sp.default != null && !toNum(raw))) && sp.default != null) v = sp.default; else if (raw == null || raw === '') v = null; else if (sp.type === 'number') v = toNum(raw); else if (sp.type === 'date' || /^Ngày/i.test(sp.column)) v = C ? C.dstr(C.parseDate(raw)) || String(raw) : String(raw); else if (sp.type === 'text') v = String(raw); else v = typeof raw === 'number' ? raw : String(raw); }
+          else if (sp && sp.column) { let raw = x.o ? x.o[sp.column] : null; if (sp.map && raw != null && Object.prototype.hasOwnProperty.call(sp.map, String(raw).trim())) raw = sp.map[String(raw).trim()]; if (sp.blankIf && raw != null && new RegExp(sp.blankIf, 'i').test(String(raw))) raw = null; if ((raw == null || raw === '' || (sp.type === 'number' && sp.default != null && !toNum(raw))) && sp.default != null) v = sp.default; else if (raw == null || raw === '') v = null; else if (sp.type === 'number') v = toNum(raw); else if (sp.type === 'date' || /^Ngày/i.test(sp.column)) v = C ? C.dstr(C.parseDate(raw)) || String(raw) : String(raw); else if (sp.type === 'text') v = String(raw); else v = typeof raw === 'number' ? raw : String(raw); }
           else if (sp && sp.value != null) v = fill(sp.value, Object.assign({}, info, { group: x.g || (ctx && ctx.filterG && ctx.filterG.g) || '' }));
           else if (sp && sp.blank) v = null;
           else if (sp && sp.fromTemplate) { const keyV = x.g != null && blk.source !== 'flight' && blk.source !== 'hotel' ? x.g : (x.o ? x.o[sp.fromTemplate.rawKey || ''] : null); v = keyV != null ? ((look[L] || {})[String(keyV).trim()] ?? null) : null; }
