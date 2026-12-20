@@ -581,7 +581,7 @@ function vWf(id, tab) {
         : (sts.length ? '<div class="small muted" style="padding:32px;text-align:center">Không có bảng kê nào khớp bộ lọc. <button class="btn ghost sm" data-a="bk-clr">Xoá lọc</button></div>' : '<div class="empty" style="margin:16px">Chưa có bảng kê. ' + (acts(wf, 'ketoan') ? '<a class="btn pri" href="#stnew-' + id + '">Tạo bảng kê</a>' : 'Kế toán tạo bảng kê khi đến kỳ.') + '</div>'))
       + '<div class="small muted" style="padding:10px 16px;border-top:1px solid var(--color-border-tertiary)">Hiện ' + list.length + ' / ' + sts.length + ' bảng kê. Bấm một dòng để mở bảng kê; bản đã thay bằng bản điều chỉnh không hiện ở đây.</div></section>' + panel + '</div>';
   } else if (tab === 'hopdong') {
-    body = '<section class="card"><div class="row"><h2>Hợp đồng trong workflow</h2><span class="sp small muted">Chỉ hợp đồng dùng trong workflow này</span>' + (ctImpOk(wf) ? '<button class="btn" data-a="ct-imp" data-id="' + wf.id + '">' + ic('layers', 's') + 'Lấy hợp đồng từ workflow khác</button>' : '') + '</div>' + (cts.length ? '<div class="tw"><table><thead><tr><th>Khách · số HĐ</th><th>Tệp</th><th>Kỳ bảng kê thực tế</th><th>Trạng thái</th><th></th></tr></thead><tbody>' + cts.map((c) => '<tr class="click" data-go="#ct-' + c.id + '"><td><b>' + esc(ctName(c)) + '</b><div class="small muted">' + esc((c.params && c.params.so && c.params.so.v) || '') + '</div></td><td class="small">' + esc(c.fileName || '') + (c.pages ? ' · ' + c.pages + ' trang' : '') + '</td><td class="small">' + ((c.cfg || {}).split === 1 ? '1 đợt/tháng' : '2 đợt/tháng') + '</td><td>' + tag(ctStName(c) || c.status, CT_TONE[c.status]) + '</td><td style="width:90px">' + (ctCanDel(c, wf) ? '<button class="btn ghost sm" data-a="ct-del" data-id="' + c.id + '">Xoá</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="empty">Chưa có hợp đồng. ' + (acts(wf, 'ketoan') ? '<button class="btn pri" data-a="ct-new" data-id="' + id + '">Tải hợp đồng</button>' : '') + '</div>') + '</section>';
+    body = '<section class="card"><div class="row"><h2>Hợp đồng trong workflow</h2><span class="sp small muted">Chỉ hợp đồng dùng trong workflow này</span>' + (canAct(wf, ctPrep(wf)) && wf.status === 'active' ? '<label class="btn" for="ctbulk" title="Chọn nhiều PDF: mỗi tệp một hợp đồng, agent đọc lần lượt, giữ trạng thái đang kiểm">' + ic('upload', 's') + (S.busy.bulk ? esc(S.busy.bulk) : 'Tải nhiều hợp đồng') + '</label><input type="file" id="ctbulk" accept="application/pdf" multiple hidden data-ctbulk="' + wf.id + '"' + (S.busy.bulk ? ' disabled' : '') + '>' : '') + (ctImpOk(wf) ? '<button class="btn" data-a="ct-imp" data-id="' + wf.id + '">' + ic('layers', 's') + 'Lấy hợp đồng từ workflow khác</button>' : '') + '</div>' + (cts.length ? '<div class="tw"><table><thead><tr><th>Khách · số HĐ</th><th>Tệp</th><th>Kỳ bảng kê thực tế</th><th>Trạng thái</th><th></th></tr></thead><tbody>' + cts.map((c) => '<tr class="click" data-go="#ct-' + c.id + '"><td><b>' + esc(ctName(c)) + '</b><div class="small muted">' + esc((c.params && c.params.so && c.params.so.v) || '') + '</div></td><td class="small">' + esc(c.fileName || '') + (c.pages ? ' · ' + c.pages + ' trang' : '') + '</td><td class="small">' + ((c.cfg || {}).split === 1 ? '1 đợt/tháng' : '2 đợt/tháng') + '</td><td>' + tag(ctStName(c) || c.status, CT_TONE[c.status]) + '</td><td style="width:90px">' + (ctCanDel(c, wf) ? '<button class="btn ghost sm" data-a="ct-del" data-id="' + c.id + '">Xoá</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="empty">Chưa có hợp đồng. ' + (acts(wf, 'ketoan') ? '<button class="btn pri" data-a="ct-new" data-id="' + id + '">Tải hợp đồng</button>' : '') + '</div>') + '</section>';
   } else if (tab === 'hopviec') {
     const all = wfTasks(wf); const rf = S.draft['hv-r'] || 'all'; const f = S.draft['hv-f'] || 'mine';
     const base = all.filter((t) => rf === 'all' || t.role === rf);
@@ -684,11 +684,12 @@ function vContract(id) {
     left = '<section class="card"><div class="row"><h2>Tham số hợp đồng</h2>' + (hod ? (() => { const B = pdBulk(ct); return B.ok.length || B.warn.length || B.block.length ? '<span class="sp"></span>' + (B.ok.length ? '<button class="btn sm" data-a="pdec-bulk" data-id="' + id + '" data-v="ok" title="Các tham số có giá trị, agent không gắn cờ hoặc báo khớp, chưa quyết">Duyệt hàng loạt ' + B.ok.length + ' mục khớp</button>' : '') + (B.warn.length ? '<button class="btn sm" data-a="pdec-bulk" data-id="' + id + '" data-v="warn" title="Ghi một lý do chung cho các mục">Duyệt ' + B.warn.length + ' mục lưu ý</button>' : '') + (B.block.length ? '<button class="btn sm" data-a="pdec-bulk" data-id="' + id + '" data-v="block" title="Ghi một lý do chung, bắt buộc">Duyệt ' + B.block.length + ' mục cần quyết định</button>' : '') : ''; })() : '') + (kt ? '<button class="btn ai sp" data-a="extract" data-id="' + id + '"' + (S.busy['ex' + id] || !pdf ? ' disabled' : '') + '>' + ic('spark', 's') + '' + (S.busy['ex' + id] ? esc(S.busy['ex' + id]) : (Object.keys(P).length ? 'Cho agent đọc lại' : 'Cho agent đọc hợp đồng')) + '</button>' : '') + '</div>'
       + (!pdf && kt ? '<div class="alert">Tệp PDF chưa mở trong phiên này. <button class="btn sm" data-a="reopen" data-id="' + id + '">Mở lại tệp đã lưu</button> hoặc <label class="btn sm" for="ctfile2">chọn lại tệp</label><input type="file" id="ctfile2" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></div>' : '')
       + '<div class="tw" style="max-height:max(360px,calc(100vh - 300px));overflow:auto"><table>' + (showAg ? '<thead><tr><th>Tham số</th><th>Giá trị</th><th>Trang</th><th>Tin cậy</th><th>Agent</th>' + (hod ? '<th>Quyết định</th>' : '') + '</tr></thead>' : '') + '<tbody>' + groups + '</tbody></table></div></section>'
-      ; dung = '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file raw<small>Dùng để lọc dòng của khách</small>' + (ed ? '<input type="text" id="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '">' : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
-      + '<label class="f">Kỳ bảng kê thực tế<small>Hợp đồng ghi: ' + esc((P.kybangke || {}).v || '—') + '</small><select id="cf-split"' + (ed ? '' : ' disabled') + '><option value="2"' + (cfg.split !== 1 ? ' selected' : '') + '>2 đợt/tháng (1–15, 16–cuối tháng)</option><option value="1"' + (cfg.split === 1 ? ' selected' : '') + '>1 đợt/tháng</option></select></label>'
-      + '<label class="f">Vé máy bay lấy theo<select id="cf-fby"' + (ed ? '' : ' disabled') + '><option' + (cfg.flightBy !== 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày giao dịch</option><option' + (cfg.flightBy === 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày checkin/Ngày đi</option></select></label>'
-      + '<label class="f">Phòng khách sạn lấy theo<select id="cf-hby"' + (ed ? '' : ' disabled') + '><option' + (cfg.hotelBy !== 'Ngày giao dịch' ? ' selected' : '') + '>Ngày checkout/Ngày về</option><option' + (cfg.hotelBy === 'Ngày giao dịch' ? ' selected' : '') + '>Ngày giao dịch</option></select></label></div>'
-      + ((P.kybangke || {}).v && cfg.split !== 1 ? '<div class="alert warn small">Hợp đồng ghi "' + esc(P.kybangke.v) + '" nhưng đang chạy 2 đợt/tháng. ' + esc(RNAME[ctRole(wf)] || 'Người duyệt') + ' quyết định khi duyệt.</div>' : '') + '</section>';
+      ; dung = '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file raw<small>Dùng để lọc dòng của khách</small>' + (ed ? '<input type="text" id="cf-code" data-dk="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '">' : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
+      + '<label class="f">Kỳ bảng kê thực tế<small>Hợp đồng ghi: ' + esc((P.kybangke || {}).v || '—') + '</small><select id="cf-split" data-dk="cf-split"' + (ed ? '' : ' disabled') + '><option value="2"' + (String(dv('cf-split', cfg.split === 1 ? '1' : '2')) !== '1' ? ' selected' : '') + '>2 đợt/tháng (1–15, 16–cuối tháng)</option><option value="1"' + (String(dv('cf-split', cfg.split === 1 ? '1' : '2')) === '1' ? ' selected' : '') + '>1 đợt/tháng</option></select></label>'
+      + '<label class="f">Vé máy bay lấy theo<select id="cf-fby" data-dk="cf-fby"' + (ed ? '' : ' disabled') + '><option' + (dv('cf-fby', cfg.flightBy || 'Ngày giao dịch') !== 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày giao dịch</option><option' + (dv('cf-fby', cfg.flightBy || '') === 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày checkin/Ngày đi</option></select></label>'
+      + '<label class="f">Phòng khách sạn lấy theo<select id="cf-hby" data-dk="cf-hby"' + (ed ? '' : ' disabled') + '><option' + (dv('cf-hby', cfg.hotelBy || '') !== 'Ngày giao dịch' ? ' selected' : '') + '>Ngày checkout/Ngày về</option><option' + (dv('cf-hby', cfg.hotelBy || '') === 'Ngày giao dịch' ? ' selected' : '') + '>Ngày giao dịch</option></select></label></div>'
+      + ((P.kybangke || {}).v && String(dv('cf-split', cfg.split === 1 ? '1' : '2')) !== '1' && /1\s*(kỳ|đợt)|một (kỳ|đợt)|hàng tháng|mỗi tháng/i.test(P.kybangke.v) ? '<div class="alert warn small">Hợp đồng ghi "' + esc(P.kybangke.v) + '" nhưng đang chọn 2 đợt/tháng. ' + esc(RNAME[ctRole(wf)] || 'Người duyệt') + ' quyết định khi duyệt.</div>' : '')
+      + (ed ? '<div class="row"><span class="small muted">' + (['cf-code', 'cf-split', 'cf-fby', 'cf-hby'].some((k) => S.draft[k] != null) ? 'Có thay đổi chưa lưu.' : 'Áp dụng cho các lần dựng bảng kê sau.') + '</span><button class="btn pri sp" data-a="ct-cfgsave" data-id="' + id + '">Lưu cách dựng</button></div>' : '') + '</section>';
     prc = pricingPanel(ct, wf, ed || acts(wf, 'admin') || acts(wf, ctPrep(wf)));
     const CF = ctFiles(ct);
     const fileList = '<div class="list">' + CF.map((f, k) => '<div class="row small" style="gap:8px"><b style="min-width:84px">' + fileLabel(k) + '</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span class="muted">' + (f.pages ? f.pages + ' tr' : '') + '</span>' + (f.assetId ? '<a class="btn ghost sm" href="/_blob/' + esc(f.assetId) + '" target="_blank" rel="noopener">Mở</a>' : '') + (kt && k > 0 ? '<button class="btn ghost sm" data-a="ct-rmfile" data-id="' + id + '" data-k="' + k + '" title="Bỏ tệp này">Bỏ</button>' : '') + '</div>').join('') + '</div>'
@@ -1529,6 +1530,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.dk) { S.draft[t.dataset.dk] = t.value; render(); return; }
   if (t.dataset.ctrel) { const ct = ctOf(t.dataset.ctrel); if (ct) save('contracts/' + ct.id, { [t.dataset.k]: t.value || null }, true); return; }
   if (t.dataset.ctfile) onPdf(t.dataset.ctfile, t.files, false);
+  if (t.dataset.ctbulk) onBulkPdf(t.dataset.ctbulk, t.files);
   if (t.dataset.ctadd) onPdf(t.dataset.ctadd, t.files, true);
   if (t.dataset.raw) onRaw(t.dataset.raw, t.files);
   if (t.dataset.mfile) { onManualFile(t.dataset.mfile, t.files && t.files[0]); t.value = ''; }
@@ -1753,6 +1755,26 @@ A['ct-del'] = async (d) => {
 };
 const ctFiles = (ct) => (ct && Array.isArray(ct.files) && ct.files.length ? ct.files : (ct && ct.fileName ? [{ name: ct.fileName, assetId: ct.assetId || null, pages: ct.pages || 0 }] : []));
 const fileLabel = (i) => (i === 0 ? 'Hợp đồng' : 'Phụ lục ' + i);
+/* tải nhiều hợp đồng một lần: mỗi PDF một hợp đồng mới, agent đọc lần lượt, giữ trạng thái đang kiểm (draft) để người phụ trách bước 1.1 kiểm rồi nộp */
+async function onBulkPdf(wfId, list) {
+  const files = [...(list || [])].filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (!files.length) return;
+  const wf = wfOf(wfId); if (!wf || !canAct(wf, ctPrep(wf))) return toast('Chỉ người phụ trách bước tải hợp đồng mới tải được');
+  const wait = async (id) => { for (let i = 0; i < 50 && !ctOf(id); i++) await new Promise((r) => setTimeout(r, 200)); return ctOf(id); };
+  let ok = 0; const fails = [];
+  for (let i = 0; i < files.length; i++) { const f = files[i]; const tag = (i + 1) + '/' + files.length;
+    try {
+      S.busy.bulk = 'Đang tạo ' + tag + ': ' + f.name; render();
+      const ref2 = db.collection('contracts').doc(rid());
+      await ref2.set({ wf: wfId, status: 'new', createdAt: nowISO(), createdBy: S.me && S.me.id, params: {}, cfg: { split: 2, flightBy: 'Ngày giao dịch', hotelBy: 'Ngày checkout/Ngày về' }, history: [] });
+      if (!(await wait(ref2.id))) throw new Error('chưa tạo được hợp đồng');
+      await onPdf(ref2.id, [f], false); if (!S.pdf[ref2.id]) throw new Error('không mở được PDF');
+      S.busy.bulk = 'Agent đang đọc ' + tag + ': ' + f.name; render();
+      await A.extract({ id: ref2.id }); ok++;
+    } catch (e) { fails.push(f.name + ' (' + ((e && e.message) || 'lỗi') + ')'); }
+  }
+  S.busy.bulk = 0; render(); logEv(wfId, 'tải nhiều hợp đồng', ok + '/' + files.length + ' tệp đã đọc', '');
+  toast('Đã tạo ' + ok + '/' + files.length + ' hợp đồng, agent đã đọc; trạng thái đang kiểm' + (fails.length ? '. Lỗi: ' + fails.join('; ') : ''));
+}
 async function onPdf(id, list, append) {
   const files = [...(list || [])].filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (!files.length) return; const ct = ctOf(id);
   if (!window.pdfjsLib) return toast('Không tải được bộ đọc PDF');
@@ -1861,16 +1883,22 @@ A.extract = async (d) => {
     logEv(ct.wf, 'agent đọc hợp đồng', Object.keys(found).length + ' tham số', ct.id);
   } finally { S.busy['ex' + d.id] = 0; const c2 = ctOf(d.id); if (c2 && c2.status === 'extracting') save('contracts/' + ct.id, { status: 'draft' }, true).catch(() => {}); render(); }
 };
-const guessCode = (ten) => { const n = C.norm(ten); if (/ngoai thuong/.test(n)) return 'VIETCOMBANK'; if (/tien phong/.test(n)) return 'TPBANK'; return String(ten || '').toUpperCase().split(/\s+/).slice(-1)[0] || ''; };
+const guessCode = (ten0) => { const ten = cleanName(ten0); const n = C.norm(ten); if (/ngoai thuong/.test(n)) return 'VIETCOMBANK'; if (/tien phong/.test(n)) return 'TPBANK'; return String(ten || '').toUpperCase().split(/\s+/).slice(-1)[0] || ''; };
 const collectParams = (ct) => {
   const P = JSON.parse(JSON.stringify(ct.params || {}));
   ctList(ct).forEach((d) => { const el = $('#pv-' + d.id); if (!el) return; const v = el.value.trim(); const cur = P[d.id]; if (!cur && !v) return; if (!cur) { P[d.id] = { v, num: ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null, src: 'nguoi', ok: true }; return; } if (cur.v !== v) { if (cur.editedFrom == null && cur.src === 'ai') cur.editedFrom = cur.v; cur.v = v; cur.num = ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null; cur.ok = true; } });
   const cfg = Object.assign({}, ct.cfg || {}); const g = (id) => $('#' + id);
-  if (g('cf-code')) cfg.code = g('cf-code').value.trim(); if (g('cf-split')) cfg.split = +g('cf-split').value; if (g('cf-fby')) cfg.flightBy = g('cf-fby').value; if (g('cf-hby')) cfg.hotelBy = g('cf-hby').value;
+  const gv = (k) => (g(k) ? g(k).value : S.draft[k]); if (gv('cf-code') != null) cfg.code = String(gv('cf-code')).trim(); if (gv('cf-split') != null) cfg.split = +gv('cf-split'); if (gv('cf-fby') != null) cfg.flightBy = gv('cf-fby'); if (gv('cf-hby') != null) cfg.hotelBy = gv('cf-hby');
   return { P, cfg };
 };
 const clearDrafts = (pre) => Object.keys(S.draft).forEach((k) => pre.some((p) => k.startsWith(p)) && delete S.draft[k]);
 A.pok = async (d) => { const ct = ctOf(d.id); const P = JSON.parse(JSON.stringify(ct.params || {})); P[d.p].ok = true; await save('contracts/' + d.id, { params: P }, true); };
+A['ct-cfgsave'] = async (d) => {
+  const ct = ctOf(d.id); if (!ct) return; const old = ct.cfg || {}; const { cfg } = collectParams(ct);
+  const ch = [['code', 'Tên công ty trong raw'], ['split', 'Số đợt/tháng'], ['flightBy', 'Vé lấy theo'], ['hotelBy', 'Phòng lấy theo']].filter(([k]) => String(old[k] == null ? '' : old[k]) !== String(cfg[k] == null ? '' : cfg[k])).map(([k, l]) => l + ': ' + (old[k] == null ? '—' : old[k]) + ' → ' + cfg[k]);
+  if (!ch.length) { clearDrafts(['cf-']); render(); return toast('Chưa có thay đổi'); }
+  await save('contracts/' + d.id, { cfg, history: pushHist(ct.history, 'sửa cách dựng bảng kê', ch.join('; ')) }, true); clearDrafts(['cf-']); logEv(ct.wf, 'sửa cách dựng bảng kê', ctName(ct) + ': ' + ch.join('; '), ct.id); toast('Đã lưu cách dựng bảng kê');
+};
 A['ct-save'] = async (d) => { const ct = ctOf(d.id); const { P, cfg } = collectParams(ct); if (S.draft['prc-ed-' + d.id] && !(await prcPersist(ct, true))) return; await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || '' }, true); clearDrafts(['pv-', 'cf-']); toast('Đã lưu nháp'); };
 A['ct-adsave'] = async (d) => {
   const ct = ctOf(d.id); if (!ct) return; const wf = wfOf(ct.wf);

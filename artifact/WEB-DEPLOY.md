@@ -38,6 +38,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Tải nhiều hợp đồng, lưu cách dựng bảng kê**:
+  - Tab Hợp đồng của workflow có nút "Tải nhiều hợp đồng" (`onBulkPdf`): chọn nhiều PDF, mỗi tệp một hợp đồng mới, tải lên, agent đọc lần lượt (`A.extract`), giữ trạng thái đang kiểm (draft); thông báo số tệp đọc xong và tệp lỗi.
+  - Thẻ "Cách dựng bảng kê cho khách này" có nút **Lưu cách dựng** (`A['ct-cfgsave']`, ghi lịch sử từng thay đổi); các ô giữ giá trị khi chuyển tab (`data-dk` + `collectParams` đọc bản nháp khi ô không có trên màn hình). Cảnh báo "Hợp đồng ghi 1 kỳ nhưng đang 2 đợt" chỉ hiện khi hợp đồng ghi 1 kỳ / hàng tháng và đang chọn 2 đợt.
+  - `guessCode` dùng tên đã bỏ ngoặc chú thích (trước đây Masterise ra "B").
 - 2026-12-20 — **Tên khách bỏ phần ngoặc chú thích**: `cleanName` bỏ ngoặc có "bên", "gọi là", "sau đây", "party"… (giữ ngoặc là một phần tên, ví dụ "(VIỆT NAM)"); dùng cho `ctName`, `custName` khi lưu, tham số `ten` sau khi agent đọc, và tên người mua trên file bảng kê (`infoOf.buyer`). Hợp đồng đã đọc trước đây hiện đúng ngay.
 - 2026-12-20 — **Quyết định của kế toán sau đối chiếu Uts** (bộ skill 2026-12-31):
   - Uts: lấy thêm 31 ngày hai đầu kỳ (chỉ để tìm dòng liên quan); bảng kê vẫn chọn đúng kỳ. Tên nguồn ghi "Uts MCP · kỳ …".
