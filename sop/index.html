@@ -1,213 +1,128 @@
 <!DOCTYPE html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SOP vận hành Hợp đồng & Bảng kê</title>
-<meta name="claude:search" content="Tài liệu hướng dẫn vận hành (SOP) hệ thống Hợp đồng & Bảng kê: quy trình 3 chặng, việc của từng vai (Kế toán, người duyệt, người thiết lập), logic kiểm và chạy của hệ thống, kèm ảnh chụp màn hình từng bước. Dạng tài liệu đọc, có mục lục theo vai.">
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOP vận hành Hợp đồng &amp; Bảng kê</title>
+<meta name="claude:search" content="SOP vận hành Hợp đồng &amp; Bảng kê: mục đích hệ thống, quy trình 3 chặng, tổng quan tính năng, và SOP riêng cho Kế toán, Người duyệt, Người thiết lập, kèm ảnh chụp màn hình.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141414,#f2ece8);--mute:light-dark(#5b5b5b,#b9aea8);--line:light-dark(#e6e6e6,#2e2622);--acc:light-dark(#ff4a1c,#ff6a42);--soft:light-dark(#fff1ec,#2a1712);--card:light-dark(#f6f6f6,#1c1512)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 'Instrument Sans',system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:'Sofia Sans Condensed','Instrument Sans',sans-serif;font-weight:800;line-height:1.05;margin:0}
-h1{font-size:clamp(40px,6vw,64px)}h2{font-size:clamp(30px,4vw,42px);margin:0 0 14px}h3{font-size:24px;margin:28px 0 8px}
-p{margin:0 0 12px;max-width:72ch}a{color:var(--acc)}
-.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
-header.hero{background:var(--acc);color:#fff;padding:56px 0 40px}
-header.hero p{color:#fff;opacity:.95;font-size:18px;max-width:64ch}
-.chain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:28px;border:2px solid #fff;border-radius:14px;overflow:hidden}
-.chain div{padding:16px 18px;border-right:2px solid #fff}.chain div:last-child{border-right:0}
-.chain b{display:block;font-family:'Sofia Sans Condensed',sans-serif;font-size:26px;line-height:1.1}.chain span{font-size:14.5px;opacity:.95}
-nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-nav.toc .wrap{display:flex;gap:6px;overflow-x:auto;padding-block:10px}
-nav.toc a{flex:none;text-decoration:none;color:var(--ink);padding:8px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px}
-nav.toc a:hover{border-color:var(--acc)}
-section{padding:44px 0;border-bottom:1px solid var(--line)}
-.lead{font-size:18px}
-.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
-.rules div{background:var(--card);border-radius:12px;padding:14px 16px}.rules b{display:block;margin-bottom:4px}
-.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;margin:18px 0}
-.step .n{width:44px;height:44px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-family:'Sofia Sans Condensed',sans-serif;font-weight:800;font-size:22px}
-.step h4{margin:6px 0 6px;font-size:18px}
-figure{margin:14px 0 20px}figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:12px;display:block}
-figcaption{font-size:14px;color:var(--mute);margin-top:6px}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
-@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.chain{grid-template-columns:minmax(0,1fr)}.chain div{border-right:0;border-bottom:2px solid #fff}}
-.note{background:var(--soft);border-left:4px solid var(--acc);padding:12px 16px;border-radius:8px;margin:14px 0}
-ul{padding-left:20px;margin:0 0 12px}li{margin:4px 0}
-kbd,.btn{display:inline-block;padding:1px 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);font:600 14px/1.6 'Instrument Sans',sans-serif;white-space:nowrap}
-table{border-collapse:collapse;width:100%;margin:12px 0}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mute);font-weight:600}
-.scroll{overflow-x:auto}
-details{background:var(--card);border-radius:10px;padding:12px 16px;margin:8px 0}summary{cursor:pointer;font-weight:600}
-footer{padding:28px 0;color:var(--mute);font-size:14px}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
-</style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-</head>
+:root{
+  --canvas:#F4F6F8;--surface:#FFFFFF;--surface-2:#F8FAFB;--line:#E3E8EC;--line-soft:#EDF1F4;
+  --ink:#142814;--ink-2:#46564C;--ink-3:#7E8B83;
+  --accent:#00A693;--accent-deep:#00796B;--accent-soft:#DDF4F0;
+  --critical:#E11D48;--critical-soft:#FDE7EC;--high:#C27803;--high-soft:#FDF0DC;
+  --watch:#9333EA;--watch-soft:#F3E8FF;--stable:#0D9488;--stable-soft:#D6F1EC;
+  --r:14px;--r-sm:9px;
+  --shadow:0 1px 2px rgba(20,40,20,.04),0 10px 26px -18px rgba(20,40,20,.24);
+  --font-ui:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-display:"Fraunces",Georgia,serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--font-ui);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.mono,.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--accent-deep)}
+.top{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.top .in{max-width:1180px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;gap:14px}
+.top img{height:21px;display:block}
+.top .div{width:1px;height:20px;background:var(--line)}
+.top .app{font-weight:600;font-size:13px;color:var(--ink-2)}
+.top .sp{flex:1}
+.top .upd{font-size:12px;color:var(--ink-3)}
+.tabs{max-width:1180px;margin:0 auto;padding:0 24px;display:flex;gap:4px;overflow-x:auto}
+.tabs a{padding:9px 12px 8px;font-size:13px;font-weight:600;color:var(--ink-3);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs a.on{color:var(--ink);border-color:var(--accent)}
+.tabs a:hover{color:var(--ink)}
+.page{max-width:1180px;margin:0 auto;padding:20px 24px 40px;display:flex;flex-direction:column;gap:16px}
+.banner{background:linear-gradient(110deg,#EAF7F4 0%,#F4F1FB 60%,#FFFFFF 100%);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r);padding:20px 24px;box-shadow:var(--shadow)}
+.banner .eyebrow{margin-bottom:6px}
+.banner h1{margin:0 0 8px;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.banner p.sum{font-family:var(--font-display);font-size:20px;font-weight:500;letter-spacing:-.005em;line-height:1.45;margin:0;max-width:74ch;color:var(--ink)}
+.banner .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-deep)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow);text-decoration:none;color:inherit;display:block}
+a.kpi:hover{transform:translateY(-2px)}
+.kpi .l{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.kpi .n{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:26px;font-weight:600;line-height:1.2;margin:4px 0 2px}
+.kpi .s{font-size:11px;color:var(--ink-3)}
+.kpi .m{height:3px;border-radius:2px;background:var(--line-soft);margin-top:8px;overflow:hidden}.kpi .m i{display:block;height:100%;background:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px 20px 20px;scroll-margin-top:96px}
+.card.st-crit{border-left:4px solid var(--critical)}.card.st-acc{border-left:4px solid var(--accent)}.card.st-watch{border-left:4px solid var(--watch)}
+.ch{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.ch .t{font-size:16px;font-weight:700;letter-spacing:-.01em;margin:2px 0 0}
+.ch .cnote{margin-left:auto;font-size:12px;color:var(--ink-3)}
+.card p{margin:0 0 10px;color:var(--ink-2);font-size:13.5px}
+.card ul,.card ol{margin:0 0 10px;padding-left:20px;color:var(--ink-2);font-size:13.5px}
+.card li{margin:3px 0}
+b,strong{color:var(--ink)}
+.grid2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stage{border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;background:var(--surface-2)}
+.stage.me{background:var(--accent-soft);border-color:#9ED9CF}
+.stage .k{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+.stage .h{font-weight:700;font-size:14px;margin:2px 0 6px}
+.stage .steps{display:flex;flex-direction:column;gap:4px}
+.stage .steps span{font-size:12.5px;color:var(--ink-2);display:flex;gap:8px;align-items:baseline}
+.stage .steps span code{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);min-width:28px}
+.stage .steps span.mine{color:var(--ink);font-weight:600}
+.stage .steps span.mine code{color:var(--accent-deep)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:var(--surface-2);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top;color:var(--ink-2)}
+td:first-child{color:var(--ink);font-weight:600}
+tr:hover td{background:var(--surface-2)}
+.tw{border:1px solid var(--line);border-radius:var(--r-sm);overflow-x:auto}
+.tw table tr:last-child td{border-bottom:0}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);white-space:nowrap}
+.pill.acc{background:var(--accent-soft);color:var(--accent-deep);border-color:transparent}
+.pill.crit{background:var(--critical-soft);color:var(--critical);border-color:transparent}
+.pill.high{background:var(--high-soft);color:var(--high);border-color:transparent}
+.pill.watch{background:var(--watch-soft);color:var(--watch);border-color:transparent}
+.pill.dot::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.btn{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);white-space:nowrap}
+.step{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line-soft)}
+.step:first-of-type{border-top:0;padding-top:4px}
+.step .n{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-family:var(--font-mono);font-weight:600;font-size:13px}
+.step h3{margin:3px 0 6px;font-size:14px;font-weight:700}
+.note{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r-sm);padding:10px 14px;margin:10px 0;font-size:12.5px;color:var(--ink-2)}
+.note.warn{border-left-color:var(--high);background:#FFFBF3}
+figure{margin:10px 0 4px}
+figure img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+figcaption{font-size:12px;color:var(--ink-3);margin-top:6px}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+details{border-top:1px solid var(--line-soft);padding:10px 0}
+details:first-of-type{border-top:0}
+summary{cursor:pointer;font-weight:600;font-size:13.5px}
+details p{margin:8px 0 0}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.role{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit}
+.role:hover{border-color:var(--accent)}
+.role .who{font-size:12px;color:var(--ink-3)}
+.role .go{margin-top:auto;font-size:12.5px;font-weight:600;color:var(--accent-deep)}
+kbd{font-family:var(--font-mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+footer{max-width:1180px;margin:0 auto;padding:0 24px 32px;font-size:12px;color:var(--ink-3)}
+@media (max-width:1200px){.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.page{padding:14px 12px 32px}.top .app{display:none}.flow,.grid3,.roles,.shots,.kpis{grid-template-columns:minmax(0,1fr)}.banner p.sum{font-size:17px}}
+@media print{.top,.tabs{display:none}.card,.banner{box-shadow:none;break-inside:avoid}body{background:#fff}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
 <body>
-<header class="hero"><div class="wrap">
-<h1>SOP vận hành Hợp đồng &amp; Bảng kê</h1>
-<p>Hệ thống giúp đối soát hợp đồng và lập bảng kê dịch vụ (vé máy bay, khách sạn) gửi khách doanh nghiệp. Agent làm phần nặng: đọc hợp đồng, dựng bảng kê từ dữ liệu, rà lỗi. <b>Agent chỉ đề xuất, người quyết định</b>, và mọi thao tác đều ghi đúng tên người làm.</p>
-<div class="chain">
-<div><b>1 · Hợp đồng</b><span>Kế toán tải hợp đồng, agent trích tham số, người duyệt duyệt tham số.</span></div>
-<div><b>2 · Cấu hình hệ thống</b><span>Người thiết lập đặt cấu hình doanh nghiệp theo hợp đồng; hợp đồng vào trạng thái đang hiệu lực.</span></div>
-<div><b>3 · Bảng kê</b><span>Kế toán tạo bảng kê theo kỳ, agent dựng, CAO → CEO duyệt, gửi khách, theo dõi phản hồi.</span></div>
-</div>
-</div></header>
-
-<nav class="toc" aria-label="Mục lục"><div class="wrap">
-<a href="#tu-ngu">Từ ngữ cần biết</a><a href="#ke-toan">Kế toán</a><a href="#duyet">Người duyệt</a><a href="#thiet-lap">Người thiết lập</a><a href="#moi-nguoi">Mọi người: Trò chuyện</a><a href="#logic">Logic kiểm &amp; chạy</a><a href="#hoi-dap">Hỏi đáp</a>
-</div></nav>
-
-<main>
-<section id="tu-ngu"><div class="wrap">
-<h2>Từ ngữ cần biết</h2>
-<div class="rules">
-<div><b>File gốc</b>File xuất từ hệ thống đặt vé / khách sạn, mỗi dòng là một giao dịch. Nay lấy thẳng từ hệ thống Uts, không cần tải tay (trừ hoá đơn MISA).</div>
-<div><b>Bảng kê</b>Danh sách giao dịch của một khách trong một kỳ, đổ vào đúng mẫu Excel của khách để gửi.</div>
-<div><b>Máy kiểm</b>Quy tắc tự động (không dùng AI) soát từng dòng: dòng trùng, số tiền âm hoặc 0, thiếu hoá đơn, thiếu phòng ban, vượt định mức.</div>
-<div><b>Lỗi / Cảnh báo</b>Lỗi phải xử lý (loại dòng hoặc giữ kèm lý do). Cảnh báo chỉ cần xem và bấm "Xác nhận đã xem".</div>
-<div><b>Khung Nộp</b>Khung ở tab Kiểm tra &amp; agent của bảng kê: mọi việc kế toán cần làm trước khi nộp nằm ở đây, theo thứ tự.</div>
-<div><b>Quy tắc cứng</b>Điều kiện bắt buộc trước khi nộp (người thiết lập bật/tắt ở Cài đặt workflow).</div>
-<div><b>Agent</b>Trợ lý AI gắn với từng vai. Mỗi người có agent riêng; agent chung System Assistant trả lời cách dùng hệ thống.</div>
-<div><b>Skill</b>Hướng dẫn viết sẵn để agent làm theo (hồ sơ khách, mẫu bảng kê, quy tắc). Agent giỏi lên khi skill được bổ sung.</div>
-</div>
-</div></section>
-
-<section id="ke-toan"><div class="wrap">
-<h2>Kế toán</h2>
-<p class="lead">Kế toán tạo bảng kê, xử lý mọi điểm cần kiểm trong <b>một khung Nộp duy nhất</b>, nộp cho CAO, và gửi khách khi đã duyệt đủ.</p>
-
-<div class="step"><span class="n">1</span><div><h4>Tạo bảng kê theo kỳ</h4>
-<p>Vào <b>Quy trình</b> → mở workflow → <span class="btn">Tạo bảng kê</span>. Chọn khách và kỳ:</p>
-<ul><li>Bấm <span class="btn">Lấy kỳ của khách từ hệ thống</span> để lấy đúng kỳ theo điều khoản của khách (ví dụ cả tháng, hoặc ngày 21 tháng này đến ngày 20 tháng sau, hoặc đợt 1 là ngày 1–14).</li>
-<li>Hoặc chọn nhanh theo tháng (cả tháng / đợt 1 / đợt 2) rồi sửa <b>Từ ngày – Đến ngày</b> nếu cần.</li>
-<li>Để tick <b>Lấy dữ liệu vé máy bay và khách sạn từ hệ thống Uts</b>: hệ thống tự lấy đúng khách, đúng kỳ và agent dựng bảng kê luôn.</li></ul>
-<figure><img src="img/05-tao-bang-ke.png" alt="Màn hình Tạo bảng kê theo kỳ: chọn khách, lấy kỳ từ hệ thống, từ ngày đến ngày, ô lấy dữ liệu từ Uts"><figcaption>Tạo bảng kê: kỳ linh hoạt, dữ liệu lấy thẳng từ hệ thống.</figcaption></figure>
-<div class="note">Khách cần <b>hoá đơn MISA</b>: tải file "Bảng kê hoá đơn đã sử dụng" ở khung tải file trên trang bảng kê. Hệ thống tự ghép hoá đơn với từng dòng. Lấy dữ liệu từ Uts chỉ chạy trên bản claude.ai có kết nối Uts MCP; ở bản web thì tải file gốc như cũ.</div>
-</div></div>
-
-<div class="step"><span class="n">2</span><div><h4>Làm lần lượt trong khung Nộp</h4>
-<p>Mở bảng kê → tab <b>Kiểm tra &amp; agent</b>. Khung <b>Nộp bảng kê cho CAO</b> liệt kê từng việc, mục xong có dấu tích, mục còn việc mở sẵn. Nút <span class="btn">Nộp cho CAO</span> chỉ mở khi xong hết.</p>
-<figure><img src="img/02-khung-nop.png" alt="Khung Nộp bảng kê: hợp đồng, lỗi máy kiểm, cảnh báo, thay đổi so với file gốc, agent rà soát, nút Nộp"><figcaption>Khung Nộp: mọi việc ở một chỗ.</figcaption></figure>
-<table class="stack"><thead><tr><th>Mục</th><th>Bạn làm gì</th></tr></thead><tbody>
-<tr><td>Hợp đồng đã kích hoạt</td><td>Chỉ kiểm. Chưa kích hoạt thì không nộp được (quy tắc cứng).</td></tr>
-<tr><td>Xử lý dòng lỗi</td><td>Bấm <span class="btn">Xử lý từng dòng</span>: <b>Loại</b> dòng sai, hoặc <b>Giữ kèm lý do</b> nếu dòng đúng. Nhiều dòng cùng lỗi: <span class="btn">Loại tất cả</span> / <span class="btn">Giữ tất cả</span>, ghi lý do một lần.</td></tr>
-<tr><td>Xác nhận cảnh báo</td><td>Bấm <span class="btn">Xem dòng</span> để kiểm, đúng rồi thì <span class="btn">Xác nhận đã xem</span>, hoặc <span class="btn">Xác nhận đã xem tất cả</span>.</td></tr>
-<tr><td>Agent thay đổi gì so với file gốc?</td><td>Xem các dòng agent loại hoặc sửa. Không đồng ý thì sửa (bước 3).</td></tr>
-<tr><td>Cho agent kế toán rà soát</td><td>Bấm <span class="btn">Cho agent rà soát</span>, rồi Đồng ý / Không đồng ý từng phát hiện.</td></tr>
-</tbody></table>
-</div></div>
-
-<div class="step"><span class="n">3</span><div><h4>Không đồng ý với agent: sửa ở đâu?</h4>
-<p>Có ba cách, đều nằm trong mục "Agent thay đổi gì so với file gốc?":</p>
-<ul><li><b>Sửa ngay trên trang</b>: <span class="btn">Xem và sửa từng dòng</span> → mở tab Chi tiết bảng kê đã lọc sẵn dòng khác file gốc. Mở một dòng để <b>Sửa dòng</b> (bắt buộc lý do), <b>Về đúng như file gốc</b>, hoặc <b>Loại dòng</b>.</li>
-<li><b>Dòng agent đã loại khi dựng</b>: ở đầu tab Chi tiết bảng kê, bấm <span class="btn">Xem từng dòng</span> rồi <span class="btn">Đưa lại</span> dòng bạn không đồng ý loại. Dòng vào lại bảng kê, tổng tự tính lại.</li>
-<li><b>Sửa bằng Excel</b>: <span class="btn">⬇ Tải bảng kê về</span> → sửa → <span class="btn">⬆ Tải lên bảng kê đã sửa</span>. Hệ thống báo các ô khác bản hệ thống; file này sẽ dùng để gửi khách.</li>
-<li><b>File gốc bị sai</b>: <span class="btn">⬆ Tải lên lại file gốc</span>. Agent dựng lại; bản gốc đầu tiên vẫn giữ để cấp duyệt đối chiếu.</li></ul>
-<div class="two">
-<figure><img src="img/03-dong-bi-loai.png" alt="Danh sách dòng file gốc bị agent loại khi dựng, có lý do và nút Đưa lại"><figcaption>Dòng agent loại khi dựng: chỉ xem trên giao diện, không có trong file gửi khách.</figcaption></figure>
-<figure><img src="img/04-chi-tiet-bang-ke.png" alt="Tab Chi tiết bảng kê: lọc theo mục máy kiểm, cột Máy kiểm, mở dòng xem thông tin booking và nút Sửa dòng, Loại dòng"><figcaption>Chi tiết bảng kê: lọc theo mục, mở dòng xem đủ thông tin booking.</figcaption></figure>
-</div>
-</div></div>
-
-<div class="step"><span class="n">4</span><div><h4>Nộp, bị trả về và nộp lại</h4>
-<p>Xong hết thì bấm <span class="btn">Nộp cho CAO</span>. <span class="btn">Bỏ qua, nộp tiếp</span> chỉ dùng khi có lý do rõ (sẽ ghi lại).</p>
-<p>Bị trả về: đầu trang ghi rõ <b>bị trả về ở bước nào, ai trả về, lúc nào, lý do</b>. Sửa ngay trong khung Nộp rồi nộp lại.</p>
-<figure><img src="img/01-bang-ke-dau-trang.png" alt="Trang bảng kê bị trả về: thanh các bước, dòng báo bị trả về ở bước 3.3 CEO kèm lý do, khung Nộp"><figcaption>Bị trả về ở bước 3.3 CEO kèm người, thời điểm và lý do.</figcaption></figure>
-</div></div>
-
-<div class="step"><span class="n">5</span><div><h4>Gửi khách</h4>
-<p>Khi CEO duyệt, mở tab <b>Gửi khách &amp; phản hồi</b>: kiểm email người nhận, xem trước email, gửi (qua Gmail đã kết nối) hoặc tự gửi rồi đánh dấu. Khách phản hồi (xác nhận hay báo lệch) thì ghi lại ở đây.</p>
-</div></div>
-</div></section>
-
-<section id="duyet"><div class="wrap">
-<h2>Người duyệt (CAO, CEO, Head of Demand…)</h2>
-<p class="lead">Việc của bạn: đọc nhanh những gì kế toán và agent đã làm, quyết <b>Duyệt</b> hoặc <b>Trả về</b>.</p>
-<div class="two"><div>
-<ol>
-<li>Việc chờ nằm ở <b>Trò chuyện → Bảng việc</b> (và thông báo). Mở bảng kê, vào tab <b>Kiểm tra &amp; agent</b>.</li>
-<li>Mỗi thẻ có <b>mô tả ngắn</b>: thẻ để làm gì, và dòng <b>tên vai của bạn:</b> nói bạn cần làm gì.</li>
-<li>Xem các thẻ:
-<ul><li><b>Kế toán đã thay đổi so với file gốc</b>: sửa dòng, đưa lại dòng agent loại, tải lại file gốc hay bảng kê Excel đã sửa. Kiểm từng thay đổi có lý do hợp lý không.</li>
-<li><b>Đối chiếu file gốc → bảng kê</b>: dòng của khách trong kỳ trừ từng nhóm agent loại = bảng kê. Nghi ngờ thì bấm <span class="btn">Hỏi agent</span>.</li>
-<li><b>Phí dịch vụ &amp; chiết khấu kỳ này</b>: đã đúng biểu phí hợp đồng chưa.</li>
-<li><b>Agent ở bước của bạn</b>: Đồng ý / Không đồng ý từng phát hiện.</li></ul></li>
-<li>Bấm <span class="btn">Duyệt</span> hoặc <span class="btn">Trả về</span> (bắt buộc lý do). Duyệt khi agent đề nghị trả về cũng phải ghi lý do.</li>
-</ol>
-<p>Muốn xem từng dòng: tab <b>Chi tiết bảng kê</b>, lọc theo từng mục máy kiểm hoặc "Khác file gốc".</p>
-</div>
-<figure><img src="img/08-ceo-mo-ta-the.png" alt="Tab Kiểm tra với vai CEO: mỗi thẻ có mô tả ngắn và việc CEO cần làm, thẻ kết luận agent"><figcaption>Mỗi thẻ nói rõ việc của vai đang xem.</figcaption></figure>
-</div>
-</div></section>
-
-<section id="thiet-lap"><div class="wrap">
-<h2>Người thiết lập</h2>
-<div class="two"><div>
-<ul>
-<li><b>Tạo workflow</b> qua 6 bước: Vấn đề, Chọn workflow, Tuỳ biến, Vai trò, Thiết lập, Kích hoạt.</li>
-<li><b>Quy tắc cứng</b> (Cài đặt → Quy tắc → <span class="btn">Sửa quy tắc</span>): hợp đồng phải hiệu lực; lỗi máy kiểm phải xử lý hết; cảnh báo phải xác nhận; agent rà trước người quyết sau; không đồng ý / loại / trả về phải ghi lý do.</li>
-<li><b>Cách duyệt</b> từng bước: Một bước, hoặc Hai bước (agent duyệt trước rồi người); duyệt nhanh; agent sàng lọc.</li>
-<li><b>Xem như</b> (ô ở góc dưới trái): xem và làm y như một vai trò hoặc một người cụ thể để kiểm tra trải nghiệm; thao tác vẫn ghi tên bạn.</li>
-<li><b>Thành viên</b>: mời người, cấp quản trị, sửa / xoá tài khoản, xem ai đang ở vai nào và việc chờ.</li>
-<li><b>Tổng quan</b>: tỷ lệ agent và người cùng ý; agent Đạt nhưng người trả về (nên bổ sung skill) và ngược lại (agent quá chặt).</li>
-</ul>
-</div>
-<figure><img src="img/14-cai-dat.png" alt="Tab Cài đặt của workflow: agent trong quy trình, quy tắc, chi phí AI, agent sàng lọc"><figcaption>Cài đặt workflow: cách duyệt, quy tắc, chi phí AI.</figcaption></figure>
-</div>
-<figure><img src="img/15-xem-nhu.png" alt="Hộp chọn Xem như: người thiết lập, vai trò chung, người cụ thể, có ô tìm"><figcaption>Xem như một vai trò hoặc một người cụ thể.</figcaption></figure>
-</div></section>
-
-<section id="moi-nguoi"><div class="wrap">
-<h2>Mọi người: Trò chuyện, agent và skill</h2>
-<div class="two"><div>
-<ul>
-<li>Mọi cuộc chat (với agent, nhóm của workflow, chat trên bảng kê / hợp đồng, trao đổi bảng kê) đều ở <b>Trò chuyện</b>, nhóm theo workflow. Mục <b>Trợ lý</b> luôn ở đầu: <b>System Assistant</b> (hỏi cách dùng và logic hệ thống), <b>agent riêng của bạn</b>, agent các vai bạn giữ.</li>
-<li>Ô nhắn luôn ở đáy. Đính kèm ảnh, Excel, PDF bằng nút ghim, hoặc <b>dán ảnh bằng <kbd>Ctrl</kbd>+<kbd>V</kbd></b>.</li>
-<li>Bấm <span class="btn">+ Việc</span> dưới một tin nhắn để ghi thành việc trên <b>Bảng việc</b>.</li>
-<li><b>Agent riêng</b>: mỗi người có một agent của mình. Nạp skill có sẵn, hoặc dạy agent cách làm của bạn trong chat. Agent dùng chung của quy trình chỉ người phụ trách chỉnh.</li>
-<li><b>Cập nhật skill từ chat</b>: agent diễn giải ý bạn thành quy tắc đúng nghiệp vụ, hiện "Agent hiểu ý bạn và sẽ ghi vào skill". Bạn bấm <span class="btn">Đúng ý, áp dụng</span> mới cập nhật.</li>
-</ul>
-</div>
-<figure><img src="img/11-tro-chuyen.png" alt="Trò chuyện: mục Trợ lý ở đầu cột trái, danh sách chat theo workflow, khung chat với ô nhắn ở đáy"><figcaption>Trò chuyện: Trợ lý luôn ở đầu, ô nhắn luôn ở đáy.</figcaption></figure>
-</div>
-<figure><img src="img/06-bang-viec.png" alt="Bảng việc: việc cần bạn xử lý và việc ghi lại từ chat theo cột Cần làm, Đang làm, Xong"><figcaption>Bảng việc: việc hệ thống giao và việc ghi lại từ chat.</figcaption></figure>
-</div></section>
-
-<section id="logic"><div class="wrap">
-<h2>Logic kiểm &amp; chạy, nói dễ hiểu</h2>
-<h3>Từ file gốc đến bảng kê</h3>
-<ol>
-<li>Hệ thống lấy mọi giao dịch của khách trong kỳ (từ Uts, hoặc file gốc tải lên). Lần đầu lưu lại làm <b>file gốc ban đầu</b> để mọi lần sau so được.</li>
-<li>Agent kế toán đọc <b>hồ sơ khách</b> và <b>mẫu bảng kê</b> (skill), viết kế hoạch: lọc đúng công ty, đúng kỳ, loại dòng theo quy tắc (huỷ, hoàn bù trừ bằng 0, đổi vé 0 đồng, dòng cá nhân trả…).</li>
-<li>Máy chạy kế hoạch nên <b>số tiền luôn lấy nguyên từ file gốc</b>; agent không tự gõ số. Kết quả đổ vào mẫu Excel của khách.</li>
-<li>Thẻ <b>Đối chiếu</b>: dòng trong kỳ − dòng agent loại (có lý do) − dòng người loại = bảng kê. "Khớp" là cộng trừ ra đúng tổng.</li>
-</ol>
-<h3>Phí dịch vụ &amp; chiết khấu</h3>
-<ul><li>Tính theo <b>biểu phí trong hợp đồng</b> (trang hợp đồng → tab Phí &amp; chiết khấu).</li>
-<li>Theo %: làm tròn <b>từng dòng</b> rồi cộng, đúng như công thức trên bảng kê. Theo số tiền: mỗi vé <b>mỗi chiều</b> (khứ hồi = 2).</li>
-<li>Phí trên file gốc khác phí theo hợp đồng thì dòng đó tô vàng ở Chi tiết bảng kê, ghi "Theo hợp đồng: …".</li></ul>
-<h3>Agent và người</h3>
-<ul><li>Agent mỗi vai rà và nêu phát hiện; người đồng ý hay không, rồi duyệt hay trả về.</li>
-<li>Hệ thống ghi kết luận của agent lúc người quyết để đo tỷ lệ cùng ý, và gợi ý chỗ nên bổ sung skill.</li></ul>
-<h3>Quyền</h3>
-<ul><li>Mỗi người chỉ thấy workflow mình thiết lập hoặc giữ vai trò; quản trị tổ chức thấy hết.</li>
-<li>Thay đổi của kế toán (sửa dòng, đưa lại dòng, file Excel tự sửa) đều hiện cho cấp duyệt và agent của họ.</li></ul>
-</div></section>
-
-<section id="hoi-dap"><div class="wrap">
-<h2>Hỏi đáp</h2>
-<details><summary>Không thấy nút sửa hay nút nộp?</summary><p>Kiểm ô <b>Đang xem như</b> ở góc dưới trái: các nút sửa chỉ hiện khi làm với vai Kế toán. Trang có nút <span class="btn">Làm với vai Kế toán</span> nếu bạn có quyền.</p></details>
-<details><summary>Không thấy mục lỗi, cảnh báo trong khung Nộp?</summary><p>Workflow có thể đang tắt quy tắc bắt buộc. Máy kiểm vẫn hiện với nhãn "không chặn nộp". Người thiết lập bật lại ở Cài đặt → Quy tắc (có link <b>Bật bắt buộc</b>).</p></details>
-<details><summary>Dòng agent loại có vào file gửi khách không?</summary><p>Không. Danh sách đó chỉ để kiểm trên giao diện. Muốn đưa dòng nào vào bảng kê thì bấm <span class="btn">Đưa lại</span>.</p></details>
-<details><summary>Tôi tải bảng kê Excel đã sửa rồi lại sửa trên trang thì sao?</summary><p>Hệ thống bỏ bản Excel đã tải và báo cho bạn; muốn dùng bản Excel thì tải lên lại.</p></details>
-<details><summary>Hỏi ai khi không biết thao tác?</summary><p>Vào <b>Trò chuyện → System Assistant</b> và hỏi bằng lời thường. Nó trả lời theo đúng vai của bạn.</p></details>
-</div></section>
+<header class="top"><div class="in"><img src="img/xperise-logo.png" alt="Xperise"><span class="div"></span><span class="app">SOP · Hợp đồng &amp; Bảng kê</span><span class="sp"></span><span class="upd">Cập nhật <span class="mono">20/12/2026</span></span></div>
+<nav class="tabs" aria-label="SOP theo vai trò"><a href="index.html" class="on" aria-current="page">Tổng quan</a><a href="ke-toan.html">Kế toán</a><a href="nguoi-duyet.html">Người duyệt</a><a href="thiet-lap.html">Người thiết lập</a></nav></header>
+<main class="page">
+<section class="banner"><div class="eyebrow">SOP · Tổng quan</div><h1>SOP vận hành Hợp đồng &amp; Bảng kê</h1><p class="sum">Agent làm phần nặng, người quyết định: hợp đồng được đọc và duyệt, cấu hình hệ thống khớp hợp đồng, rồi mỗi kỳ bảng kê được dựng đúng mẫu khách, kiểm, duyệt và gửi đi.</p><div class="chips"><span class="pill ">3 chặng</span><span class="pill ">3 nhóm vai</span><span class="pill ">Chọn SOP theo vai bên dưới</span></div></section><div class="roles"><a class="card role" href="ke-toan.html"><div class="eyebrow">Phòng Kế toán</div><div class="ch" style="margin:0"><h2 class="t">Kế toán</h2></div><div class="who">Bước 1.1 (khi được giao), 3.1, 3.4</div><p>Tải hợp đồng, tạo bảng kê theo kỳ, xử lý khung Nộp, file phân bổ, gửi Team hotel điền giá, gửi khách.</p><span class="go">Mở SOP Kế toán →</span></a><a class="card role" href="nguoi-duyet.html"><div class="eyebrow">Cấp duyệt</div><div class="ch" style="margin:0"><h2 class="t">Người duyệt</h2></div><div class="who">CAO, Head of Demand, CEO; bước 1.2, 3.2, 3.3</div><p>Duyệt tham số và biểu phí hợp đồng; đọc thẻ kiểm tra, kết luận agent; Duyệt hoặc Trả về.</p><span class="go">Mở SOP Người duyệt →</span></a><a class="card role" href="thiet-lap.html"><div class="eyebrow">Quản trị</div><div class="ch" style="margin:0"><h2 class="t">Người thiết lập</h2></div><div class="who">Chặng 2; cài đặt workflow</div><p>Tạo workflow, vai và agent, quy tắc bắt buộc, kích hoạt hợp đồng, theo dõi chất lượng agent.</p><span class="go">Mở SOP Người thiết lập →</span></a></div><section class="card st-acc" id=tong-quan><div class="ch"><div><div class="eyebrow">Mục đích</div><h2 class="t">Hệ thống dùng để làm gì</h2></div></div><p>Hệ thống đối soát hợp đồng và lập bảng kê dịch vụ (vé máy bay, khách sạn) gửi khách doanh nghiệp. <b>Agent làm phần nặng</b>: đọc hợp đồng, lấy dữ liệu từ Uts, dựng bảng kê đúng mẫu từng khách, rà lỗi. <b>Người quyết định</b>: mọi duyệt, trả về, loại dòng đều do người bấm, ghi đúng tên người làm và lý do.</p>
+<p>Mục đích: bảng kê đúng số, đúng mẫu khách, gửi đúng hạn; mọi chênh lệch được nhìn thấy và có người chịu trách nhiệm trước khi đến tay khách.</p><div class="flow"><div class="stage"><div class="k">Chặng 1</div><div class="h">Hợp đồng</div><div class="steps"><span class=""><code>1.1</code>Tải hợp đồng, agent đọc tham số và biểu phí, người bước 1.1 kiểm</span><span class=""><code>1.2</code>Duyệt tham số và biểu phí</span></div></div><div class="stage"><div class="k">Chặng 2</div><div class="h">Cấu hình hệ thống</div><div class="steps"><span class=""><code>2</code>Đối chiếu cấu hình back-office với hợp đồng, kích hoạt</span></div></div><div class="stage"><div class="k">Chặng 3</div><div class="h">Bảng kê</div><div class="steps"><span class=""><code>3.1</code>Kế toán tạo bảng kê theo kỳ, xử lý khung Nộp</span><span class=""><code>3.2</code>CAO duyệt (agent CAO rà trước)</span><span class=""><code>3.3</code>CEO / Head of Demand duyệt</span><span class=""><code>3.4</code>Gửi khách, ghi phản hồi</span></div></div></div></section><section class="card "><div class="ch"><div><div class="eyebrow">Tính năng</div><h2 class="t">Tổng quan các tính năng</h2></div><span class=cnote>12 tính năng chính</span></div><div class="tw"><table><thead><tr><th>Tính năng</th><th>Làm gì</th><th>Ai dùng</th></tr></thead><tbody><tr><td>Hợp đồng</td><td>Tải một hay nhiều PDF; agent đọc tham số và biểu phí; tên khách tự bỏ chú thích "Bên A/B"</td><td>Bước 1.1, người duyệt 1.2</td></tr><tr><td>Tham số &amp; phí</td><td>Một màn hình: tham số, biểu phí, cờ của agent (khớp, lưu ý, cần quyết định), duyệt hàng loạt</td><td>Bước 1.1, 1.2</td></tr><tr><td>Cách dựng bảng kê</td><td>Lưu riêng mỗi khách: tên công ty trong dữ liệu, 1 hay 2 đợt/tháng, vé và khách sạn lấy theo ngày nào</td><td>Người làm 1.1, người thiết lập</td></tr><tr><td>Kích hoạt</td><td>Đối chiếu cấu hình doanh nghiệp trên back-office với hợp đồng; lệch mà vẫn kích hoạt phải ghi lý do</td><td>Người thiết lập</td></tr><tr><td>Tạo bảng kê</td><td>Chọn khách và kỳ (lấy kỳ từ hệ thống); dữ liệu lấy thẳng từ Uts; agent dựng vào đúng file mẫu của khách</td><td>Kế toán</td></tr><tr><td>Khung Nộp</td><td>Mọi việc trước khi nộp ở một chỗ: lỗi máy kiểm, cảnh báo, thay đổi so với file gốc, agent rà soát</td><td>Kế toán</td></tr><tr><td>File phân bổ</td><td>Ghép Xuất hd / Charge to / Phân bổ của khách vào từng booking, cảnh báo chênh lệch</td><td>Kế toán (YTV, Unicharm…)</td></tr><tr><td>Bộ phận khác điền</td><td>Bảng kê để trống cột cần bộ phận khác điền (Bản Việt: Team hotel điền giá công bố), kiểm khi tải lên lại</td><td>Kế toán</td></tr><tr><td>Kiểm tra &amp; agent</td><td>Thẻ cho người duyệt: thay đổi của kế toán, đối chiếu file gốc → bảng kê, phí kỳ này, kết luận agent</td><td>CAO, CEO, Head of Demand</td></tr><tr><td>Gửi khách &amp; phản hồi</td><td>Xem trước email, gửi qua Gmail hoặc tự gửi rồi đánh dấu; ghi khách xác nhận hay báo lệch</td><td>Kế toán</td></tr><tr><td>Trò chuyện &amp; Bảng việc</td><td>Mọi chat, System Assistant, agent riêng; việc hệ thống giao và việc ghi từ chat</td><td>Mọi người</td></tr><tr><td>Agents &amp; Skills</td><td>Agent mỗi vai, skill (hồ sơ khách, mẫu bảng kê); cập nhật skill từ chat khi người xác nhận</td><td>Mọi người; người phụ trách skill</td></tr></tbody></table></div></section><section class="card st-crit"><div class="ch"><div><div class="eyebrow">Quy tắc</div><h2 class="t">Quy tắc bắt buộc của workflow</h2></div><span class=cnote>Áp cho mọi vai</span></div><div class="tw"><table><thead><tr><th>Quy tắc bắt buộc</th><th>Nghĩa là</th></tr></thead><tbody><tr><td>Hợp đồng phải đang hiệu lực</td><td>Khách chưa có hợp đồng kích hoạt thì không nộp được bảng kê</td></tr><tr><td>Lỗi máy kiểm phải xử lý hết</td><td>Loại dòng, hoặc giữ kèm lý do</td></tr><tr><td>Cảnh báo phải được xác nhận</td><td>Kế toán xem và bấm "Xác nhận đã xem"</td></tr><tr><td>Agent rà trước, người quyết sau</td><td>Ở bước duyệt có agent</td></tr><tr><td>Mọi lần không đồng ý, loại dòng, trả về đều ghi lý do</td><td>Lý do hiện cho mọi cấp sau</td></tr></tbody></table></div><p style="margin-top:10px">Máy chặn cứng các quy tắc này, không phụ thuộc AI. Người thiết lập bật / tắt ở Cài đặt workflow → Quy tắc.</p></section><section class="card "><div class="ch"><div><div class="eyebrow">Agent &amp; skill</div><h2 class="t">Quy tắc chung, skill của agent, skill của bước khác nhau thế nào</h2></div></div><div class="tw"><table><thead><tr><th></th><th>Quy tắc chung của workflow</th><th>Skill của agent vai trò</th><th>Skill của bước</th></tr></thead><tbody>
+<tr><td>Là gì</td><td>Luật bắt buộc của quy trình (bảng trên)</td><td>Chuyên môn của một vai, đi theo agent của vai đó. Ví dụ Agent kế toán: đọc hợp đồng, lập bảng kê theo khách; agent CAO: rà soát bảng kê</td><td>Kiến thức cộng thêm cho riêng một bước, chồng lên skill của agent vai</td></tr>
+<tr><td>Ai kiểm</td><td>Máy chặn cứng</td><td>Agent làm và nhận xét; người quyết</td><td>Agent dùng khi chạy bước đó</td></tr>
+<tr><td>Áp cho</td><td>Mọi bước, mọi khách, mọi người</td><td>Mọi việc của vai đó, ở mọi workflow</td><td>Chỉ bước đó</td></tr>
+<tr><td>Ai sửa</td><td>Người thiết lập</td><td>Người phụ trách skill; sửa một lần, mọi nơi dùng theo</td><td>Người thiết lập (Tuỳ biến → bước)</td></tr>
+</tbody></table></div>
+<p style="margin-top:10px">Vì sao chia: kiểm soát không phụ thuộc AI; chuyên môn viết một lần dùng nhiều nơi; mỗi bước chỉ nạp đúng thứ cần nên agent gọn, ít nhầm; rõ ai sửa gì. Tệp "quy tắc chung" trong skill lập bảng kê là quy tắc nghiệp vụ cho mọi khách (hoàn huỷ, mốc ngày, làm tròn), khác với quy tắc chung của workflow.</p></section><div class="grid2"><section class="card "><div class="ch"><div><div class="eyebrow">Trò chuyện</div><h2 class="t">Hỏi và trao đổi</h2></div></div><ul>
+<li>Mọi cuộc chat ở <b>Trò chuyện</b>, nhóm theo workflow. Mục <b>Trợ lý</b> luôn ở đầu: <b>System Assistant</b> (hỏi cách dùng), <b>agent riêng</b> của bạn, agent các vai bạn giữ.</li>
+<li>Đính kèm ảnh, Excel, PDF bằng nút ghim, hoặc dán ảnh bằng <kbd>Ctrl</kbd>+<kbd>V</kbd>. Bấm <span class="btn">+ Việc</span> dưới tin nhắn để ghi vào <b>Bảng việc</b>.</li>
+<li><b>Cập nhật skill từ chat</b>: agent diễn giải ý bạn thành quy tắc, bạn bấm <span class="btn">Đúng ý, áp dụng</span> mới cập nhật.</li>
+</ul><figure><img src="img/11-tro-chuyen.png" alt="Trò chuyện: Trợ lý ở đầu, ô nhắn ở đáy" loading="lazy"><figcaption>Trợ lý luôn ở đầu, ô nhắn ở đáy.</figcaption></figure></section><section class="card "><div class="ch"><div><div class="eyebrow">Từ ngữ</div><h2 class="t">Từ ngữ cần biết</h2></div></div><div class="tw"><table><tbody><tr><td style="width:170px">File gốc (raw)</td><td>Dữ liệu giao dịch vé, khách sạn của khách. Nay lấy thẳng từ Uts; vẫn tải file được.</td></tr><tr><td style="width:170px">Bảng kê</td><td>Giao dịch của một khách trong một kỳ, đổ vào đúng file mẫu Excel của khách.</td></tr><tr><td style="width:170px">Máy kiểm</td><td>Quy tắc tự động, không dùng AI: dòng trùng, tiền âm hoặc 0, thiếu hoá đơn, thiếu phòng ban, vượt định mức…</td></tr><tr><td style="width:170px">Lỗi / Cảnh báo</td><td>Lỗi phải xử lý. Cảnh báo chỉ cần xem và xác nhận.</td></tr><tr><td style="width:170px">Biểu phí</td><td>Phí dịch vụ và chiết khấu theo hợp đồng; agent điền khi đọc hợp đồng.</td></tr><tr><td style="width:170px">Agent / Skill</td><td>Agent là trợ lý AI của từng vai; skill là hướng dẫn agent làm theo (hồ sơ khách, mẫu bảng kê).</td></tr></tbody></table></div></section></div>
 </main>
-<footer><div class="wrap">Ảnh chụp dùng dữ liệu mẫu. Tài liệu này cũng nằm trong skill "Hướng dẫn dùng hệ thống" mà System Assistant dùng để trả lời.</div></footer>
-</body>
-</html>
+<footer>Ảnh chụp dùng dữ liệu mẫu. Nội dung SOP cũng nằm trong skill "Hướng dẫn dùng hệ thống": hỏi <b>System Assistant</b> trong Trò chuyện để được trả lời theo đúng vai của bạn.</footer>
+</body></html>
