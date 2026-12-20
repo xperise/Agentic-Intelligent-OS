@@ -131,6 +131,8 @@
     const keepRed = new Set(); const stats = []; const groupSheets = {};
     // dời số dòng trong mọi công thức trỏ vào sheet vừa đổi
     const remap = (name, rowMap, skip) => wb.worksheets.forEach((ws) => ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (cell) => {
+      /* ô phụ của vùng gộp trả công thức của ô chính: bỏ qua, kẻo dời hai lần */
+      if (cell.isMerged && cell.master && cell.master.address !== cell.address) return;
       const v = cell.value; if (!v || typeof v !== 'object' || !v.formula) return;
       const inSkip = skip && ws.name === name && row.number >= skip.s && row.number <= skip.e;
       const nf = mapRefs(v.formula, (sn, n, abs, isEnd) => { if ((sn || ws.name) !== name) return n; if (inSkip && !sn && n >= skip.s && n <= skip.e) return n; return rowMap(n, isEnd); });
@@ -225,7 +227,9 @@
           else if (sp && sp.value != null) v = fill(sp.value, Object.assign({}, info, { group: x.g || (ctx && ctx.filterG && ctx.filterG.g) || '' }));
           else if (sp && sp.blank) v = null;
           else if (sp && sp.fromTemplate) { const keyV = x.g != null && blk.source !== 'flight' && blk.source !== 'hotel' ? x.g : (x.o ? x.o[sp.fromTemplate.rawKey || ''] : null); v = keyV != null ? ((look[L] || {})[String(keyV).trim()] ?? null) : null; }
-          else if ((!sp || sp.copy) && smp.c[c] && smp.c[c].f) {
+          /* formulas [{column, match, formula}]: công thức theo điều kiện từng dòng ({r} = số dòng), ví dụ quốc tế không chia 1,08; không khớp thì chép công thức dòng mẫu */
+          else if (sp && Array.isArray(sp.formulas) && x.o && sp.formulas.some((q) => new RegExp(q.match, 'i').test(String(x.o[q.column] == null ? '' : x.o[q.column])))) { const q = sp.formulas.find((q2) => new RegExp(q2.match, 'i').test(String(x.o[q2.column] == null ? '' : x.o[q2.column]))); v = { formula: String(q.formula).replace(/^=/, '').replace(/\{r\}/g, r) }; }
+          else if ((!sp || sp.copy || Array.isArray(sp.formulas)) && smp.c[c] && smp.c[c].f) {
             let f = smp.c[c].f;
             if (x.gs) { const pq = blk.prototype; f = f.split("'" + pq.replace(/'/g, "''") + "'!").join(quoteName(x.sheet) + '!'); if (/^[A-Za-z0-9_.]+$/.test(pq)) f = f.replace(new RegExp('(^|[^A-Za-z0-9_.\'])' + pq.replace(/[.]/g, '\\.') + '!', 'g'), '$1' + quoteName(x.sheet) + '!'); }
             v = { formula: mapRefs(f, (sn, n, abs, isEnd) => { if (x.gs && sn === x.sheet) return x.gs.maps.reduce((y, m) => (y == null ? null : m(y, isEnd)), n); return (!sn && !abs && n === sm.r) ? r : n; }) };

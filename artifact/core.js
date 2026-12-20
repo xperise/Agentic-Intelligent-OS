@@ -403,5 +403,70 @@
     return { invoices, missing, unused, mismatch };
   };
 
+
+  /* ================= file phân bổ của khách (ví dụ Ý Tưởng Việt): mỗi booking khách ghi chi nhánh xuất hoá đơn (Xuất hd) và phòng ban (Charge to).
+     Định dạng mỗi kỳ có thể khác: nhận cột theo tên gần đúng. Trả mảng {code, guest, hotel, checkin, checkout, amount, rooms, nights, xuat, charge, sheet, row}. */
+  const AL_COLS = {
+    code: [/^ma giao dich/, /^ma (dat phong|booking|dat cho)/, /^booking( code| id| no)?$/, /^code$/, /^ma code$/],
+    xuat: [/^xuat (hd|hoa don)/, /chi nhanh/, /^branch/, /^invoice (to|branch)/],
+    charge: [/^charge( to)?/, /^phong ban/, /^bo phan/, /^department/, /^dept/],
+    guest: [/^ho (va )?ten( khach)?/, /^ten khach/, /^khach( hang)?$/, /^guest/, /^customer name/],
+    hotel: [/^ten (khach san|dich vu)/, /^khach san/, /^hotel/],
+    checkin: [/^ngay ?check ?in/, /^check ?in/],
+    checkout: [/^ngay ?check ?out/, /^check ?out/],
+    amount: [/^thanh tien$/, /^thanh tien \(da vat\)/, /^thanh tien da vat/, /^tong (thanh )?tien/, /^total$/, /^amount/],
+    rooms: [/^so (luong )?phong/], nights: [/^so (luong )?dem/],
+  };
+  const alHead = (x) => norm(String(x == null ? '' : x).replace(/[\n\-_/.:]+/g, ' '));
+  C.isAllocHeader = (r) => { const h = (r || []).map(alHead); return h.some((x) => AL_COLS.xuat.some((re) => re.test(x)) || AL_COLS.charge.some((re) => re.test(x))) && h.some((x) => AL_COLS.code.some((re) => re.test(x)) || AL_COLS.guest.some((re) => re.test(x))); };
+  C.readAlloc = (aoa, sheet) => {
+    let hi = -1; for (let i = 0; i < Math.min(aoa.length, 40); i++) if (C.isAllocHeader(aoa[i])) { hi = i; break; }
+    if (hi < 0) return [];
+    const h = aoa[hi].map(alHead);
+    const at = {}; Object.entries(AL_COLS).forEach(([k, res]) => { for (const re of res) { const j = h.findIndex((x, jj) => re.test(x) && !Object.values(at).includes(jj)); if (j >= 0) { at[k] = j; break; } } });
+    const out = [];
+    for (let i = hi + 1; i < aoa.length; i++) { const r = aoa[i] || []; const g = (k) => (at[k] != null ? r[at[k]] : null);
+      const code = C.allocKey(g('code')); const guest = String(g('guest') == null ? '' : g('guest')).trim();
+      if (!code && !guest) continue; if (/^(tong|total|chiet khau|bang chu)/.test(norm(r.find((v) => v != null && v !== '') || ''))) continue;
+      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), sheet: sheet || '', row: i + 1 }); }
+    return out;
+  };
+  /* mã giao dịch so khớp: bỏ khoảng trắng, dấu ', số dạng 2,61E+09 hay 2611109115.0 về chuỗi số */
+  C.allocKey = (v) => { if (v == null || v === '') return ''; if (typeof v === 'number') return String(Math.round(v)); return String(v).replace(/^'/, '').replace(/\s+/g, '').replace(/\.0+$/, '').toUpperCase(); };
+  /* ghép phân bổ vào dòng khách sạn (bản sao, thêm cột "Xuất hd", "Charge to") và lập cảnh báo chênh lệch raw ↔ phân bổ.
+     Khớp theo Mã giao dịch; không có mã thì theo tên khách + ngày checkout. Tiền so theo tổng từng mã. */
+  C.matchAlloc = (alloc, hotels, opt) => {
+    const o = Object.assign({ codeCol: 'Mã giao dịch', guestCol: 'Họ và tên Khách', hotelCol: 'Tên khách sạn', inCol: 'Ngày checkin/Ngày đi', outCol: 'Ngày checkout/Ngày về', amountCol: 'Thành tiền (đã VAT)', roomsCol: 'Số lượng phòng', nightsCol: 'Số lượng đêm' }, opt || {});
+    const dk = (v) => C.dkey(C.parseDate(v)); const ds = (v) => C.dstr(C.parseDate(v)) || String(v == null ? '' : v); const nn = (v) => norm(v).replace(/[^a-z0-9]/g, '');
+    /* ngày Excel gõ tay hay bị đảo ngày/tháng (10/11 thành 11/10): coi là trùng */
+    const sameD = (x, y) => { const p = dk(x), q = dk(y); if (!p || !q || p === q) return true; const sw = (k) => { const d = k % 100, m = Math.floor(k / 100) % 100; return d <= 12 ? Math.floor(k / 10000) * 10000 + d * 100 + m : 0; }; return sw(p) === q; };
+    const used = new Set(); const warn = []; const W = (type, x, a, raw, al, note) => warn.push({ 'Loại': type, 'Mã giao dịch': x.code || '', 'Họ tên khách': x.guest || '', 'Khách sạn': x.hotel || '', 'Raw (bảng kê)': raw == null ? '' : raw, 'File phân bổ': al == null ? '' : al, 'Ghi chú': note || '', __sev: a });
+    const byCode = {}; alloc.forEach((a, i) => { if (a.code) (byCode[a.code] = byCode[a.code] || []).push(i); });
+    const rows = hotels.map((h) => Object.assign({}, h));
+    const groups = {}; // mã → {rows:[idx], al:[idx]}
+    rows.forEach((h, ri) => {
+      const code = C.allocKey(h[o.codeCol]); let cand = code && byCode[code] ? byCode[code].slice() : [];
+      if (!cand.length) { const g = nn(h[o.guestCol]); const co = dk(h[o.outCol]); cand = alloc.map((a, i) => i).filter((i) => !used.has(i) && g && nn(alloc[i].guest) === g && (!co || !alloc[i].checkout || sameD(alloc[i].checkout, h[o.outCol]))); }
+      const key = code || ('#' + ri); const G = groups[key] || (groups[key] = { code, rows: [], al: new Set() }); G.rows.push(ri);
+      /* khách cùng booking: ưu tiên dòng phân bổ cùng tên khách */
+      let ai = cand.find((i) => !used.has(i) && nn(alloc[i].guest) === nn(h[o.guestCol])); if (ai == null) ai = cand.find((i) => !used.has(i)); if (ai == null) ai = cand[0];
+      if (ai == null) { h['Xuất hd'] = ''; h['Charge to'] = ''; W('Thiếu trong file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'error', ds(h[o.outCol]) + ' · ' + (C.num(h[o.amountCol]) || ''), '', 'Booking có trong raw (bảng kê) nhưng file phân bổ không có: hỏi khách phân bổ, Xuất hd và Charge to để trống'); return; }
+      used.add(ai); cand.forEach((i) => G.al.add(i)); const a = alloc[ai];
+      h['Xuất hd'] = a.xuat; h['Charge to'] = a.charge;
+      const x = { code, guest: h[o.guestCol], hotel: h[o.hotelCol] };
+      if (!a.xuat || !a.charge) W('Chưa phân bổ đủ', x, 'warn', '', [a.xuat || '(trống Xuất hd)', a.charge || '(trống Charge to)'].join(' · '), 'Khách chưa ghi ' + [!a.xuat ? 'chi nhánh xuất hoá đơn' : '', !a.charge ? 'phòng ban' : ''].filter(Boolean).join(' và '));
+      if (a.guest && nn(a.guest) !== nn(h[o.guestCol]) && !(byCode[code] || []).some((i) => nn(alloc[i].guest) === nn(h[o.guestCol]))) W('Khác tên khách', x, 'warn', h[o.guestCol], a.guest, '');
+      if (a.hotel && h[o.hotelCol] && !nn(h[o.hotelCol]).includes(nn(a.hotel)) && !nn(a.hotel).includes(nn(h[o.hotelCol]))) W('Khác khách sạn', x, 'warn', h[o.hotelCol], a.hotel, '');
+      if (a.checkin && h[o.inCol] && !sameD(a.checkin, h[o.inCol])) W('Khác ngày checkin', x, 'warn', ds(h[o.inCol]), ds(a.checkin), '');
+      if (a.checkout && h[o.outCol] && !sameD(a.checkout, h[o.outCol])) W('Khác ngày checkout', x, 'error', ds(h[o.outCol]), ds(a.checkout), 'Có thể khác kỳ bảng kê');
+      [['rooms', o.roomsCol, 'Khác số phòng'], ['nights', o.nightsCol, 'Khác số đêm']].forEach(([k, col, t]) => { if (a[k] != null && a[k] !== '' && h[col] != null && h[col] !== '' && C.num(a[k]) !== C.num(h[col]) && C.num(h[o.amountCol])) W(t, x, 'warn', C.num(h[col]), C.num(a[k]), ''); });
+    });
+    /* tiền: tổng theo mã giao dịch */
+    Object.values(groups).forEach((G) => { const ra = G.rows.reduce((t, i) => t + (C.num(rows[i][o.amountCol]) || 0), 0); const al = [...G.al]; if (!al.length || al.every((i) => alloc[i].amount == null)) return; const aa = al.reduce((t, i) => t + (alloc[i].amount || 0), 0);
+      if (Math.abs(ra - aa) >= 1) { const h = rows[G.rows[0]]; W('Khác thành tiền', { code: G.code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'error', ra, aa, 'Lệch ' + Math.round(ra - aa) + ' đ'); } });
+    alloc.forEach((a, i) => { if (!used.has(i) && ![...Object.values(groups)].some((G) => G.al.has(i))) W('Thừa trong file phân bổ', a, 'warn', '', [ds(a.checkout), a.amount || ''].filter(Boolean).join(' · '), 'File phân bổ có nhưng raw kỳ này không có (khác kỳ, đã huỷ, hoặc sai mã): kiểm lại'); });
+    const cnt = (t) => warn.filter((w) => w['Loại'] === t).length;
+    return { rows, warn, n: { alloc: alloc.length, matched: used.size, missing: cnt('Thiếu trong file phân bổ'), extra: cnt('Thừa trong file phân bổ'), diff: warn.filter((w) => /^Khác/.test(w['Loại'])).length, unassigned: cnt('Chưa phân bổ đủ') } };
+  };
   if (typeof module !== 'undefined') module.exports = C; else root.Core = C;
 })(typeof self !== 'undefined' ? self : this);
