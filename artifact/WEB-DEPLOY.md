@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Skill: mẫu bảng kê SCG** (bộ skill 2026-12-25): `khach-hang/scg.md` bản 2, `mau-bang-ke/scg.md` và file mẫu `mau-bang-ke/scg.xlsx` (`templates/scg-mau.json`): một bảng kê, sheet TH (2 khối vé + khách sạn, tổng phụ ở dòng nhãn) và 4 sheet theo pháp nhân × dịch vụ lọc bằng `where` cột "Pháp nhân" (SCG / SCG JWD); LSP làm riêng. Thử T11/2026: cả 5 sheet khớp từng đồng.
 - 2026-12-20 — **Skill: mẫu bảng kê TPB** (bộ skill 2026-12-24): `khach-hang/tpb.md` bản 2, `mau-bang-ke/tpb.md` (bảng map 4 sheet + kế hoạch đổ) và file mẫu `mau-bang-ke/tpb.xlsx` (`templates/tpb-mau.json`): KS, Ks-tách phí (tách phí 2%/3% bằng công thức trỏ KS!M cùng dòng), VMB, VMB- tách phí (phí 20.000/70.000 đ mỗi chiều). Không có file phân bổ. Thử lại T11/2026: KS, VMB, VMB- tách phí khớp từng đồng; Ks-tách phí lệch 1–3 đ do bản tay chỉnh làm tròn.
 - 2026-12-20 — **File phân bổ dùng chung cho Unicharm** (bộ skill 2026-12-23): `C.readAlloc` nhận thêm cột "Phân bổ" / Đơn vị (`phanbo`), ghi `has` = các cột file có; `C.matchAlloc` thêm cột "Phân bổ" vào dòng khách sạn và chỉ báo "Chưa phân bổ đủ" với cột file có (file Unicharm chỉ có Phân bổ thì không đòi Xuất hd / Charge to). Hồ sơ `khach-hang/unicharm.md` bản 2 và `mau-bang-ke/unicharm.md`: cách làm giống Ý Tưởng Việt, cột Z lấy từ file phân bổ, khoá tách 3 sheet đơn vị; còn thiếu file mẫu Excel.
 - 2026-12-20 — **Ý Tưởng Việt: file mẫu + file phân bổ của khách** (bộ skill 2026-12-22)
