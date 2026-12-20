@@ -1095,13 +1095,22 @@ function stState(s) {
     if (m.unused.length) checks.push({ id: 'inv_unused', sev: 'warn', label: 'Hoá đơn trong file MISA không có dòng nào trong bảng kê', rows: m.unused.map((x) => { const y = x.kind === 'khong_ro' && bw[x.no] ? bw[x.no] : x; return { why: x.no + ' · ' + x.date + ' · ' + vnd(x.total) + ' đ · ' + y.why }; }) });
     if (m.mismatch.length) checks.push({ id: 'inv_amount', sev: 'error', label: 'Tổng tiền hoá đơn khác tổng các dòng bảng kê mang số hoá đơn đó', rows: m.mismatch.map((x) => ({ why: x.no + ': hoá đơn ' + vnd(x.total) + ' đ, ' + x.n + ' dòng bảng kê ' + vnd(x.rows) + ' đ, lệch ' + vnd(x.rows - x.total) + ' đ' })) });
   }
+  /* dòng ngoài kỳ đưa vào theo hồ sơ khách, dòng có thể đã tính kỳ trước, vé huỷ chưa có dòng hoàn: kế toán quyết loại hay giữ từng dòng */
+  if (L.fullF) {
+    const flag = (key, list, pre) => list.map((o, i) => (o && o[key] && !ex[pre + i] ? { id: pre + i, why: [o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch'] || '', o['Họ và tên Khách'] || '', o['Tên khách sạn'] || o['Tên dịch vụ (Hành trình)'] || ''].filter(Boolean).join(' · ') + ': ' + o[key] } : null)).filter(Boolean);
+    const outR = flag('__ngoaiKy', L.fullF, 'f').concat(flag('__ngoaiKy', L.fullH, 'h')); if (outR.length) checks.push({ id: 'out_period', sev: 'warn', label: 'Dòng ngoài kỳ cùng mã hoặc cùng chuyến với dòng trong kỳ (đưa vào theo mẫu của khách): loại nếu không tính kỳ này', rows: outR });
+    const prevR = flag('__kyTruoc', L.fullH, 'h'); if (prevR.length) checks.push({ id: 'prev_billed', sev: 'warn', label: 'Dòng gốc có thể đã tính ở bảng kê kỳ trước (Uts dời ngày trả phòng khi gia hạn): loại nếu đã tính', rows: prevR });
+    const byP = {}; L.fullF.forEach((o, i) => { if (ex['f' + i]) return; const k = String(o['Mã giao dịch (Chiều đi)'] || '').trim() + '|' + String(o['Số vé'] || '').trim(); (byP[k] = byP[k] || []).push([o, i]); });
+    const canc = []; Object.values(byP).forEach((g) => { if (!g.some(([o]) => /cancel|huỷ|hủy/i.test(String(o['Trạng thái'] || '')))) return; if (g.some(([o]) => C.num(o['Thành tiền']) < 0)) return; g.filter(([o]) => C.num(o['Thành tiền']) > 0).forEach(([o, i]) => canc.push({ id: 'f' + i, why: (o['Mã giao dịch (Chiều đi)'] || '') + ' · ' + (o['Họ và tên Khách'] || '') + ': vé huỷ, hệ thống chưa có dòng hoàn / phí huỷ; đang tính đủ ' + vnd(C.num(o['Thành tiền'])) + ' đ. Kiểm phí huỷ trên Beautiful' })); });
+    if (canc.length) checks.push({ id: 'cancel_norefund', sev: 'warn', label: 'Vé huỷ chưa có dòng hoàn / phí huỷ trên hệ thống', rows: canc });
+  }
   /* file phân bổ của khách: chênh lệch với raw (thiếu, thừa, khác tiền, ngày, tên; chưa phân bổ đủ) */
   if (((s.alloc || {}).rows || []).length && L.fullH) {
     const m = C.matchAlloc(s.alloc.rows, L.fullH.filter((o, i) => !ex['h' + i])); const fmt = (w) => ({ why: [w['Mã giao dịch'], w['Họ tên khách'], w['Khách sạn']].filter(Boolean).join(' · ') + (w['Raw (bảng kê)'] !== '' || w['File phân bổ'] !== '' ? ': raw ' + (typeof w['Raw (bảng kê)'] === 'number' ? vnd(w['Raw (bảng kê)']) : w['Raw (bảng kê)'] || '—') + ', file phân bổ ' + (typeof w['File phân bổ'] === 'number' ? vnd(w['File phân bổ']) : w['File phân bổ'] || '—') : '') + (w['Ghi chú'] ? ' · ' + w['Ghi chú'] : '') });
     const grp = (id, sev, label, pick) => { const rows = m.warn.filter(pick); if (rows.length) checks.push({ id, sev, label, rows: rows.map((w) => ({ why: (/^Khác/.test(w['Loại']) ? w['Loại'] + ' · ' : '') + fmt(w).why })) }); };
     grp('alloc_missing', 'warn', 'Booking có trong raw nhưng file phân bổ của khách không có: hỏi khách (Xuất hd, Charge to đang trống)', (w) => w['Loại'] === 'Thiếu trong file phân bổ');
     grp('alloc_amount', 'warn', 'Thành tiền hoặc ngày checkout khác giữa raw và file phân bổ: bảng kê lấy số raw, đối chiếu với khách', (w) => w['Loại'] === 'Khác thành tiền' || w['Loại'] === 'Khác ngày checkout');
-    grp('alloc_diff', 'warn', 'Thông tin khác giữa raw và file phân bổ (tên khách, khách sạn, checkin, số phòng, số đêm)', (w) => /^Khác/.test(w['Loại']) && w['Loại'] !== 'Khác thành tiền' && w['Loại'] !== 'Khác ngày checkout');
+    grp('alloc_diff', 'warn', 'Thông tin khác giữa raw và file phân bổ (tên khách, khách sạn, checkin, số phòng, số đêm, pháp nhân kế toán phân bổ lại)', (w) => (/^Khác/.test(w['Loại']) && w['Loại'] !== 'Khác thành tiền' && w['Loại'] !== 'Khác ngày checkout') || /^Đổi pháp nhân/.test(w['Loại']));
     grp('alloc_extra', 'warn', 'File phân bổ có booking mà raw kỳ này không có', (w) => w['Loại'] === 'Thừa trong file phân bổ');
     grp('alloc_unassigned', 'warn', 'Khách chưa phân bổ đủ (chi nhánh xuất hoá đơn, phòng ban hoặc đơn vị)', (w) => w['Loại'] === 'Chưa phân bổ đủ');
   }
@@ -2081,17 +2090,18 @@ async function utsFetchRaw(sid) {
   S.busy['raw' + sid] = 'Đang tìm khách trên hệ thống Uts…'; render();
   try {
     const corp = await utsCorp(ct); const cf = ctOf(s.contract).cfg || {}; const t = cf.utsTerms || {};
-    /* lấy đúng khoảng Từ ngày – Đến ngày người tạo chọn, theo ngày lọc của khách (Cách dựng bảng kê; chưa đặt thì theo điều khoản back-office) */
-    const f0 = s.from, t0 = s.to;
+    /* bảng kê chọn đúng khoảng Từ ngày – Đến ngày người tạo chọn, theo ngày lọc của khách (Cách dựng bảng kê; chưa đặt thì theo điều khoản back-office).
+       Lấy thêm 31 ngày hai đầu chỉ để tìm dòng liên quan ngoài kỳ (cùng mã, cùng chuyến) và dòng có thể đã tính kỳ trước: không tự vào bảng kê trừ khi hồ sơ khách bật "related" */
+    const shift = (iso, n) => { const d = fromIso(iso); d.setDate(d.getDate() + n); return isoDay(d); }; const f0 = shift(s.from, -31), t0 = shift(s.to, 31);
     const fDep = cf.flightBy ? cf.flightBy === 'Ngày checkin/Ngày đi' : t.flightBasis === 'check_out_date';
     const hBook = cf.hotelBy ? cf.hotelBy === 'Ngày giao dịch' : t.hotelBasis === 'booking_date';
-    S.busy['raw' + sid] = 'Đang lấy vé máy bay của ' + (corp.name || ctName(ct)) + ' (' + dshow(f0) + '–' + dshow(t0) + ')…'; render();
+    S.busy['raw' + sid] = 'Đang lấy vé máy bay của ' + (corp.name || ctName(ct)) + ' (kỳ ' + dshow(s.from) + '–' + dshow(s.to) + ')…'; render();
     const fl = await utsAll('flight_statement', fDep ? { corporate_id: corp.id, departure_date_from: f0, departure_date_to: t0, include_personal: true } : { corporate_id: corp.id, booking_date_from: f0, booking_date_to: t0, include_personal: true });
     S.busy['raw' + sid] = 'Đang lấy khách sạn…'; render();
     const ho = await utsAll('hotel_statement', hBook ? { corporate_id: corp.id, booking_date_from: f0, booking_date_to: t0, include_personal: true } : { corporate_id: corp.id, checkout_date_from: f0, checkout_date_to: t0, include_personal: true });
     const raw = { flight: fl.map(utsFlight), hotel: utsHotels(ho) };
     if (!raw.flight.length && !raw.hotel.length) throw new Error('Hệ thống Uts không có giao dịch nào của khách trong kỳ này');
-    S.raw[sid] = raw; const nm = 'Uts MCP · ' + dshow(f0) + '–' + dshow(t0);
+    S.raw[sid] = raw; const nm = 'Uts MCP · kỳ ' + dshow(s.from) + '–' + dshow(s.to);
     await save('statements/' + sid, { files: { flight: nm + ' (vé theo ' + (fDep ? 'ngày bay' : 'ngày đặt') + ')', hotel: nm + ' (khách sạn theo ' + (hBook ? 'ngày đặt' : 'ngày trả phòng') + ')' }, rawRows: { flight: raw.flight.length, hotel: raw.hotel.length }, rawSource: 'uts' }, true);
     logEv(s.wf, 'lấy dữ liệu từ Uts MCP', raw.flight.length + ' dòng vé, ' + raw.hotel.length + ' dòng khách sạn · ' + (corp.name || ''), sid);
   } catch (e) { toast(e.message || 'Chưa lấy được dữ liệu từ Uts'); S.busy['raw' + sid] = 0; render(); return false; }
@@ -2193,7 +2203,7 @@ const PLAN_SCHEMA = `{
      Hoá đơn MISA (khi kế toán đã tải file MeInvoice): khối "source":"invoices" là các hoá đơn có dòng trong bảng kê (cột như file MISA: Ký hiệu, Số hóa đơn, Ngày hóa đơn, Mã của CQT, Tổng tiền…, thêm "Dịch vụ"); "byHeader": <số dòng tiêu đề> tự ghép cột mẫu có tiêu đề trùng tên. Khối nào cũng có thể "sortBy":[{"column":"Số hóa đơn"}] để xếp dòng.
      Thêm: cột {"ref":{"sheet":"VÉ MÁY BAY","column":"M"}} = công thức trỏ thẳng vào đúng dòng của dòng raw đó ở sheet đã đổ trước (không SUMIFS theo mã, vì một mã có nhiều khách); {"column":"Phòng ban","default":"(Chưa có phòng ban)"} ghi nhãn khi raw trống; {"seq":true,"by":"Số hóa đơn"} chỉ đánh số khi đổi số hoá đơn.
      Khối: "distinct":["Số hóa đơn","Phòng ban"] mỗi tổ hợp một dòng (bảng gộp); "list":{"key":"Số hóa đơn","at":"O","columns":["P",...,"X"]} các cột bên phải là danh sách số hoá đơn duy nhất, mỗi số một dòng từ đầu khối, công thức chép theo dòng mẫu.
-     Nguồn cảnh báo (máy tính): "warnMissing" (số HĐ trên dòng mà file hoá đơn chưa có), "warnUnused" (hoá đơn không có dòng), "warnNoInvoice" (dòng raw không có số HĐ, kể cả dòng đã loại, kèm lý do), "warnNoDept" (dòng thiếu phòng ban, gợi ý theo Cost center), "warnAlloc" (chênh lệch raw với file phân bổ của khách: cột Loại, Mã giao dịch, Họ tên khách, Khách sạn, Raw (bảng kê), File phân bổ, Ghi chú); dùng với "byHeader". Có file phân bổ thì dòng khách sạn có thêm cột "Xuất hd", "Charge to", "Phân bổ". Tuỳ chọn gộp dòng ở mức kế hoạch: "netAdjust":{"hotel":{}} (dòng điều chỉnh cộng vào dòng gốc, số ròng), "mergePersonal":{"hotel":{},"flight":{}} (dòng khách tự trả vào cột Cá nhân thanh toán), "joinGuests":{"hotel":{}} (khách cùng booking một dòng, tên nối " & "), "dropZero", "dropNetZero". Cột đổi giá trị hiển thị: {"column":"Pháp nhân","map":{"SCG VN":"SCG"}}. Cột công thức theo điều kiện: {"formulas":[{"column":"Nội địa/Quốc tế","match":"^qu","formula":"ROUND(M{r}/(I{r}*J{r}),0)"}]} ({r} = số dòng; không khớp thì chép công thức dòng mẫu). "keepRed":["Sheet","Sheet!A3"] giữ chữ đỏ. Công thức có phép chia ở dòng dữ liệu được máy bọc IFERROR(…,0).
+     Nguồn cảnh báo (máy tính): "warnMissing" (số HĐ trên dòng mà file hoá đơn chưa có), "warnUnused" (hoá đơn không có dòng), "warnNoInvoice" (dòng raw không có số HĐ, kể cả dòng đã loại, kèm lý do), "warnNoDept" (dòng thiếu phòng ban, gợi ý theo Cost center), "warnAlloc" (chênh lệch raw với file phân bổ của khách: cột Loại, Mã giao dịch, Họ tên khách, Khách sạn, Raw (bảng kê), File phân bổ, Ghi chú); dùng với "byHeader". Có file phân bổ thì dòng khách sạn có thêm cột "Xuất hd", "Charge to", "Phân bổ". Dòng liên quan ngoài kỳ: "related":{"flight":true,"hotel":true,"days":31} (cùng mã hoặc cùng Trip ID với dòng trong kỳ, đưa vào và cảnh báo; chỉ bật khi hồ sơ khách ghi). Tuỳ chọn gộp dòng ở mức kế hoạch: "netAdjust":{"hotel":{}} (dòng điều chỉnh cộng vào dòng gốc, số ròng), "mergePersonal":{"hotel":{},"flight":{}} (dòng khách tự trả vào cột Cá nhân thanh toán), "joinGuests":{"hotel":{}} (khách cùng booking một dòng, tên nối " & "), "dropZero", "dropNetZero". Cột đổi giá trị hiển thị: {"column":"Pháp nhân","map":{"SCG VN":"SCG"}}. Cột công thức theo điều kiện: {"formulas":[{"column":"Nội địa/Quốc tế","match":"^qu","formula":"ROUND(M{r}/(I{r}*J{r}),0)"}]} ({r} = số dòng; không khớp thì chép công thức dòng mẫu). "keepRed":["Sheet","Sheet!A3"] giữ chữ đỏ. Công thức có phép chia ở dòng dữ liệu được máy bọc IFERROR(…,0).
      "removeSheets" (cùng cấp "sheets"): sheet của mẫu không đưa vào file (công thức trỏ tới sheet đó bị xoá). mergeBy theo key có thể thêm "clearFormulas":true để dòng khách phụ không có công thức.
    "drop" (cùng cấp với "sheets"): {"hotel":{"amountColumn":"Thành tiền (đã VAT)","statusColumn":"Trạng thái","cancelValues":["Canceled"],"keyColumn":"Mã giao dịch","personalColumn":"Người thanh toán","personalValue":"Cá nhân"},"flight":{...}} bỏ khỏi file gửi khách các cặp huỷ/đặt lại có tổng 0 và dòng cá nhân trả 0đ (không đổi tổng tiền).
      "groupBy": {"flight":"Phòng ban","hotel":"Phòng ban"}, "services": {"flight":"Vé máy bay","hotel":"Khách sạn"}, "sampleRows": {"flight":18,"hotel":19} (chỉ cho sheet summary; cột group dùng {"key":"group"}, cột dịch vụ {"key":"service"}) } ] }
@@ -2232,13 +2242,30 @@ const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) |
 /* số HĐ kỳ trước của cùng hợp đồng còn "chưa có HĐ - kỳ sau" (xuất sang kỳ này): đối chiếu bù */
 const prevMissingOf = (s) => { const p = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && String(x.to || '') < String(s.from || '') && x.status !== 'superseded' && (((x.build || {}).summary || {}).invoices || {}).missing).sort((a, b) => String(b.to).localeCompare(String(a.to)))[0]; return p ? p.build.summary.invoices.missing.map((x) => x.no) : []; };
 /* file phân bổ: ghép Xuất hd / Charge to vào dòng khách sạn, lập cảnh báo chênh lệch (nguồn "warnAlloc" cho sheet CẢNH BÁO) */
-const allocApply = (rows, data) => { if (!(rows || []).length || !data) return null; const m = C.matchAlloc(rows, data.hotel || []); data.hotel = m.rows; data.warnAlloc = m.warn.map((w) => { const o = Object.assign({}, w); delete o.__sev; return o; }); return m; };
+const allocApply = (rows, data) => { if (!(rows || []).length || !data) return null; const m = C.matchAlloc(rows, data.hotel || []); data.hotel = m.rows; const fe = C.applyEntity(rows, data.flight || []); data.flight = fe.rows; data.warnAlloc = m.warn.map((w) => { const o = Object.assign({}, w); delete o.__sev; return o; }).concat(fe.changes); return m; };
 const allocOf = (s) => { if (!((s.alloc || {}).rows || []).length) return null; const X = stState(s); if (X.empty || !X.L.fullH) return null; return C.matchAlloc(s.alloc.rows, X.L.fullH.filter((o, i) => !X.ex['h' + i])); };
+/* dòng liên quan ngoài kỳ (plan.related {flight, hotel, days, byTrip}): cùng mã giao dịch hoặc cùng chuyến (Trip ID) với dòng trong kỳ → đưa vào và gắn cờ __ngoaiKy để kế toán quyết loại hay giữ.
+   Luôn gắn cờ __kyTruoc cho dòng khách sạn trong kỳ có ngày đặt trước kỳ mà cùng mã có dòng gia hạn / thay đổi đêm (Uts dời ngày trả phòng của dòng gốc: dòng gốc có thể đã tính ở kỳ trước). */
+function relatedRows(raw, selIn, sel, data, from, to, rel) {
+  const dk = (v) => C.dkey(C.parseDate(v)); const lo = C.dkey(from), hi = C.dkey(to); const tag = (o, k, v) => Object.assign({}, o, { [k]: v });
+  ['hotel'].forEach((k) => { const rows = data[k] || []; const kc = 'Mã giao dịch';
+    data[k] = rows.map((o) => { if (dk(o['Ngày giao dịch']) >= lo) return o; const code = String(o[kc] || '').trim(); if (!code || /thay đổi|gia hạn/i.test(String(o['Ghi chú'] || ''))) return o;
+      const ext = rows.some((x) => x !== o && String(x[kc] || '').trim() === code && /đêm|gia hạn/i.test(String(x['Ghi chú'] || '')) && dk(x['Ngày giao dịch']) > dk(o['Ngày giao dịch']));
+      return ext ? tag(o, '__kyTruoc', 'Đặt ' + C.dstr(C.parseDate(o['Ngày giao dịch'])) + ', trước kỳ; booking có gia hạn / thay đổi đêm trong kỳ: dòng gốc có thể đã tính ở bảng kê kỳ trước') : o; }); });
+  if (!rel) return;
+  const days = +rel.days || 31; const d0 = new Date(from); d0.setDate(d0.getDate() - days); const d1 = new Date(to); d1.setDate(d1.getDate() + days);
+  const wide = C.select(raw, selIn, d0, d1); const trips = new Set([].concat(data.flight || [], data.hotel || []).map((o) => String(o['Trip ID'] || '').trim()).filter(Boolean));
+  ['flight', 'hotel'].forEach((k) => { if (!rel[k] || !wide[k]) return; const kc = k === 'flight' ? 'Mã giao dịch (Chiều đi)' : 'Mã giao dịch'; const inSet = new Set(sel[k].rows);
+    const codes = new Set((data[k] || []).map((o) => String(o[kc] || '').trim()).filter(Boolean));
+    wide[k].rows.forEach((o) => { if (inSet.has(o)) return; const c = String(o[kc] || '').trim(); const t = String(o['Trip ID'] || '').trim(); const byC = c && codes.has(c); const byT = rel.byTrip !== false && t && trips.has(t);
+      if (byC || byT) data[k].push(tag(o, '__ngoaiKy', 'Ngày giao dịch ' + C.dstr(C.parseDate(o['Ngày giao dịch'])) + ' ngoài kỳ; cùng ' + (byC ? 'mã ' + c : 'chuyến ' + t) + ' với dòng trong kỳ')); }); });
+}
 async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
   /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
   const sel = C.select(raw, selIn, from, to);
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
+  relatedRows(raw, selIn, sel, data, from, to, (plan || {}).related);
   if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst, prevMissing: (info || {}).prevMissing }); data.invoices = im.invoices; data.invUnused = im.unused; }
   const am = allocApply(alloc, data);
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
@@ -3026,7 +3053,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2026-12-30';
+const PACK_VERSION = '2026-12-31';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');

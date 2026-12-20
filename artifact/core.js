@@ -411,6 +411,7 @@
     xuat: [/^xuat (hd|hoa don)/, /chi nhanh/, /^branch/, /^invoice (to|branch)/],
     charge: [/^charge( to)?/, /^phong ban/, /^bo phan/, /^department/, /^dept/],
     phanbo: [/^phan bo/, /^don vi( phan bo)?$/, /^allocation/, /^unit$/],
+    phapnhan: [/^phap nhan/, /^legal entity/, /^entity$/],
     guest: [/^ho (va )?ten( khach)?/, /^ten khach/, /^khach( hang)?$/, /^guest/, /^customer name/],
     hotel: [/^ten (khach san|dich vu)/, /^khach san/, /^hotel/],
     checkin: [/^ngay ?check ?in/, /^check ?in/],
@@ -419,7 +420,7 @@
     rooms: [/^so (luong )?phong/], nights: [/^so (luong )?dem/],
   };
   const alHead = (x) => norm(String(x == null ? '' : x).replace(/[\n\-_/.:]+/g, ' '));
-  C.isAllocHeader = (r) => { const h = (r || []).map(alHead); return h.some((x) => ['xuat', 'charge', 'phanbo'].some((k) => AL_COLS[k].some((re) => re.test(x)))) && h.some((x) => AL_COLS.code.some((re) => re.test(x)) || AL_COLS.guest.some((re) => re.test(x))); };
+  C.isAllocHeader = (r) => { const h = (r || []).map(alHead); return h.some((x) => ['xuat', 'charge', 'phanbo', 'phapnhan'].some((k) => AL_COLS[k].some((re) => re.test(x)))) && h.some((x) => AL_COLS.code.some((re) => re.test(x)) || AL_COLS.guest.some((re) => re.test(x))); };
   C.readAlloc = (aoa, sheet) => {
     let hi = -1; for (let i = 0; i < Math.min(aoa.length, 40); i++) if (C.isAllocHeader(aoa[i])) { hi = i; break; }
     if (hi < 0) return [];
@@ -429,13 +430,22 @@
     for (let i = hi + 1; i < aoa.length; i++) { const r = aoa[i] || []; const g = (k) => (at[k] != null ? r[at[k]] : null);
       const code = C.allocKey(g('code')); const guest = String(g('guest') == null ? '' : g('guest')).trim();
       if (!code && !guest) continue; if (/^(tong|total|chiet khau|bang chu)/.test(norm(r.find((v) => v != null && v !== '') || ''))) continue;
-      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), phanbo: String(g('phanbo') == null ? '' : g('phanbo')).trim(), has: ['xuat', 'charge', 'phanbo'].filter((k) => at[k] != null), sheet: sheet || '', row: i + 1 }); }
+      out.push({ code, guest, hotel: String(g('hotel') == null ? '' : g('hotel')).trim(), checkin: g('checkin'), checkout: g('checkout'), amount: g('amount') == null || g('amount') === '' ? null : C.num(g('amount')), rooms: g('rooms'), nights: g('nights'), xuat: String(g('xuat') == null ? '' : g('xuat')).trim(), charge: String(g('charge') == null ? '' : g('charge')).trim(), phanbo: String(g('phanbo') == null ? '' : g('phanbo')).trim(), phapnhan: String(g('phapnhan') == null ? '' : g('phapnhan')).trim(), has: ['xuat', 'charge', 'phanbo'].filter((k) => at[k] != null), sheet: sheet || '', row: i + 1 }); }
     return out;
   };
   /* mã giao dịch so khớp: bỏ khoảng trắng, dấu ', số dạng 2,61E+09 hay 2611109115.0 về chuỗi số */
   C.allocKey = (v) => { if (v == null || v === '') return ''; if (typeof v === 'number') return String(Math.round(v)); return String(v).replace(/^'/, '').replace(/\s+/g, '').replace(/\.0+$/, '').toUpperCase(); };
   /* ghép phân bổ vào dòng khách sạn (bản sao, thêm cột "Xuất hd", "Charge to") và lập cảnh báo chênh lệch raw ↔ phân bổ.
      Khớp theo Mã giao dịch; không có mã thì theo tên khách + ngày checkout. Tiền so theo tổng từng mã. */
+  /* đổi pháp nhân theo file phân bổ cho dòng vé (khớp theo mã đặt chỗ chiều đi, rồi tên khách): trả bản sao dòng và danh sách thay đổi */
+  C.applyEntity = (alloc, rows, opt) => {
+    const o = Object.assign({ codeCol: 'Mã giao dịch (Chiều đi)', guestCol: 'Họ và tên Khách', col: 'Pháp nhân' }, opt || {}); const nn = (v) => norm(v).replace(/[^a-z0-9]/g, '');
+    const src = (alloc || []).filter((a) => a.phapnhan); const changes = [];
+    const out = (rows || []).map((h) => { const code = C.allocKey(h[o.codeCol]); if (!code || !src.length) return h; const c = src.filter((a) => a.code === code); const a = c.find((x) => nn(x.guest) === nn(h[o.guestCol])) || c[0];
+      if (!a || a.phapnhan === String(h[o.col] || '').trim()) return h; changes.push({ 'Loại': 'Đổi pháp nhân theo file phân bổ', 'Mã giao dịch': code, 'Họ tên khách': h[o.guestCol] || '', 'Khách sạn': '', 'Raw (bảng kê)': h[o.col] || '(trống)', 'File phân bổ': a.phapnhan, 'Ghi chú': 'Vé máy bay' });
+      return Object.assign({}, h, { [o.col]: a.phapnhan }); });
+    return { rows: out, changes };
+  };
   C.matchAlloc = (alloc, hotels, opt) => {
     const o = Object.assign({ codeCol: 'Mã giao dịch', guestCol: 'Họ và tên Khách', hotelCol: 'Tên khách sạn', inCol: 'Ngày checkin/Ngày đi', outCol: 'Ngày checkout/Ngày về', amountCol: 'Thành tiền (đã VAT)', roomsCol: 'Số lượng phòng', nightsCol: 'Số lượng đêm' }, opt || {});
     const dk = (v) => C.dkey(C.parseDate(v)); const ds = (v) => C.dstr(C.parseDate(v)) || String(v == null ? '' : v); const nn = (v) => norm(v).replace(/[^a-z0-9]/g, '');
@@ -454,6 +464,8 @@
       if (ai == null) { h['Xuất hd'] = ''; h['Charge to'] = ''; h['Phân bổ'] = ''; W('Thiếu trong file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'error', ds(h[o.outCol]) + ' · ' + (C.num(h[o.amountCol]) || ''), '', 'Booking có trong raw (bảng kê) nhưng file phân bổ không có: hỏi khách phân bổ, Xuất hd và Charge to để trống'); return; }
       used.add(ai); cand.forEach((i) => G.al.add(i)); const a = alloc[ai];
       h['Xuất hd'] = a.xuat; h['Charge to'] = a.charge; h['Phân bổ'] = a.phanbo;
+      /* pháp nhân: kế toán phân bổ lại trong file (ví dụ khách Guest của SCG) thì dùng giá trị trong file */
+      if (a.phapnhan && a.phapnhan !== String(h['Pháp nhân'] || '').trim()) { W('Đổi pháp nhân theo file phân bổ', { code, guest: h[o.guestCol], hotel: h[o.hotelCol] }, 'warn', h['Pháp nhân'] || '(trống)', a.phapnhan, 'Bảng kê dùng pháp nhân trong file phân bổ'); h['Pháp nhân'] = a.phapnhan; }
       const x = { code, guest: h[o.guestCol], hotel: h[o.hotelCol] };
       /* chỉ đòi các cột file phân bổ có (YTV: Xuất hd + Charge to; Unicharm: Phân bổ) */
       const LB = { xuat: ['Xuất hd', 'chi nhánh xuất hoá đơn'], charge: ['Charge to', 'phòng ban'], phanbo: ['Phân bổ', 'đơn vị phân bổ'] }; const has = a.has && a.has.length ? a.has : ['xuat', 'charge']; const miss = has.filter((k) => !a[k]);

@@ -38,6 +38,12 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Quyết định của kế toán sau đối chiếu Uts** (bộ skill 2026-12-31):
+  - Uts: lấy thêm 31 ngày hai đầu kỳ (chỉ để tìm dòng liên quan); bảng kê vẫn chọn đúng kỳ. Tên nguồn ghi "Uts MCP · kỳ …".
+  - `relatedRows` (trong `planRun`): `plan.related` đưa dòng cùng mã / cùng Trip ID ngoài kỳ vào, gắn `__ngoaiKy`; luôn gắn `__kyTruoc` cho dòng khách sạn đặt trước kỳ có gia hạn / thay đổi đêm trong kỳ.
+  - Mục kiểm mới (cảnh báo theo từng dòng, kế toán loại hay giữ): "Dòng ngoài kỳ cùng mã hoặc cùng chuyến", "Dòng gốc có thể đã tính ở bảng kê kỳ trước", "Vé huỷ chưa có dòng hoàn / phí huỷ trên hệ thống".
+  - File phân bổ nhận cột Pháp nhân / Legal Entity: đổi pháp nhân dòng khách sạn (`matchAlloc`) và dòng vé (`C.applyEntity`), ghi cảnh báo "Đổi pháp nhân theo file phân bổ".
+  - Skill: Masterise lấy đúng kỳ chọn, khách sạn theo checkout; dòng hoàn / phí phát sinh trong kỳ ghi vào; LSP bật `related`; Ái Việt / EventX / mẫu khách nhỏ `netAdjust` vé (phí huỷ = vé + dòng hoàn); quy tắc chung mục 7 viết lại.
 - 2026-12-20 — **Đối chiếu dữ liệu Uts T11 với bảng kê kế toán** (bộ skill 2026-12-30):
   - **Sửa `utsHotels`**: mỗi dòng Uts là phần tiền của một khách; trước đây app xoá tiền khách thứ hai trở đi (thiếu tiền mọi booking nhiều khách, và xoá nhầm tiền dòng gốc khi có dòng điều chỉnh). Nay gom tiền các khách cùng phòng của cùng một dòng giao dịch (booking, thời điểm, phòng, trạng thái) vào dòng đầu, làm tròn đồng; booking nhiều phòng mỗi phòng số phòng 1.
   - `tmpl.js`: `netAdjust` (dòng điều chỉnh cộng vào dòng gốc, số đêm theo dòng thay đổi đêm), `mergePersonal` (dòng khách tự trả vào cột Cá nhân thanh toán / Split payment), `joinGuests` (khách cùng booking một dòng, tên nối " & "), cột `map` (đổi giá trị hiển thị, ví dụ SCG VN → SCG). Đều làm trên bản sao, không sửa dữ liệu gốc.
