@@ -2196,7 +2196,7 @@ const PLAN_SCHEMA = `{
   KHI KHÁCH CHƯA CÓ FILE MẪU: dùng dạng dưới
   { "sheets": [
    { "name":"tên sheet", "source":"flight|hotel",
-     "title":["các dòng đầu sheet, dùng {seller} {sellerMst} {sellerAddr} {sellerBank} {buyer} {buyerMst} {buyerAddr} {from} {to} {contractNo}"],
+     "title":["các dòng đầu sheet, dùng {seller} {sellerMst} {sellerAddr} {sellerBank} {buyer} {buyerMst} {buyerAddr} {from} {to} (fromS, toS: ngày không có số 0 đầu, ví dụ 1/9/2026) {contractNo}"],
      "columns":[{"header":"tiêu đề cột như mẫu", "column":"tên cột raw" | "seq":true | "formula":"=[Tiêu đề cột khác]{r}/1.08" | "value":"chữ cố định", "type":"text|number|date", "sum":true}],
      "totalRow":"top|bottom|false", "totalLabel":"Tổng cộng" },
    { "name":"...", "source":"summary", "groupBy":{"flight":"Phòng ban","hotel":"Phòng ban"}, "services":{"flight":"Vé máy bay","hotel":"Khách sạn"},
@@ -2222,7 +2222,7 @@ function rawTools(sid, s) {
       execute: async (a) => { const r = await planRun(raw, a.plan, from, to, info, s.__tmpls, (s.misa || {}).rows, (stOf(s.id).alloc || {}).rows); return r.summary; } }
   ];
 }
-const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s) }; };
+const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), fromS: dshow(s.from).replace(/(^|\/)0(\d)/g, '$1$2'), toS: dshow(s.to).replace(/(^|\/)0(\d)/g, '$1$2'), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s) }; };
 /* số HĐ kỳ trước của cùng hợp đồng còn "chưa có HĐ - kỳ sau" (xuất sang kỳ này): đối chiếu bù */
 const prevMissingOf = (s) => { const p = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && String(x.to || '') < String(s.from || '') && x.status !== 'superseded' && (((x.build || {}).summary || {}).invoices || {}).missing).sort((a, b) => String(b.to).localeCompare(String(a.to)))[0]; return p ? p.build.summary.invoices.missing.map((x) => x.no) : []; };
 /* file phân bổ: ghép Xuất hd / Charge to vào dòng khách sạn, lập cảnh báo chênh lệch (nguồn "warnAlloc" cho sheet CẢNH BÁO) */
@@ -3020,7 +3020,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2026-12-26';
+const PACK_VERSION = '2026-12-28';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
