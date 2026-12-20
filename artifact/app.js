@@ -2749,7 +2749,8 @@ function vAgent(id) {
     + dlRow('Cách gọi', esc(agHandle(a)) + ' trong chat của hợp đồng, bảng kê' + (uses.length ? '; bước được gắn tự gọi' : ''))
     + dlRow('Dùng trong', uses.length ? uses.map(esc).join('<br>') : '<span class="muted">Chưa gắn vào bước nào. Gắn ở Workflow › Người & vai trò.</span>')
     + dlRow('Tạo', esc(pname(a.createdBy || a.owner)) + ' · ' + dshow(a.createdAt)) + '</section>';
-  const skBox = '<section class="card" style="gap:8px"><div class="row"><b style="flex:1">Skills · ' + sks.length + '</b>' + (can ? '<button type="button" class="lnk" data-a="tg" data-k="ag-skadd-' + id + '">+ Cài thêm từ thư viện</button>' : '') + '</div>'
+  const skBox = '<section class="card" style="gap:8px"><div class="row"><b style="flex:1">Skills · ' + sks.length + '</b>' + (can ? '<button type="button" class="btn sm" data-a="tg" data-k="ag-skadd-' + id + '">+ Cài thêm skill từ thư viện</button>' : '') + '</div>'
+    + (can ? '' : '<span class="small muted">' + (S.pv ? 'Bạn đang xem như người khác / vai khác nên không cài được skill. Bấm "Về giao diện của bạn" để cài.' : 'Chỉ người phụ trách agent (' + esc(pname(a.owner)) + ') hoặc người thiết lập workflow cài, gỡ skill. Muốn thêm skill: nhắn họ, hoặc đề xuất trong chat với agent.') + '</span>')
     + (D['ag-skadd-' + id] && can ? '<div class="card flat" style="padding:8px;gap:4px">' + (S.skills.filter((k) => k.status !== 'archived' && k.status !== 'off' && !(a.skills || []).includes(k.id)).map((k) => '<div class="row" style="gap:8px"><span class="small" style="flex:1"><b>' + esc(k.name) + '</b> v' + (k.current || 0) + ' <span class="muted">' + esc(k.desc || '') + '</span></span><button class="btn sm" data-a="ag-skon" data-id="' + id + '" data-k="' + esc(k.id) + '">Cài</button></div>').join('') || '<span class="small muted">Đã cài hết skill đang dùng trong công ty.</span>') + '</div>' : '')
     + (sks.map((k) => { const o = D['ag-sko-' + id + '-' + k.id]; const note = (a.skillNotes || {})[k.id]; return '<div class="card flat" style="padding:8px 10px;gap:6px"><div class="row" style="gap:8px"><button type="button" class="btn sm ghost" data-a="tg" data-k="ag-sko-' + id + '-' + k.id + '" aria-expanded="' + !!o + '" aria-label="Mở ' + esc(k.name) + '" style="padding:0 6px">' + (o ? '▾' : '▸') + '</button><a href="#skill-' + esc(k.id) + '" class="small" style="font-weight:600;flex:1">' + esc(k.name) + '</a><span class="mono">v' + (k.current || 0) + '</span>' + tag(SK_KIND[k.kind] || 'Chung') + '</div>'
       + (o ? '<span class="small muted">' + esc(k.desc || '') + '</span><span class="row small" style="gap:12px"><a href="#skill-' + esc(k.id) + '-cai-' + id + '">Cấu hình bản cài</a><a href="#skill-' + esc(k.id) + '">Xem skill</a><span class="muted">' + (note ? 'Bản cài đã chỉnh' : 'Ghim bản hiện hành') + '</span>' + (can ? '<button type="button" class="lnk sp" data-a="ag-skoff" data-id="' + id + '" data-k="' + esc(k.id) + '" style="color:var(--color-action-warning-primary-active)">Gỡ</button>' : '') + '</span>' : '') + '</div>'; }).join('') || '<span class="small muted">Chưa cài skill. Agent chỉ dùng hướng dẫn chung của bước.</span>') + '</section>';
@@ -2784,7 +2785,7 @@ function vAgent(id) {
   /* gọn: chia tab, mỗi tab vừa một màn hình */
   const AT = [['tq', 'Tổng quan'], ['cauhinh', 'Cấu hình'], ['hieuqua', 'Hiệu quả']]; const atb = S.draft['agt-' + id] || 'tq';
   const anav = '<nav class="tabs">' + AT.map(([k, l]) => '<a href="#agent-' + id + '" data-a="agt" data-id="' + id + '" data-v="' + k + '" class="' + (atb === k ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>';
-  const abody = atb === 'cauhinh' ? moHinh + the + soul + kenh : atb === 'hieuqua' ? mucDung + hl : '<div class="g2" style="align-items:start">' + chiTiet + '<div class="col" style="gap:16px">' + skBox + quyen + '</div></div>';
+  const abody = atb === 'cauhinh' ? skBox + moHinh + the + soul + kenh : atb === 'hieuqua' ? mucDung + hl : '<div class="g2" style="align-items:start">' + chiTiet + '<div class="col" style="gap:16px">' + skBox + quyen + '</div></div>';
   return '<div class="col" style="gap:16px;max-width:1080px">' + head + anav + abody + '</div>';
 }
 A['ag-pause'] = async (d) => { const a = S.agents.find((x) => x.id === d.id); const p = a.status === 'paused'; await save('agents/' + d.id, { status: p ? 'active' : 'paused' }, true); logEv('', p ? 'chạy lại agent' : 'tạm dừng agent', a.name); toast(p ? 'Agent chạy lại.' : 'Đã tạm dừng. Bước được gắn dùng agent mặc định của mẫu cho tới khi chạy lại.'); };
@@ -3180,7 +3181,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-06';
+const PACK_VERSION = '2027-01-07';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');

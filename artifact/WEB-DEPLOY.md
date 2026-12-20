@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Cài skill cho agent dễ tìm**: khung Skills có ở cả tab Tổng quan và Cấu hình của agent, nút "+ Cài thêm skill từ thư viện"; không có quyền thì ghi rõ vì sao (đang xem như người khác, hoặc chỉ người phụ trách / người thiết lập cài). Skill hướng dẫn hệ thống thêm mục này (bộ skill 2027-01-07).
 - 2026-12-20 — **Skill hệ thống cập nhật theo thay đổi hôm nay** (bộ skill 2027-01-06): "Hướng dẫn dùng hệ thống" (System Assistant) thêm nhận việc khi được mời, email ai nhận khi nào, tên khách bỏ chú thích, tìm hợp đồng, lưu cách dựng, khách không có hợp đồng, sửa bảng kê và agent rà lại, file phân bổ, bộ phận khác điền, cảnh báo về kỳ, quyền xem agent, SOP theo vai; "Logic kiểm và chạy" thêm dữ liệu Uts theo kỳ, gom tiền khách sạn theo cost center, số tiền theo raw, làm tròn, agent rà lại, kiểm bộ phận khác điền, quyền xem agent. Từ nay mỗi lần đổi tính năng cập nhật kèm hai skill này.
 - 2026-12-20 — **Quyền xem agent theo vai trò; kế hoạch đổ mẫu dễ đọc**:
   - `agSeen(a)`: agent đã gắn vai trò ở workflow nào thì chỉ người giữ vai trò đó, người thiết lập workflow, chủ tổ chức, người phụ trách agent thấy; agent chưa gắn hoặc "chung" thì mọi người thấy. Đóng vai: chỉ agent của vai đang đóng; xem như người: theo vai của người đó. Áp ở trang Agents (danh sách, số đếm tab), trang chi tiết agent (báo không có quyền), danh sách agent khác trong Trò chuyện, công cụ tìm của agent.
