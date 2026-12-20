@@ -38,6 +38,10 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Quyết định của kế toán cho Bản Việt, Crystabaya; địa chỉ UTS mới trên mọi mẫu** (bộ skill 2027-01-03):
+  - Bản Việt lọc khách sạn theo ngày checkout. Crystabaya không thu phí dịch vụ (phí 20.000 đ/vé Uts ghi không đưa vào bảng kê).
+  - Quy tắc không làm tròn chỉ áp cho Bản Việt và khách có ghi; khách khác theo công thức mẫu. `utsHotels` trở lại làm tròn đồng tiền gom theo phòng; DCorp, Đồng Tâm – Miền Trung đơn giá `=ROUND(G/F,0)` như bản kế toán.
+  - Địa chỉ người bán (A3) trong mọi file mẫu `templates/*-mau.json` đổi từ Harbour View Tower sang "Tầng 8, Tòa nhà SaTra Đồng Khởi, số 58 Đồng Khởi, Phường Sài Gòn, TP Hồ Chí Minh" (sửa thẳng XML, giữ định dạng).
 - 2026-12-20 — **Tên khách: bỏ ghi chú sau dấu chấm phẩy** (`cleanName`): từ ";" trở đi luôn bỏ ("…Ý TƯỞNG VIỆT; hợp đồng gọi khách hàng là Bên B"); chú thích sau "—", ",", ":", " - " nhận thêm "hợp đồng", "gọi khách", "khách hàng là", xét tới 8 chữ sau dấu. Email gửi khách (`mailNhom`) cũng dùng tên đã làm sạch.
 - 2026-12-20 — **Mẫu Bản Việt (gửi team hotel điền giá), DCorp, Crystabaya, Đồng Tâm – Miền Trung; tên công ty bỏ chú thích sau dấu gạch; số không làm tròn** (bộ skill 2027-01-02):
   - Skill: hồ sơ + mẫu `ban-viet`, `dcorp`, `crystabaya`, `dong-tam-mien-trung` (`templates/*-mau.json`); DTMT, DCorp, Crystabaya rời nhóm khách nhỏ. Nguyên tắc chung: số trên bảng kê và hóa đơn không làm tròn, đơn giá để nguyên số lẻ (trừ công thức ROUND có sẵn trong mẫu khách).

@@ -2127,7 +2127,7 @@ function utsHotels(rows) {
        Số phòng, số đêm, đơn giá chỉ ghi ở dòng đầu. */
     const k = r.booking_id + '|' + r.booking_code + '|' + r.booking_date + '|' + (r.traveler_room_index == null ? 'x' : r.traveler_room_index) + '|' + r.booking_status;
     if (seen[k]) { const f = seen[k]; SUMC.forEach((c) => { if (o[c] != null && o[c] !== '') f[c] = (+f[c] || 0) + (+o[c] || 0); }); MONEY.forEach((c) => { o[c] = null; }); } else seen[k] = o; return o; })
-    .map((o) => { SUMC.forEach((c) => { if (typeof o[c] === 'number') o[c] = Math.abs(o[c] - Math.round(o[c])) < 0.02 ? Math.round(o[c]) : Math.round(o[c] * 100) / 100; }); return o; }); /* giữ số lẻ như hoá đơn (2 chữ số); tổng các phần chia khách lệch dưới 0,02 đ thì về số tròn */
+    .map((o) => { SUMC.forEach((c) => { if (typeof o[c] === 'number') o[c] = Math.round(o[c]); }); return o; }); /* tiền gom theo phòng làm tròn đồng; khách cần giữ số lẻ (Bản Việt) lấy đơn giá chưa VAT của Uts */
 }
 /* lấy file gốc của kỳ từ Uts: vé theo ngày đặt, khách sạn theo ngày trả phòng (theo điều khoản của khách), nới thêm 7 ngày hai đầu để agent thấy dòng sát kỳ */
 async function utsFetchRaw(sid) {
@@ -3117,7 +3117,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-02';
+const PACK_VERSION = '2027-01-03';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
