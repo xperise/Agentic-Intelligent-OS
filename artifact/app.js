@@ -372,7 +372,9 @@ function tasks() {
   });
   return out;
 }
-const ctName = (c) => ((c.params && c.params.ten && c.params.ten.v) || c.custName || c.fileName || 'hợp đồng mới');
+/* tên khách: bỏ phần ngoặc là chú thích của hợp đồng ("(bên sử dụng dịch vụ, được gọi là Bên B…)", "(sau đây gọi là…)"); giữ ngoặc là một phần tên (ví dụ "(Việt Nam)") */
+const cleanName = (v) => String(v == null ? '' : v).replace(/\s*[(（][^()（）]*?(bên\s|bên$|gọi là|gọi tắt|sau đây|viết tắt|party|hereinafter|referred|dịch vụ|hợp đồng)[^()（）]*[)）]/gi, '').replace(/[\s,;:–-]+$/, '').replace(/\s{2,}/g, ' ').trim();
+const ctName = (c) => cleanName((c.params && c.params.ten && c.params.ten.v) || c.custName || c.fileName || 'hợp đồng mới') || 'hợp đồng mới';
 const stLabel = (s) => (s.code || s.customerName || 'Khách') + ' ' + periodName(s) + (s.version > 1 ? ' (bản ' + s.version + ')' : '');
 const periodName = (s) => { const d = fromIso(s.from); if (!d) return ''; return 'T' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() + (s.dot ? ' Đợt ' + s.dot : ''); };
 
@@ -1852,7 +1854,8 @@ A.extract = async (d) => {
     }
     const code = (S.draft['cf-code'] || (ct.cfg || {}).code || '');
     const cfg = Object.assign({}, ct.cfg || {}); if (!code && found.ten) cfg.code = guessCode(found.ten.v);
-    const upX = { params: found, policy: pol, status: 'draft', cfg, custName: found.ten ? found.ten.v : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số' + (pGot ? ' · ' + pGot + ' mục phí dịch vụ, chiết khấu' : '') + ' · ' + m.name) };
+    if (found.ten && found.ten.src !== 'nguoi' && cleanName(found.ten.v) && cleanName(found.ten.v) !== found.ten.v) found.ten = Object.assign({}, found.ten, { v: cleanName(found.ten.v) });
+    const upX = { params: found, policy: pol, status: 'draft', cfg, custName: found.ten ? cleanName(found.ten.v) : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số' + (pGot ? ' · ' + pGot + ' mục phí dịch vụ, chiết khấu' : '') + ' · ' + m.name) };
     if (pGot) { const srcTxt = Object.values(pw.src || {}); if (srcTxt.length && !String(pw.note || '').trim()) pw.note = 'Agent điền khi đọc hợp đồng ' + new Date().toLocaleDateString('vi-VN') + ': ' + srcTxt.slice(0, 3).join(' · '); const po = prcClean(pw); po.at = nowISO(); po.by = S.me.id; po.ai = true; upX.pricing = po; prcClear(ct.id); }
     await save('contracts/' + ct.id, upX, true);
     logEv(ct.wf, 'agent đọc hợp đồng', Object.keys(found).length + ' tham số', ct.id);
@@ -1878,7 +1881,7 @@ A['ct-adsave'] = async (d) => {
   if (!ch.length) return toast('Chưa có giá trị nào thay đổi');
   const el = $('#ad-why'); const why = el ? el.value.trim() : '';
   if (!why) return toast('Ghi lý do sửa trước khi lưu');
-  await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || ct.custName || '', history: pushHist(ct.history, 'quản trị sửa tham số', ch.join('; ') + ' · lý do: ' + why) }, true);
+  await save('contracts/' + d.id, { params: P, cfg, custName: cleanName((P.ten || {}).v || ct.custName || ''), history: pushHist(ct.history, 'quản trị sửa tham số', ch.join('; ') + ' · lý do: ' + why) }, true);
   /* tên khách đổi: bảng kê chưa gửi khách của hợp đồng này lấy tên mới; bảng kê đã gửi giữ nguyên */
   const nt = (P.ten || {}).v; if (nt && nt !== ((old.ten || {}).v || '')) for (const x of S.sts.filter((y) => y.contract === ct.id && y.customerName !== nt && !['sent', 'confirmed', 'silent', 'disputed', 'superseded'].includes(y.status))) await save('statements/' + x.id, { customerName: nt }, true).catch(() => {});
   clearDrafts(['pv-', 'cf-', 'ad-why']); logEv(ct.wf, 'quản trị sửa tham số hợp đồng', ctName(ct) + ': ' + ch.length + ' thay đổi', ct.id); toast('Đã lưu ' + ch.length + ' thay đổi');
@@ -1898,7 +1901,7 @@ A['ct-submit'] = async (d) => {
   const wfc = wfOf(ct.wf); const hasRev = !!findStep(wfc, (x) => x.kind === 'ctreview'); const hasCfg = !!findStep(wfc, (x) => x.kind === 'config' || x.kind === 'activate') && !(wfc.options && wfc.options.stage2 === false);
   const nst = hasRev ? 'submitted' : hasCfg ? 'approved' : 'active';
   const hist = pushHist(ct.history, keep ? 'nộp lại, giữ nguyên' : 'nộp tham số', note);
-  const upC = { params: P, cfg, custName: (P.ten || {}).v || '', status: nst, submittedBy: S.me.id, returnNote: '', pdec: {}, review: null, history: hist };
+  const upC = { params: P, cfg, custName: cleanName((P.ten || {}).v || ''), status: nst, submittedBy: S.me.id, returnNote: '', pdec: {}, review: null, history: hist };
   if (keep) upC.gate = Object.assign({}, ct.gate, { v: 'fwd', round: String(hist.length), at: nowISO(), note: 'Kế toán giữ nguyên thông tin agent đã trả về. Lý do: ' + keep });
   await save('contracts/' + d.id, upC, true);
   clearDrafts(['pv-', 'cf-']); logEv(ct.wf, 'nộp tham số hợp đồng', ctName(ct), ct.id); toast(hasRev ? 'Đã nộp cho ' + (RNAME[ctRole(wfc)] || 'người duyệt') : hasCfg ? 'Workflow không có bước duyệt tham số: chuyển thẳng sang đặt cấu hình' : 'Workflow không có bước duyệt và cấu hình: hợp đồng hiệu lực ngay');
@@ -2238,7 +2241,7 @@ function rawTools(sid, s) {
       execute: async (a) => { const r = await planRun(raw, a.plan, from, to, info, s.__tmpls, (s.misa || {}).rows, (stOf(s.id).alloc || {}).rows); return r.summary; } }
   ];
 }
-const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: (P.ten || {}).v || s.customerName || '', buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), fromS: dshow(s.from).replace(/(^|\/)0(\d)/g, '$1$2'), toS: dshow(s.to).replace(/(^|\/)0(\d)/g, '$1$2'), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s) }; };
+const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: cleanName((P.ten || {}).v || s.customerName || ''), buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), fromS: dshow(s.from).replace(/(^|\/)0(\d)/g, '$1$2'), toS: dshow(s.to).replace(/(^|\/)0(\d)/g, '$1$2'), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s) }; };
 /* số HĐ kỳ trước của cùng hợp đồng còn "chưa có HĐ - kỳ sau" (xuất sang kỳ này): đối chiếu bù */
 const prevMissingOf = (s) => { const p = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && String(x.to || '') < String(s.from || '') && x.status !== 'superseded' && (((x.build || {}).summary || {}).invoices || {}).missing).sort((a, b) => String(b.to).localeCompare(String(a.to)))[0]; return p ? p.build.summary.invoices.missing.map((x) => x.no) : []; };
 /* file phân bổ: ghép Xuất hd / Charge to vào dòng khách sạn, lập cảnh báo chênh lệch (nguồn "warnAlloc" cho sheet CẢNH BÁO) */

@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-20 — **Tên khách bỏ phần ngoặc chú thích**: `cleanName` bỏ ngoặc có "bên", "gọi là", "sau đây", "party"… (giữ ngoặc là một phần tên, ví dụ "(VIỆT NAM)"); dùng cho `ctName`, `custName` khi lưu, tham số `ten` sau khi agent đọc, và tên người mua trên file bảng kê (`infoOf.buyer`). Hợp đồng đã đọc trước đây hiện đúng ngay.
 - 2026-12-20 — **Quyết định của kế toán sau đối chiếu Uts** (bộ skill 2026-12-31):
   - Uts: lấy thêm 31 ngày hai đầu kỳ (chỉ để tìm dòng liên quan); bảng kê vẫn chọn đúng kỳ. Tên nguồn ghi "Uts MCP · kỳ …".
   - `relatedRows` (trong `planRun`): `plan.related` đưa dòng cùng mã / cùng Trip ID ngoài kỳ vào, gắn `__ngoaiKy`; luôn gắn `__kyTruoc` cho dòng khách sạn đặt trước kỳ có gia hạn / thay đổi đêm trong kỳ.
