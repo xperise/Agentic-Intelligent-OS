@@ -1131,10 +1131,15 @@ function stState(s) {
     grp('alloc_extra', 'warn', 'File phân bổ có booking mà raw kỳ này không có', (w) => w['Loại'] === 'Thừa trong file phân bổ');
     grp('alloc_unassigned', 'warn', 'Khách chưa phân bổ đủ (chi nhánh xuất hoá đơn, phòng ban hoặc đơn vị)', (w) => w['Loại'] === 'Chưa phân bổ đủ');
   }
+  /* quy tắc máy kiểm riêng của khách (kế toán xác nhận, agent soạn): dòng khớp không còn báo ở mục đó */
+  const ckSkip = []; const CR = ckRulesOf(ct);
+  if (CR.length) { for (let ci = checks.length - 1; ci >= 0; ci--) { const c = checks[ci]; const rs = CR.filter((ru) => ru.check === c.id); if (!rs.length) continue; const keep = [];
+    c.rows.forEach((r) => { const hit = rs.find((ru) => ckRuleHit(ru, r, L)); if (!hit) { keep.push(r); return; } const k = ckSkip.find((x) => x.rule.id === hit.id); if (k) k.n++; else ckSkip.push({ rule: hit, label: c.label, sev: c.sev, n: 1 }); });
+    if (keep.length) checks[ci] = Object.assign({}, c, { rows: keep }); else checks.splice(ci, 1); } }
   const T = C.totals(L, p.vat || 8, ex);
   const openErr = checks.filter((c) => c.sev === 'error' && !(s.acks || {})[c.id]).reduce((a, c) => a + c.rows.filter((r) => r.id && !rn[r.id]).length, 0);
   const openWarn = checks.filter((c) => c.sev === 'warn' && !(s.acks || {})[c.id]).length;
-  return { L, L0, s, ct, wf, p, ex, checks, T, openErr, openWarn, rn };
+  return { L, L0, s, ct, wf, p, ex, checks, T, openErr, openWarn, rn, ckSkip };
 }
 const STABS = [['kiemtra', 'Kiểm tra & agent'], ['ve', 'Chi tiết bảng kê'], ['traodoi', 'Trao đổi & lịch sử'], ['gui', 'Gửi khách & phản hồi']];
 const DTABS = [['ve', 'Vé máy bay'], ['phong', 'Khách sạn'], ['phongban', 'Theo phòng ban']];
@@ -1249,11 +1254,35 @@ function buildCard(s, X) {
     + '</section>';
 }
 /* nhóm máy kiểm: dùng ở khung Nộp (theo từng bước) và ở tab Kiểm tra */
+/* ===== quy tắc máy kiểm theo khách: { id, check, label, kw: [từ khoá], desc, by, at } lưu ở contracts.cfg.ckRules ===== */
+const ckSkipTxt = (X) => (X.ckSkip || []).length ? 'Quy tắc máy kiểm riêng của khách (kế toán thêm, ghi trong hồ sơ khách) đã bỏ qua: ' + X.ckSkip.map((x) => x.label + ' — ' + x.n + ' dòng: ' + (x.rule.desc || '') + (x.rule.kw && x.rule.kw.length ? ' (dòng có ' + x.rule.kw.join(', ') + ')' : '')).join('; ') + '. Xem quy tắc có hợp lý, có che lỗi thật không.\n' : '';
+const ckRulesOf = (ct) => (((ct || {}).cfg || {}).ckRules || []).filter((r) => r && r.check);
+const ckRowObj = (r, L) => { if (!r.id) return null; const i = +r.id.slice(1); return r.id[0] === 'f' ? (L.fullF || [])[i] : r.id[0] === 'h' ? (L.fullH || [])[i] : null; };
+const ckRowTxt = (r, L) => { const o = ckRowObj(r, L); return C.norm((o ? Object.values(o).filter((v) => v != null && typeof v !== 'object').join(' ') : '') + ' ' + (r.why || '')); };
+const ckRuleHit = (ru, r, L) => { const kw = (ru.kw || []).map((k) => C.norm(k)).filter(Boolean); if (!kw.length) return true; const t = ckRowTxt(r, L); return kw.some((k) => t.includes(k)); };
+function ckSkipLine(s, X, kt) {
+  if (!(X.ckSkip || []).length) return '';
+  return '<div class="alert small"><div class="col" style="gap:4px;flex:1"><b>Quy tắc riêng của khách đã bỏ qua ' + X.ckSkip.reduce((a, x) => a + x.n, 0) + ' dòng</b>' + X.ckSkip.map((x) => '<div class="row" style="gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:0">' + esc(x.label.replace(/\s*\(.*\)$/, '')) + ': <b>' + x.n + '</b> dòng · ' + esc(x.rule.desc || '') + (x.rule.kw && x.rule.kw.length ? ' <span class="muted">(dòng có: ' + esc(x.rule.kw.join(', ')) + ')</span>' : '') + ' <span class="muted">· ' + esc(pname(x.rule.by)) + ', ' + tshow(x.rule.at) + '</span></span>' + (kt ? '<button class="btn sm ghost" data-a="ckr-del" data-id="' + s.id + '" data-v="' + esc(x.rule.id) + '">Bỏ quy tắc</button>' : '') + '</div>').join('') + '</div></div>';
+}
+/* sau khi kế toán xử lý một nhóm: agent gợi ý mô tả quy tắc để lần sau không báo nữa, ghi vào hồ sơ khách trong skill */
+function ckRuleBox(s, X, c) {
+  const key = s.id + '|' + c.id; const P = (S.ckrProp || {})[key]; const busy = S.busy['ckr' + key];
+  if (!S.draft['ckr-open-' + c.id] && !P) return '<div class="row small" style="gap:8px"><span class="muted" style="flex:1">Trường hợp này đúng với khách và sẽ lặp lại? Nhờ agent soạn quy tắc để lần sau máy kiểm không báo nữa, và ghi vào hồ sơ khách trong skill.</span><button class="btn sm ai" data-a="ckr-open" data-c="' + c.id + '">' + ic('spark', 's') + 'Soạn quy tắc cho lần sau</button></div>';
+  if (!P) return '<div class="col" style="gap:6px;padding:8px;border:1px dashed var(--color-border-secondary);border-radius:8px"><span class="small"><b>Lần sau có cần báo trường hợp này không?</b> Mô tả quy tắc, agent soạn điều kiện nhận dòng và ghi vào hồ sơ khách.</span><textarea id="ckr-d-' + c.id + '" data-dk="ckr-d-' + c.id + '" rows="2" placeholder="Ví dụ: vé hoàn của khách này có số tiền âm là đúng, không phải lỗi">' + esc(S.draft['ckr-d-' + c.id] != null ? S.draft['ckr-d-' + c.id] : '') + '</textarea><div class="row" style="gap:6px"><button class="btn sm ghost" data-a="ckr-close" data-c="' + c.id + '">Không cần</button><span class="sp"></span><button class="btn sm ai" data-a="ckr-ask" data-id="' + s.id + '" data-c="' + c.id + '"' + (busy ? ' disabled' : '') + '>' + ic('spark', 's') + (busy ? 'Agent đang soạn…' : 'Agent soạn quy tắc') + '</button></div></div>';
+  const kw = S.draft['ckr-kw-' + c.id] != null ? S.draft['ckr-kw-' + c.id] : (P.kw || []).join(', ');
+  const ru = { kw: kw.split(',').map((x) => x.trim()).filter(Boolean) }; const n = c.rows.filter((r) => ckRuleHit(ru, r, X.L)).length;
+  return '<div class="col" style="gap:6px;padding:8px;border:1px solid var(--color-action-accent-primary);border-radius:8px"><span class="small"><b>Agent đề xuất quy tắc</b> cho khách ' + esc(ctName(X.ct) || s.customerName || '') + '</span><span class="small">' + esc(P.desc) + '</span>'
+    + '<label class="f small">Chỉ bỏ qua dòng có chữ (cách nhau dấu phẩy; để trống = mọi dòng của mục này)<input id="ckr-kw-' + c.id + '" data-dk="ckr-kw-' + c.id + '" value="' + esc(kw) + '"></label>'
+    + '<span class="small">Khớp <b>' + n + '/' + c.rows.length + '</b> dòng của nhóm này' + (n < c.rows.length ? '; ' + (c.rows.length - n) + ' dòng còn lại vẫn báo' : '') + '.</span>'
+    + (P.skill ? '<details class="small"><summary>Ghi vào hồ sơ khách trong skill</summary><div class="muted" style="white-space:pre-wrap;margin-top:4px">' + esc(P.skill) + '</div></details>' : '') + (P.note ? '<span class="small muted">' + esc(P.note) + '</span>' : '')
+    + '<div class="row" style="gap:6px"><button class="btn sm ghost" data-a="ckr-drop" data-id="' + s.id + '" data-c="' + c.id + '">Bỏ đề xuất</button><span class="sp"></span><button class="btn sm pri" data-a="ckr-apply" data-id="' + s.id + '" data-c="' + c.id + '">Áp dụng cho khách này</button></div></div>';
+}
 function ckGroup(s, X, c, kt) {
   const open = c.rows.filter((r) => r.id && !X.rn[r.id]).length; const ack = (s.acks || {})[c.id]; const ex = S.draft['ck-open'] === c.id;
   return '<div class="card flat" style="gap:8px;padding:10px 12px"><div class="row" style="gap:8px;flex-wrap:nowrap;align-items:center">' + tag(c.sev === 'error' ? 'Lỗi' : 'Cảnh báo', c.sev === 'error' ? 'err' : 'warn') + '<b class="small" style="flex:1;min-width:0">' + esc(c.label) + '</b><span class="small" style="flex:none;white-space:nowrap">' + c.rows.length + ' dòng' + (open !== c.rows.length ? ' · còn ' + open + ' chưa xử lý' : '') + '</span>'
     + (ack ? tag(c.sev === 'error' ? 'Đã xử lý' : 'Đã xác nhận', 'ok') + (ack.note ? '<span class="small muted" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(ack.note) + '">' + esc(ack.note) + '</span>' : '') : (kt && (c.sev !== 'error' || open) ? '<button class="btn sm" style="flex:none" data-a="ack" data-id="' + s.id + '" data-c="' + c.id + '"' + (c.sev === 'error' ? ' data-e="1"' : '') + '>' + (c.sev === 'error' ? 'Đã xử lý' : 'Đã xem') + '</button>' : '')) + '<button class="btn sm ghost" style="flex:none" data-a="ck-open" data-v="' + c.id + '">' + (ex ? 'Thu gọn' : 'Xem dòng') + '</button></div>'
-    + (ex ? '<div class="tw" style="max-height:320px;overflow:auto"><table><tbody>' + c.rows.slice(0, 60).map((r) => rowBrief(s, X, r, false)).join('') + '</tbody></table></div>' + (c.rows.length > 60 ? '<span class="small muted">Hiện 60 / ' + c.rows.length + ' dòng</span>' : '') : '') + '</div>';
+    + (ex ? '<div class="tw" style="max-height:320px;overflow:auto"><table><tbody>' + c.rows.slice(0, 60).map((r) => rowBrief(s, X, r, false)).join('') + '</tbody></table></div>' + (c.rows.length > 60 ? '<span class="small muted">Hiện 60 / ' + c.rows.length + ' dòng</span>' : '') : '')
+    + (kt && ack && c.id !== 'handoff' ? ckRuleBox(s, X, c) : '') + '</div>';
 }
 const ckList = (s, X, sev, kt) => X.checks.filter((c) => !sev || c.sev === sev).map((c) => ckGroup(s, X, c, kt)).join('') || (sev ? '' : '<div class="alert ok">Máy kiểm không thấy lỗi hay cảnh báo nào.</div>');
 
@@ -1291,7 +1320,7 @@ function stChecks(s, X) {
   void cks;
   /* nút cho agent rà và các phát hiện đã nằm trong khung Nộp (kế toán) và khung duyệt (cấp duyệt): bỏ thẻ "Agent rà soát" riêng; vẫn hiện kết quả rà của các vai trước để đọc lại */
   void runBtn;
-  return info + (reviews ? '<div><div class="col" style="gap:16px">' + reviews + '</div></div>' : '');
+  return info + (kt ? '' : ckSkipLine(s, X, false)) + (reviews ? '<div><div class="col" style="gap:16px">' + reviews + '</div></div>' : '');
 }
 function rowBrief(s, X, r, kt) {
   if (!r.id) return '<tr><td>' + esc(r.why) + '</td></tr>';
@@ -1374,7 +1403,7 @@ function ktExcelBox(s, X) {
   const c = ktChanges(s, X); const mf = s.manualFile; const ho = handoffOf(s);
   const row = (n, t, b) => '<div class="row fixrow" style="gap:10px;flex-wrap:wrap"><span class="badge" style="flex:none">' + n + '</span><b class="small" style="min-width:150px">' + t + '</b>' + b + '</div>';
   return '<div class="col fixbox" style="gap:0;border:1px solid var(--color-border-secondary);border-radius:10px">'
-    + row(1, 'Tải bảng kê về', '<button class="btn sm" data-a="export" data-id="' + s.id + '">' + ic('down', 's') + 'Tải bảng kê về (có sheet CẢNH BÁO)</button><span class="small muted">sheet CẢNH BÁO liệt kê từng dòng lỗi, cảnh báo cần xem</span>')
+    + row(1, 'Tải bảng kê về', '<button class="btn sm" data-a="export" data-id="' + s.id + '">' + ic('down', 's') + 'Tải bảng kê về (có sheet CẢNH BÁO)</button><span class="small muted">dòng lỗi tô đỏ, cảnh báo tô vàng, cột cuối ghi chú cụ thể; sheet CẢNH BÁO liệt kê lại tất cả</span>')
     + row(2, 'Sửa trong Excel', '<span class="small muted">sửa số, xoá dòng sai, thêm ghi chú' + (ho ? '; gửi ' + esc(ho.who) + ' điền ' + esc(ho.cols) : '') + '. Không sửa gì thì bỏ qua bước 3.</span>')
     + row(3, 'Tải lên bản đã sửa', '<label class="btn sm' + (mf ? '' : ' pri') + '" style="cursor:pointer">' + ic('upload', 's') + (mf ? 'Tải lên lại' : 'Tải lên bảng kê đã sửa') + '<input type="file" accept=".xlsx" hidden data-mfile="' + s.id + '"></label>'
       + (mf ? '<span class="small">' + tag('Đã tải lên', 'ok') + ' ' + esc(mf.name) + ' · khác bản hệ thống ' + (mf.n || 0) + ' ô · ' + tshow(mf.at) + (mf.handoff ? ' · thiếu giá ' + mf.handoff.missing.length + ', ngoài mức ' + mf.handoff.out.length : '') + '</span><a class="btn sm ghost" href="/_blob/' + esc(mf.assetId) + '" target="_blank" rel="noopener">Mở</a><button class="btn sm ghost" data-a="mf-drop" data-id="' + s.id + '">Bỏ, dùng bản hệ thống</button>' : '<span class="small muted">agent tự rà lại các ô bạn sửa; file này dùng để gửi khách</span>'))
@@ -1399,7 +1428,8 @@ function stActions(s, X, needCeo) {
     const ckOff = H.errors_resolved === false && H.warn_ack === false;
     if (ckOff && X.checks.length) items.push(gateItem(true, 'Máy kiểm: ' + X.checks.filter((c) => c.sev === 'error').length + ' nhóm lỗi, ' + X.checks.filter((c) => c.sev !== 'error').length + ' nhóm cảnh báo · không chặn nộp (theo cài đặt workflow)', '<div class="col" style="gap:6px"><span class="small muted">Máy kiểm là quy tắc tự động (không dùng AI) soát từng dòng. Workflow này không bắt buộc xử lý trước khi nộp, nhưng nên xem; cần sửa thì sửa trong file Excel.' + (realAdmin(wf) ? ' <a href="#setup-' + wf.id + '-5">Bật bắt buộc</a> (Người thiết lập).' : '') + '</span>' + ckList(s, X, null, true) + '</div>', true));
     if (!ckOff && X.checks.length) { const nE = X.checks.filter((c) => c.sev === 'error').length, nW = X.checks.length - nE; const left = X.openErr || X.openWarn;
-      items.push(gateItem(!left, left ? 'Xem ' + (nE ? nE + ' nhóm lỗi' : '') + (nE && nW ? ', ' : '') + (nW ? nW + ' nhóm cảnh báo' : '') + ' của máy kiểm' : 'Đã xem và xác nhận các nhóm lỗi, cảnh báo', '<div class="col" style="gap:6px"><div class="row" style="gap:8px"><span class="small muted" style="flex:1">Máy kiểm (quy tắc tự động, không dùng AI) soát từng dòng. Xem dòng; cần sửa thì sửa trong file Excel ở mục ngay dưới. Lỗi bấm <b>Đã xử lý</b> kèm cách xử lý, cảnh báo bấm <b>Đã xem</b>.</span>' + (left ? '<button class="btn sm" data-a="ack-all" data-id="' + s.id + '">Xác nhận tất cả</button>' : '') + '</div>' + ckList(s, X, null, true) + '</div>', !!left)); }
+      items.push(gateItem(!left, left ? 'Xem ' + (nE ? nE + ' nhóm lỗi' : '') + (nE && nW ? ', ' : '') + (nW ? nW + ' nhóm cảnh báo' : '') + ' của máy kiểm' : 'Đã xem và xác nhận các nhóm lỗi, cảnh báo', '<div class="col" style="gap:6px"><div class="row" style="gap:8px"><span class="small muted" style="flex:1">Máy kiểm (quy tắc tự động, không dùng AI) soát từng dòng. Xem dòng; cần sửa thì sửa trong file Excel ở mục ngay dưới. Lỗi bấm <b>Đã xử lý</b> kèm cách xử lý, cảnh báo bấm <b>Đã xem</b>.</span>' + (left ? '<button class="btn sm" data-a="ack-all" data-id="' + s.id + '">Xác nhận tất cả</button>' : '') + '</div>' + ckList(s, X, null, true) + ckSkipLine(s, X, true) + '</div>', !!left)); }
+    else if (!ckOff && (X.ckSkip || []).length) items.push(gateItem(true, 'Máy kiểm không còn lỗi hay cảnh báo', ckSkipLine(s, X, true), true));
     items.push(gateItem(true, s.manualFile ? 'Đã sửa bằng Excel' : 'Sửa trong file Excel (nếu cần)', ktExcelBox(s, X), true));
     const rvKOk = !!rvK && rvKFresh(s);
     if (needK) items.push(gateItem(rvKOk, rvKOk ? 'Agent kế toán đã rà soát' : rvK ? 'Bảng kê đã thay đổi sau lần agent rà (tải lên Excel đã sửa): cho agent rà lại' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
@@ -2411,14 +2441,58 @@ A['ck-bulk'] = async (d) => {
   const X2 = stState(Object.assign({}, s, { rowNotes: rn })); await save('statements/' + d.id, { rowNotes: rn, totals: X2.T || s.totals }, true);
   logEv(s.wf, (d.v === 'exclude' ? 'loại ' : 'giữ ') + ids.length + ' dòng (' + c.label + ')', n, d.id); toast('Đã ' + (d.v === 'exclude' ? 'loại ' : 'giữ ') + ids.length + ' dòng');
 };
-A.ack = async (d) => { const s = stOf(d.id); let note = ''; if (d.e) { note = await ask('Đã xử lý nhóm lỗi này', 'Bạn xử lý thế nào? (ví dụ: đã sửa, xoá dòng trong file Excel tải lên; hoặc giữ vì …)', { btn: 'Xác nhận', value: s.manualFile ? 'Đã sửa trong file Excel tải lên' : '' }); if (note == null) return; } const acks = Object.assign({}, s.acks || {}); acks[d.c] = Object.assign({ by: S.me.id, at: nowISO() }, note ? { note } : {}); await save('statements/' + d.id, { acks }, true); if (note) logEv(s.wf, 'xử lý nhóm lỗi máy kiểm', d.c + ': ' + note, d.id); };
+A.ack = async (d) => { const s = stOf(d.id); let note = ''; if (d.e) { note = await ask('Đã xử lý nhóm lỗi này', 'Bạn xử lý thế nào? (ví dụ: đã sửa, xoá dòng trong file Excel tải lên; hoặc giữ vì …)', { btn: 'Xác nhận', value: s.manualFile ? 'Đã sửa trong file Excel tải lên' : '' }); if (note == null) return; } const acks = Object.assign({}, s.acks || {}); acks[d.c] = Object.assign({ by: S.me.id, at: nowISO() }, note ? { note } : {}); await save('statements/' + d.id, { acks }, true); if (note) { logEv(s.wf, 'xử lý nhóm lỗi máy kiểm', d.c + ': ' + note, d.id); S.draft['ckr-open-' + d.c] = 1; S.draft['ckr-d-' + d.c] = note === 'Đã sửa trong file Excel tải lên' ? '' : note; render(); } };
+A['ckr-open'] = (d) => { S.draft['ckr-open-' + d.c] = 1; render(); };
+A['ckr-close'] = (d) => { delete S.draft['ckr-open-' + d.c]; render(); };
+A['ckr-drop'] = (d) => { delete (S.ckrProp || {})[d.id + '|' + d.c]; delete S.draft['ckr-open-' + d.c]; delete S.draft['ckr-kw-' + d.c]; render(); };
+/* hồ sơ khách trong skill lập bảng kê mà agent kế toán dùng */
+function custSkillRef(s, X) {
+  const AG = roleAgent(X.wf, 'ketoan'); const ids = ((AG && AG.skills) || []).concat(stepSkills(X.wf, (x) => x.kind === 'build').map((k) => k.id));
+  const k = ids.map((id) => S.skills.find((y) => y.id === id)).find((y) => y && isBkSkill(y)) || S.skills.find((y) => isBkSkill(y) && y.status !== 'archived'); if (!k) return null;
+  const ctx = [s.customerName, s.code, (X.ct.cfg || {}).code].filter(Boolean).join(' '); const refs = refsOf(k, curV(k));
+  const r = refsFor(refs, ctx).find((y) => /^khach-hang\//.test(y.path) && !y.fallback && y.kind !== 'xlsx'); return { k, r, refs, ctx };
+}
+A['ckr-ask'] = async (d) => {
+  const s = stOf(d.id); const X = stState(s); const c = X.checks.find((x) => x.id === d.c); if (!c) return; const key = d.id + '|' + d.c;
+  const desc = String(S.draft['ckr-d-' + d.c] || '').trim(); if (desc.length < 5) return toast('Mô tả ngắn trường hợp này trước');
+  const cs = custSkillRef(s, X); const m = agentOf(X.wf, 'ketoan') || MODELS[1];
+  const rows = c.rows.slice(0, 25).map((r) => { const o = ckRowObj(r, X.L) || {}; return '- ' + [r.id, o['Họ và tên Khách'], o['Số vé'] || o['Mã giao dịch'], o['Tên khách sạn'] || o['Tên dịch vụ (Hành trình)'], vnd(C.num(o['Tổng thành tiền'])) + 'đ', o['Trạng thái'], o['Ghi chú'], r.why].filter((v) => v != null && String(v).trim() !== '').join(' | '); }).join('\n');
+  const prompt = 'Bạn là agent kế toán. Máy kiểm (quy tắc tự động) báo nhóm "' + c.label + '" (' + (c.sev === 'error' ? 'lỗi' : 'cảnh báo') + ') trên ' + c.rows.length + ' dòng bảng kê của khách "' + (ctName(X.ct) || s.customerName) + '". Kế toán đã xử lý và mô tả: "' + desc + '".\n'
+    + 'Các dòng (tối đa 25):\n' + rows + '\n' + (cs && cs.r ? '\nHồ sơ khách hiện tại trong skill:\n' + String(cs.r.content || '').slice(0, 4000) + '\n' : '')
+    + '\nSoạn MỘT quy tắc riêng cho khách này để lần sau máy kiểm không báo các dòng như vậy nữa. Chỉ dựa vào mô tả của kế toán và dữ liệu dòng, không thêm điều họ không nói. Điều kiện nhận dòng là danh sách từ khoá (chữ xuất hiện trong dòng, ví dụ trạng thái "Hoàn", ghi chú "hoàn vé"); chọn từ khoá hẹp nhất phủ đúng các dòng kế toán nói là đúng; để trống nếu mọi dòng của mục này với khách này đều hợp lệ. '
+    + 'Trả JSON: {"desc": "quy tắc một câu, tiếng Việt, ngôn ngữ nghiệp vụ", "kw": ["từ khoá"], "skill": "1–3 gạch đầu dòng markdown để thêm vào hồ sơ khách (mục Quy tắc máy kiểm)", "note": "lưu ý nếu quy tắc có thể bỏ sót lỗi thật, không có thì để trống"}';
+  S.busy['ckr' + key] = 1; render();
+  try { const j = parseJSON(await ai(X.wf, m, prompt)); S.ckrProp = S.ckrProp || {}; S.ckrProp[key] = { desc: String(j.desc || desc).slice(0, 300), kw: (Array.isArray(j.kw) ? j.kw : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 8), skill: String(j.skill || '').slice(0, 800), note: String(j.note || '').slice(0, 300) }; delete S.draft['ckr-kw-' + d.c]; }
+  catch (e) { toast(e.message); } finally { S.busy['ckr' + key] = 0; render(); }
+};
+A['ckr-apply'] = async (d) => {
+  const s = stOf(d.id); const X = stState(s); const c = X.checks.find((x) => x.id === d.c); const key = d.id + '|' + d.c; const P = (S.ckrProp || {})[key]; if (!c || !P) return;
+  const kw = String(S.draft['ckr-kw-' + d.c] != null ? S.draft['ckr-kw-' + d.c] : (P.kw || []).join(',')).split(',').map((x) => x.trim()).filter(Boolean);
+  const ct = X.ct; const ru = { id: rid(), check: c.id, label: c.label, kw, desc: P.desc, by: S.me.id, at: nowISO(), from: s.id };
+  await save('contracts/' + ct.id, { cfg: Object.assign({}, ct.cfg || {}, { ckRules: ckRulesOf(ct).concat([ru]) }), history: pushHist(ct.history, 'thêm quy tắc máy kiểm', P.desc) }, true);
+  logEv(s.wf, 'thêm quy tắc máy kiểm cho khách', (ctName(ct) || '') + ': ' + P.desc + (kw.length ? ' (dòng có: ' + kw.join(', ') + ')' : ''), s.id);
+  /* ghi vào hồ sơ khách trong skill: được sửa skill thì lên phiên bản mới, không thì báo người phụ trách skill */
+  let msg = 'Đã thêm quy tắc cho khách'; const cs = custSkillRef(s, X);
+  if (cs) { const line = '\n\n## Quy tắc máy kiểm (kế toán xác nhận ' + dshow(isoDay(today())) + ')\n' + (P.skill || '- ' + P.desc) + (kw.length ? '\n- Nhận dòng theo từ khoá: ' + kw.join(', ') : '') + '\n';
+    const slug = C.norm(s.code || ctName(ct) || 'khach').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'khach';
+    const tpl = cs.refs.find((y) => /^khach-hang\//.test(y.path)) || {};
+    const base = cs.r || { path: 'khach-hang/' + slug + '.md', group: tpl.group, match: [ctName(ct), s.code].filter(Boolean), content: '# ' + (ctName(ct) || s.customerName) + '\n' };
+    const nr = Object.assign({}, base, { content: String(base.content || '') + line });
+    if (canSkill(cs.k)) { const k = cs.k; const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: cv.instructions, examples: cv.examples || [], ref: cv.ref || '', refsFrom: cv.v, refsPatch: [nr], note: 'Quy tắc máy kiểm cho ' + (ctName(ct) || '') + ': ' + P.desc, at: nowISO(), by: S.me.id };
+      const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length <= 240000) { await save('skills/' + k.id, doc); msg += ' và cập nhật skill ' + k.name + ' v' + n; } }
+    else { notify([cs.k.owner].filter(Boolean), { kind: 'skill_nhap', t: pname(S.me.id) + ' thêm quy tắc máy kiểm cho ' + (ctName(ct) || '') + ', nhờ ghi vào hồ sơ khách trong skill ' + cs.k.name + ': ' + P.desc, href: '#skill-' + cs.k.id + '-hoso' }); msg += '; đã báo người phụ trách skill ' + cs.k.name + ' ghi vào hồ sơ khách'; } }
+  delete S.ckrProp[key]; delete S.draft['ckr-open-' + d.c]; delete S.draft['ckr-kw-' + d.c]; toast(msg); render();
+};
+A['ckr-del'] = async (d) => { const s = stOf(d.id); const ct = ctOf(s.contract); if (!ct) return; const ru = ckRulesOf(ct).find((x) => x.id === d.v); if (!ru) return;
+  const why = await ask('Bỏ quy tắc máy kiểm', 'Bỏ "' + (ru.desc || '') + '"? Lý do (không bắt buộc)', { btn: 'Bỏ quy tắc', optional: true }); if (why == null) return;
+  await save('contracts/' + ct.id, { cfg: Object.assign({}, ct.cfg || {}, { ckRules: ckRulesOf(ct).filter((x) => x.id !== d.v) }), history: pushHist(ct.history, 'bỏ quy tắc máy kiểm', (ru.desc || '') + (why ? ' · ' + why : '')) }, true); logEv(s.wf, 'bỏ quy tắc máy kiểm', ru.desc || '', s.id); };
 A.review = async (d) => {
   const s = stOf(d.id); const X = stState(s); if (X.empty) return; const wf = X.wf; const m = agentOf(wf, d.r) || MODELS[1];
   S.busy['rv' + d.id] = 1; render();
   try {
     const F = C.FI, H = C.HI;
     const brief = (id) => { const isF = id[0] === 'f'; const r = (isF ? X.L.flights : X.L.hotels)[+id.slice(1)] || []; const I = isF ? F : H; return id + ': ' + [r[I['Ngày giao dịch']], r[I['Họ và tên Khách']], r[I['Chức danh hành khách']], isF ? r[I['Tên dịch vụ (Hành trình)']] : r[I['Tên khách sạn']], vnd(C.num(r[I['Tổng thành tiền']])) + 'đ', r[I['Ghi chú']]].filter(Boolean).join(' | '); };
-    const ck = X.checks.map((c) => c.label + ' (' + c.rows.length + ' dòng): ' + c.rows.slice(0, 8).map((r) => r.id ? brief(r.id) + ' → ' + r.why : r.why).join(' ; ')).join('\n');
+    const ck = ckSkipTxt(X) + X.checks.map((c) => c.label + ' (' + c.rows.length + ' dòng): ' + c.rows.slice(0, 8).map((r) => r.id ? brief(r.id) + ' → ' + r.why : r.why).join(' ; ')).join('\n');
     const top = X.L.flights.map((r, i) => ['f' + i, C.num(r[F['Tổng thành tiền']])]).concat(X.L.hotels.map((r, i) => ['h' + i, C.num(r[H['Tổng thành tiền']])])).sort((a, b) => b[1] - a[1]).slice(0, 15).map((x) => brief(x[0])).join('\n');
     const notesT = Object.entries(X.rn).slice(0, 30).map(([k, v]) => k + ': ' + v.act + ' (' + v.note + ')').join('\n');
     const focus = ({ ketoan: 'độ chính xác dòng và số tiền trước khi nộp', cao: 'kiểm soát kế toán: VAT, hoá đơn, trùng lặp, dòng bị loại có lý do hợp lệ', hod: 'đối chiếu điều khoản hợp đồng và quan hệ khách hàng: định mức, hạng vé, ghép phòng, hạn mức', ceo: 'tóm tắt rủi ro tổng thể để CEO quyết định' })[d.r] || 'rà soát theo đúng phần việc của vai trò ' + RNAME[d.r] + ' trong bước duyệt';
@@ -2487,7 +2561,7 @@ const fileName = (s) => (s.code || 'KH') + '_' + periodName(s).replace(/[ .]/g, 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /* file bảng kê gửi khách: theo mẫu agent dựng (file mẫu của khách nếu có).
    opt.forCustomer: bản gửi khách bỏ các sheet nội bộ (template.internalSheets, mặc định "CẢNH BÁO"); bản tải về giữ đủ để kế toán kiểm. */
-const INTERNAL_SHEETS = ['CẢNH BÁO'];
+const INTERNAL_SHEETS = ['CẢNH BÁO', 'CẢNH BÁO MÁY KIỂM'];
 
 /* ===== so bản nộp với raw ban đầu; thay đổi của kế toán; bản Excel sửa tay ===== */
 const rawKey = (o) => [o['Số vé'] || o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch'] || o['Trip ID'] || '', C.norm(o['Họ và tên Khách'] || ''), String(o['Ngày giao dịch'] || '').slice(0, 10), o['Tên khách sạn'] || ''].join('|');
@@ -2566,27 +2640,49 @@ async function onManualFile(sid, f) {
   } catch (e) { toast('Chưa tải được: ' + ((e && e.message) || 'lỗi')); }
   finally { S.busy['mf' + sid] = 0; render(); }
 }
+/* ghi chú máy kiểm theo dòng cho bản Excel nội bộ: id dòng → { sev, txt } (tô màu dòng, cột "Kiểm tra (nội bộ)") */
+function ckMarks(s, X) {
+  const out = {};
+  (X.checks || []).forEach((c) => c.rows.forEach((r) => { if (!r.id || X.ex[r.id]) return; const m = out[r.id] = out[r.id] || { sev: 'warn', p: [] }; if (c.sev === 'error') m.sev = 'error';
+    m.p.push((c.sev === 'error' ? 'LỖI: ' : 'Cảnh báo: ') + c.label.replace(/\s*\(.*\)$/, '') + (r.why ? ' — ' + r.why : '')); }));
+  Object.values(out).forEach((m) => { m.txt = m.p.join('\n'); delete m.p; });
+  return out;
+}
+/* thêm sheet nội bộ liệt kê dòng máy kiểm báo vào bản tải về (mẫu đã có sheet "CẢNH BÁO" riêng thì đặt tên "CẢNH BÁO MÁY KIỂM") */
+async function withWarnSheet(buf, s, X) {
+  try {
+    const EJ = await loadExcelJS(); const wb = new EJ.Workbook(); await wb.xlsx.load(buf);
+    const rows = []; (X.checks || []).forEach((c) => c.rows.forEach((r) => { if (r.id && X.ex[r.id]) return; const k = r.id ? r.id[0] : ''; const i = r.id ? +r.id.slice(1) : -1; const o = k === 'f' ? (X.L.fullF || [])[i] : k === 'h' ? (X.L.fullH || [])[i] : null;
+      rows.push({ sev: c.sev, label: c.label, line: r.id || '', guest: o ? o['Họ và tên Khách'] || '' : '', code: o ? o['Số vé'] || o['Mã giao dịch'] || '' : '', svc: o ? o['Tên khách sạn'] || o['Tên dịch vụ (Hành trình)'] || '' : '', amount: o ? C.num(o['Tổng thành tiền']) : null, why: r.why || '' }); }));
+    rows.sort((a, b) => (a.sev === 'error' ? 0 : 1) - (b.sev === 'error' ? 0 : 1));
+    const name = wb.getWorksheet('CẢNH BÁO') ? 'CẢNH BÁO MÁY KIỂM' : 'CẢNH BÁO'; Tmpl.addWarnSheet(wb, name, rows);
+    return await wb.xlsx.writeBuffer();
+  } catch (e) { return buf; }
+}
 async function buildFile(s, opt) {
   /* kế toán tải bản Excel đã sửa: dùng đúng file đó để tải về và gửi khách (bỏ sheet nội bộ khi gửi) */
   if (s.manualFile && s.manualFile.assetId && !(opt && opt.system)) {
     const r = await fetch('/_blob/' + s.manualFile.assetId); if (!r.ok) throw new Error('Không mở được bản Excel kế toán tải lên');
     let buf = await r.arrayBuffer();
-    if (opt && opt.forCustomer) { try { const EJ = await loadExcelJS(); const wb = new EJ.Workbook(); await wb.xlsx.load(buf); const rm = ((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS; wb.worksheets.filter((w) => rm.includes(w.name)).forEach((w) => wb.removeWorksheet(w.id)); buf = await wb.xlsx.writeBuffer(); } catch (e) { /* giữ nguyên file */ } }
+    if (opt && opt.forCustomer) { try { const EJ = await loadExcelJS(); const wb = new EJ.Workbook(); await wb.xlsx.load(buf); const rm = ((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS; wb.worksheets.filter((w) => rm.includes(w.name)).forEach((w) => wb.removeWorksheet(w.id)); if (window.Tmpl && Tmpl.unmark) Tmpl.unmark(wb); buf = await wb.xlsx.writeBuffer(); } catch (e) { /* giữ nguyên file */ } }
     return { blob: new Blob([buf], { type: XLSX_MIME }), name: fileName(s) };
   }
   const X = stState(s); if (X.empty) throw new Error('Chưa có dòng');
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
-    const data = { flight: L.fullF.filter((o2, i) => !X.ex['f' + i]), hotel: L.fullH.filter((o2, i) => !X.ex['h' + i]) };
+    const MK = opt && opt.forCustomer ? {} : ckMarks(s, X); const tagO = (k) => (o2, i) => MK[k + i] ? Object.assign({}, o2, { __ck: MK[k + i] }) : o2;
+    const data = { flight: L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) };
     if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     allocApply((s.alloc || {}).rows, data);
     let out; const tp = s.plan.template || {};
     if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const tp2 = opt && opt.forCustomer ? Object.assign({}, tp, { removeSheets: (tp.removeSheets || []).concat(tp.internalSheets || INTERNAL_SHEETS) }) : tp; const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp2, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); out = r.buf; }
     else { const book = C.renderBook(XLSX, tp, data, infoOf(s, X.ct)); if (book.errors.length) toast('Mẫu có lỗi: ' + book.errors[0]); out = XLSX.write(book.wb, { bookType: 'xlsx', type: 'array' }); }
+    if (!(opt && opt.forCustomer)) out = await withWarnSheet(out, s, X);
     return { blob: new Blob([out], { type: XLSX_MIME }), name: fileName(s) };
   }
   const o = S.org || {}; const P = (X.ct.params || {});
-  const buf = C.exportBook(XLSX, X.L, { vat: X.p.vat || 8, excluded: X.ex, seller: o, buyer: { name: (P.ten || {}).v || s.customerName, mst: (P.mst || {}).v || '', addr: (P.diachi || {}).v || '' }, from: dshow(s.from), to: dshow(s.to), code: s.code === 'VIETCOMBANK' ? 'VCB' : s.code });
+  let buf = C.exportBook(XLSX, X.L, { vat: X.p.vat || 8, excluded: X.ex, seller: o, buyer: { name: (P.ten || {}).v || s.customerName, mst: (P.mst || {}).v || '', addr: (P.diachi || {}).v || '' }, from: dshow(s.from), to: dshow(s.to), code: s.code === 'VIETCOMBANK' ? 'VCB' : s.code });
+  if (!(opt && opt.forCustomer)) buf = await withWarnSheet(buf, s, X);
   return { blob: new Blob([buf], { type: XLSX_MIME }), name: fileName(s) };
 }
 A.export = async (d) => {
@@ -3114,7 +3210,7 @@ A['sk-test'] = async (d) => {
   const sctx = [s.customerName, s.customerCode].filter(Boolean).join(' ');
   const txt = 'Bạn là agent thử skill của công ty.\nLàm theo skill sau:\n' + skText(k, v, d.w === 'draft' ? v.refs : refsOf(k, v), sctx).text + '\n---\n';
   const F = C.FI, H = C.HI; const brief = (id) => { const isF = id[0] === 'f'; const r = (isF ? X.L.flights : X.L.hotels)[+id.slice(1)] || []; const I = isF ? F : H; return id + ': ' + [r[I['Họ và tên Khách']], r[I['Chức danh hành khách']], isF ? r[I['Tên dịch vụ (Hành trình)']] : r[I['Tên khách sạn']], vnd(C.num(r[I['Tổng thành tiền']])) + 'đ', r[I['Ghi chú']]].filter(Boolean).join(' | '); };
-  const ck = X.checks.map((c) => c.label + ' (' + c.rows.length + ' dòng): ' + c.rows.slice(0, 8).map((r) => r.id ? brief(r.id) + ' → ' + r.why : r.why).join(' ; ')).join('\n');
+  const ck = ckSkipTxt(X) + X.checks.map((c) => c.label + ' (' + c.rows.length + ' dòng): ' + c.rows.slice(0, 8).map((r) => r.id ? brief(r.id) + ' → ' + r.why : r.why).join(' ; ')).join('\n');
   S.busy.skt = 1; render(); void fake;
   try {
     const j = parseJSON(await ai(X.wf, MODELS[1], txt + 'Rà bảng kê ' + s.customerName + ' kỳ ' + dshow(s.from) + '–' + dshow(s.to) + '. Tham số hợp đồng: ' + JSON.stringify(X.p) + '\nTổng: ' + JSON.stringify(X.T) + '\nĐã xử lý khi dựng: ' + JSON.stringify(s.notes || {}) + '\nMáy kiểm:\n' + (ck || 'không có') + '\nTiếng Việt, không bịa, tối đa 5 phát hiện. Trả JSON {"summary":"...","findings":[{"severity":"high|medium|low","title":"...","detail":"...","rowIds":[],"action":"exclude|review|none"}]}'));
@@ -3190,7 +3286,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-10';
+const PACK_VERSION = '2027-01-11';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -3503,6 +3599,7 @@ function stChatContext(c) {
     L.push('Máy kiểm: ' + (X.checks.map((ck) => ck.id + ' · ' + ck.label + ' (' + (ck.sev === 'error' ? 'lỗi' : 'cảnh báo') + '): ' + ck.rows.length + ' dòng' + ((s.acks || {})[ck.id] ? ', đã xác nhận' : '')).join('; ') || 'không có lỗi hay cảnh báo'));
     const rn = Object.entries(X.rn); if (rn.length) L.push('Người đã xử lý dòng: ' + rn.slice(0, 40).map(([k, v]) => k + ' ' + (v.act === 'exclude' ? 'loại' : 'giữ') + ' (' + v.note + ')').join('; '));
     L.push('Chốt chặn nộp/duyệt hiện tại: ' + X.openErr + ' dòng lỗi chưa xử lý, ' + X.openWarn + ' nhóm cảnh báo chưa xác nhận.');
+    if ((X.ckSkip || []).length) L.push('Quy tắc máy kiểm riêng của khách (kế toán thêm) đã bỏ qua: ' + X.ckSkip.map((x) => x.label + ' — ' + x.n + ' dòng: ' + (x.rule.desc || '') + (x.rule.kw && x.rule.kw.length ? ' (dòng có ' + x.rule.kw.join(', ') + ')' : '')).join('; ') + '. Kiểm quy tắc có hợp lý, có che lỗi thật không.');
   }
   if (s.build) L.push('Agent kế toán đã dựng bảng kê (lần ' + s.build.n + ', ' + s.build.model + '). Kết quả lọc raw: ' + JSON.stringify(s.build.summary || {}).slice(0, 4000) + '\nCâu hỏi agent để lại: ' + ((s.build.questions || []).join(' | ') || 'không có') + '\nGhi chú lập bảng kê: ' + String(s.build.note || '').slice(0, 3000));
   const rv = Object.entries(s.reviews || {}); if (rv.length) L.push('Agent đã rà soát: ' + rv.map(([r, x]) => (RNAME[r] || r) + ': ' + x.summary + ' | ' + (x.findings || []).map((f) => f.title + (f.rowIds && f.rowIds.length ? ' [' + f.rowIds.slice(0, 8).join(',') + ']' : '') + (f.decision ? ' → người ' + (f.decision.v === 'agree' ? 'đồng ý' : 'không đồng ý: ' + f.decision.note) : ' → chưa quyết')).join('; ')).join('\n'));

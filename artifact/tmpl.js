@@ -156,7 +156,7 @@
     const pre = data; data = T.prepare(spec, data); Object.assign(data, T.warnings(spec, pre, data));
     const errors = [];
     const rowOf = {}; // sheet → Map(dòng dữ liệu → số dòng Excel), để sheet sau trỏ thẳng vào đúng dòng (column.ref)
-    const keepRed = new Set(); const stats = []; const groupSheets = {};
+    const keepRed = new Set(); const stats = []; const groupSheets = {}; const lastCOf = new Map();
     // dời số dòng trong mọi công thức trỏ vào sheet vừa đổi
     const remap = (name, rowMap, skip) => wb.worksheets.forEach((ws) => ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (cell) => {
       /* ô phụ của vùng gộp trả công thức của ô chính: bỏ qua, kẻo dời hai lần */
@@ -273,6 +273,9 @@
         // công thức có phép chia: bọc IFERROR(…,0) để dòng thiếu số chia (khách thứ hai cùng phòng, số đêm trống) ra 0, không ra #DIV/0!
         for (let c = 1; c <= maxCol; c++) { const cell = row.getCell(c); const v = cell.value; if (!v || typeof v !== 'object' || !v.formula) continue;
           const f = String(v.formula); if (/^\s*IFERROR\(/i.test(f) || !/\//.test(f.replace(/"[^"]*"/g, ''))) continue; cell.value = { formula: 'IFERROR(' + f + ',0)' }; }
+        /* bản nội bộ: dòng máy kiểm báo lỗi / cảnh báo tô màu cả dòng, cột cuối ghi chú cụ thể (bỏ khi gửi khách) */
+        if (x.o && x.o.__ck) { if (!lastCOf.has(blk)) { let lc = 0; const hr0 = +(blk.headerRow || blk.byHeader || start - 1); [hr0, r].forEach((rr) => { if (rr >= 1) ws.getRow(rr).eachCell({ includeEmpty: false }, (c) => { if (c.value != null && c.value !== '' && c.col > lc) lc = c.col; }); }); Object.keys(cols).forEach((L) => { const n = colNum(L); if (n > lc) lc = n; }); lastCOf.set(blk, Math.min(maxCol, lc || maxCol)); }
+          T.markRow(ws, r, lastCOf.get(blk), x.o.__ck, +(blk.headerRow || blk.byHeader || start - 1)); }
       });
       const rws = items.map((x) => ({ o: x.o }));
       if (blk.mergeBy && blk.mergeBy.mode === 'room' && items.length && items[0].o) {
@@ -352,5 +355,32 @@
     const out = await wb.xlsx.writeBuffer();
     return { buf: out, stats, errors };
   };
+  /* đánh dấu dòng máy kiểm trên bản nội bộ: mk = { sev: 'error' | 'warn', txt } */
+  T.MARK = { error: 'FFFCE1E1', warn: 'FFFFF2C2', head: 'Kiểm tra (nội bộ)' };
+  T.markRow = (ws, r, maxCol, mk, hr) => {
+    const argb = mk.sev === 'error' ? T.MARK.error : T.MARK.warn; const row = ws.getRow(r);
+    for (let c = 1; c <= maxCol; c++) { const cell = row.getCell(c); if (cell.isMerged && cell.master && cell.master.address !== cell.address) continue; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } }; }
+    const nc = maxCol + 1; const cell = row.getCell(nc); cell.value = mk.txt; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
+    cell.font = { size: 9, color: { argb: mk.sev === 'error' ? 'FFB42318' : 'FF8A5A00' } }; cell.alignment = { wrapText: true, vertical: 'top' };
+    if (hr >= 1) { const h = ws.getRow(hr).getCell(nc); if (!h.value) { h.value = T.MARK.head + ' · tự bỏ khi gửi khách'; h.font = { bold: true, size: 9, color: { argb: 'FFB42318' } }; h.alignment = { wrapText: true, vertical: 'middle' }; } }
+    const col = ws.getColumn(nc); if (!col.width || col.width < 48) col.width = 48;
+  };
+  /* sheet nội bộ liệt kê mọi dòng máy kiểm báo (mẫu nào cũng có, kể cả mẫu không có sẵn sheet CẢNH BÁO); rows: [{sev, label, line, guest, code, svc, amount, why}] */
+  T.addWarnSheet = (wb, name, rows, head) => {
+    const ws = wb.addWorksheet(name, { properties: { tabColor: { argb: 'FFB42318' } }, views: [{ state: 'frozen', ySplit: 3 }] });
+    ws.getCell('A1').value = head || 'CẢNH BÁO NỘI BỘ: các dòng máy kiểm báo lỗi hoặc cảnh báo. Dòng tương ứng ở các sheet bảng kê được tô màu, cột cuối ghi chú. Sheet này và cột ghi chú tự bỏ khi gửi khách.';
+    ws.getCell('A1').font = { bold: true, color: { argb: 'FFB42318' } }; ws.mergeCells('A1:I1'); ws.getRow(1).height = 30; ws.getCell('A1').alignment = { wrapText: true, vertical: 'middle' };
+    const H = ['Mức', 'Mục máy kiểm', 'Dòng', 'Khách', 'Số vé / Mã giao dịch', 'Dịch vụ', 'Số tiền', 'Chi tiết', 'Ghi chú kế toán (cách xử lý)'];
+    const W = [9, 40, 7, 26, 20, 34, 14, 40, 36];
+    H.forEach((h, i) => { const c = ws.getRow(3).getCell(i + 1); c.value = h; c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF142814' } }; c.alignment = { wrapText: true, vertical: 'middle' }; ws.getColumn(i + 1).width = W[i]; });
+    if (!rows.length) { ws.getCell('A4').value = 'Máy kiểm không thấy lỗi hay cảnh báo nào.'; return ws; }
+    rows.forEach((x, k) => { const r = ws.getRow(4 + k); [x.sev === 'error' ? 'Lỗi' : 'Cảnh báo', x.label, x.line, x.guest, x.code, x.svc, x.amount, x.why, ''].forEach((v, i) => { const c = r.getCell(i + 1); c.value = v == null || v === '' ? null : v; c.alignment = { wrapText: true, vertical: 'top' }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: x.sev === 'error' ? T.MARK.error : T.MARK.warn } }; if (i === 6) c.numFmt = '#,##0'; }); });
+    ws.autoFilter = { from: 'A3', to: 'I' + (3 + rows.length) };
+    return ws;
+  };
+  /* bản gửi khách từ file kế toán tải lên: bỏ cột ghi chú kiểm tra và màu đánh dấu */
+  T.unmark = (wb) => { const set = new Set([T.MARK.error, T.MARK.warn]);
+    wb.eachSheet((ws) => { const cols = new Set(); ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (c) => { if (typeof c.value === 'string' && c.value.indexOf(T.MARK.head) === 0) cols.add(c.col); }));
+      ws.eachRow({ includeEmpty: true }, (row) => { row.eachCell({ includeEmpty: true }, (c) => { if (cols.has(c.col)) { c.value = null; c.style = {}; return; } const f = c.fill; if (f && f.fgColor && set.has(f.fgColor.argb)) c.fill = { type: 'pattern', pattern: 'none' }; }); }); }); };
   if (typeof module !== 'undefined') module.exports = T; else root.Tmpl = T;
 })(typeof self !== 'undefined' ? self : this);
