@@ -1057,16 +1057,14 @@ function vStNew(wid) {
   const mv = dv('sn-month', prev.getFullYear() + '-' + String(prev.getMonth() + 1).padStart(2, '0')); const [y, mo] = mv.split('-').map(Number); const last = new Date(y, mo, 0).getDate();
   const iso = (dd) => y + '-' + String(mo).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
   const f = S.draft['sn-from'] || iso(1), t = S.draft['sn-to'] || iso(last);
-  const P = S.utsPeriods && ct && S.utsPeriods.ct === ct.id ? S.utsPeriods.rows : null; const tm = ((ct || {}).cfg || {}).utsTerms;
+  const tm = ((ct || {}).cfg || {}).utsTerms;
   const quick = [['Cả tháng', iso(1), iso(last)], ['Đợt 1 (1–15)', iso(1), iso(15)], ['Đợt 2 (16–' + last + ')', iso(16), iso(last)]];
   const cyc = (c) => c === 'D30' ? 'cả kỳ' : c === 'D151' ? 'đợt 1' : c === 'D152' ? 'đợt 2' : c || '';
   return '<div><span class="crumb"><a href="#wf-' + wid + '-bangke">' + esc(wf.name) + ' › Bảng kê</a></span><h1>Tạo bảng kê theo kỳ</h1><p class="sub">Chọn khách và kỳ (từ ngày – đến ngày). Dữ liệu vé máy bay và khách sạn lấy thẳng từ hệ thống Uts, hoặc tải file gốc ở bước sau. Hoá đơn MISA (nếu khách cần) vẫn tải tay.</p></div>'
     + '<section class="card" style="max-width:760px;gap:12px"><label class="f">Khách (hợp đồng)<select id="sn-ct" data-dk="sn-ct">' + act.map((c) => '<option value="' + c.id + '"' + (ctid === c.id ? ' selected' : '') + '>' + esc(ctName(c)) + ' · ' + esc(ctStName(c)) + '</option>').join('') + '</select></label>'
     + (act.length ? '' : '<div class="alert warn">Chưa có hợp đồng nào. Tải hợp đồng trước.</div>')
     + '<div class="col" style="gap:6px"><b class="small">Kỳ của khách</b>' + (tm ? '<span class="small muted">Theo điều khoản trên back-office: ' + (tm.cycle === 'half_month' ? '2 đợt/tháng' : '1 kỳ/tháng') + ', bắt đầu ngày ' + tm.day + '; vé tính theo ' + (tm.flightBasis === 'booking_date' ? 'ngày đặt' : 'ngày bay') + ', khách sạn theo ' + (tm.hotelBasis === 'check_out_date' ? 'ngày trả phòng' : 'ngày đặt') + '.</span>' : '')
-    + '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm ai" data-a="uts-periods"' + (S.busy.utsp ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy.utsp ? 'Đang lấy kỳ…' : 'Lấy kỳ của khách từ hệ thống') + '</button>'
-    + (P ? P.slice(0, 8).map((p) => { const l = dshow(p.from) + '–' + dshow(p.to) + ' · ' + cyc(p.cycle); return '<button class="btn sm' + (f === p.from && t === p.to ? ' pri' : '') + '" data-a="sn-per" data-f="' + esc(p.from) + '" data-t="' + esc(p.to) + '" data-l="' + esc(l) + '">' + esc(l) + '</button>'; }).join('') : '') + '</div>'
-    + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted">Hoặc nhanh theo tháng</span><input type="month" id="sn-month" data-dk="sn-month" value="' + esc(mv) + '" style="width:auto">' + quick.map(([l, a, b]) => '<button class="btn sm ghost' + (f === a && t === b ? ' on' : '') + '" data-a="sn-per" data-f="' + a + '" data-t="' + b + '" data-l="' + esc(l + ' ' + mo + '/' + y) + '">' + esc(l) + '</button>').join('') + '</div>'
+    + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted">Nhanh theo tháng</span><input type="month" id="sn-month" data-dk="sn-month" value="' + esc(mv) + '" style="width:auto">' + quick.map(([l, a, b]) => '<button class="btn sm ghost' + (f === a && t === b ? ' on' : '') + '" data-a="sn-per" data-f="' + a + '" data-t="' + b + '" data-l="' + esc(l + ' ' + mo + '/' + y) + '">' + esc(l) + '</button>').join('') + '</div>'
     + '<div class="g2"><label class="f">Từ ngày<input type="date" id="sn-from" data-dk="sn-from" value="' + esc(f) + '"></label><label class="f">Đến ngày<input type="date" id="sn-to" data-dk="sn-to" value="' + esc(t) + '"></label></div>'
     + '<span class="small muted">Sửa từ ngày, đến ngày cho khách có kỳ riêng (ví dụ ngày 21 tháng này đến ngày 20 tháng sau, hoặc đợt 1 là ngày 1–14).</span></div>'
     + '<label class="chk"><input type="checkbox" id="sn-uts" checked> <span>Lấy dữ liệu vé máy bay và khách sạn từ hệ thống Uts ngay sau khi tạo (không cần tải file gốc)</span></label>'
@@ -2176,14 +2174,6 @@ async function utsFetchRaw(sid) {
 }
 A['uts-raw'] = async (d) => { const s = stOf(d.id); if (s.build && Object.keys(s.rowNotes || {}).length && !(await ask('Lấy lại dữ liệu sẽ dựng lại bảng kê và xoá các xử lý dòng hiện có', 'Lý do', { btn: 'Lấy lại' }))) return; await utsFetchRaw(d.id); };
 /* kỳ của khách trên back-office, cho trang Tạo bảng kê */
-A['uts-periods'] = async () => {
-  const ct = ctOf(($('#sn-ct') || {}).value); if (!ct) return toast('Chọn khách');
-  S.busy.utsp = 1; render();
-  try { const corp = await utsCorp(ct); const d = today(); const a = new Date(d.getFullYear(), d.getMonth() - 3, 1), b = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    const r = await utsCall('corporate_statement_periods', { corporate_id: corp.id, from: isoDay(a), to: isoDay(b) }); S.utsPeriods = { ct: ct.id, rows: ((r && r.rows) || []).slice().sort((x, y) => String(y.from).localeCompare(String(x.from))) };
-    if (!S.utsPeriods.rows.length) toast('Back-office chưa có kỳ nào cho khách này');
-  } catch (e) { toast(e.message); } finally { S.busy.utsp = 0; render(); }
-};
 A['sn-per'] = (d) => { S.draft['sn-from'] = d.f; S.draft['sn-to'] = d.t; S.draft['sn-lbl'] = d.l || ''; render(); };
 A['st-create'] = async (d) => {
   const ctid = $('#sn-ct').value; const ct = ctOf(ctid); const f = ($('#sn-from') || {}).value, t = ($('#sn-to') || {}).value;
