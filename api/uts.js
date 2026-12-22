@@ -5,7 +5,7 @@ import { MailError, authUser } from '../lib/mail.js';
 
 export const config = { maxDuration: 60 };
 const ALLOW = new Set(['corporate_terms', 'corporate_pricing', 'corporate_statement_periods', 'flight_statement', 'hotel_statement',
-  'mobility_statement', 'ride_report', 'list_corporates', 'list_ride_partners']);
+  'mobility_statement', 'list_corporates']);
 
 let sess = null; // mã phiên MCP giữ giữa các lần gọi trong cùng một instance
 async function rpc(url, token, body, sid) {

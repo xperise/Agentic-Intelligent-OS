@@ -3,7 +3,7 @@
 // Mỗi lần đẩy ghi bảng uts_push_log (chỉ service role đọc/ghi).
 import { MailError, authUser } from '../lib/mail.js';
 import { sb } from '../lib/gate.js';
-import { configured, adminRead, adminFind, adminSetLimit, beautifulRead, beautifulPeriods, beautifulPush, taxiTransactions } from '../lib/utssys.js';
+import { configured, adminRead, adminFind, adminSetLimit, beautifulRead, beautifulPeriods, beautifulPush } from '../lib/utssys.js';
 
 export const config = { maxDuration: 60 };
 const enc = encodeURIComponent;
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
   const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   const action = String(b.action || '');
   try {
-    const worker = workerOk(req) && ['status', 'find', 'read', 'periods', 'taxi'].includes(action);
+    const worker = workerOk(req) && ['status', 'find', 'read', 'periods'].includes(action);
     const u = worker ? null : await authUser(req);
     if (!worker && !u) throw new MailError('unauthenticated', 'Cần đăng nhập.', 401);
     if (action === 'status') return res.status(200).json({ configured: configured() });
@@ -49,19 +49,6 @@ export default async function handler(req, res) {
       const ok = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
       if (!ok(b.from) || !ok(b.to)) throw new MailError('bad_range', 'Cần from, to dạng YYYY-MM-DD.', 400);
       return res.status(200).json({ rows: (await beautifulPeriods(cid, b.from, b.to)) || [] });
-    }
-    if (action === 'taxi') {
-      /* Bảng kê taxi XPay như trang Beautiful (chỉ đọc). Trả tổng theo doanh nghiệp; kèm dòng chi tiết khi lọc một doanh nghiệp */
-      const ok = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
-      if (!ok(b.from) || !ok(b.to)) throw new MailError('bad_range', 'Cần from, to dạng YYYY-MM-DD.', 400);
-      const days = (Date.parse(b.to) - Date.parse(b.from)) / 864e5; if (days < 0 || days > 62) throw new MailError('bad_range', 'Tối đa 62 ngày mỗi lần.', 400);
-      const { rows, pages, more } = await taxiTransactions(b.from, b.to);
-      const want = String(b.corporate_id || ''); const n = (x) => Number(x) || 0; const by = {}; const tot = { rows: 0, fare: 0, sub_fee: 0, amount: 0, refunded: 0, net: 0 };
-      rows.forEach((r) => { const k = r.corporate_id || ''; const g = by[k] || (by[k] = { corporate_id: k, rows: 0, fare: 0, sub_fee: 0, amount: 0, refunded: 0, net: 0, merchants: {}, data_status: {} });
-        [g, tot].forEach((x) => { x.rows++; x.fare += n(r.fare); x.sub_fee += n(r.sub_fee); x.amount += n(r.amount); x.refunded += n(r.refunded_amount); x.net += n(r.net_amount); });
-        g.merchants[r.merchant_name || ''] = (g.merchants[r.merchant_name || ''] || 0) + 1; g.data_status[r.data_status || ''] = (g.data_status[r.data_status || ''] || 0) + 1; });
-      const pick = want ? rows.filter((r) => r.corporate_id === want).slice(0, 500) : [];
-      return res.status(200).json({ from: b.from, to: b.to, pages, more, totals: tot, by_corporate: Object.values(by).sort((x, y) => y.amount - x.amount), fields: rows[0] ? Object.keys(rows[0]) : [], rows: pick });
     }
     if (action === 'log') {
       const ct = String(b.ct || ''); if (!/^[A-Za-z0-9_-]{4,40}$/.test(ct)) throw new MailError('bad_ct', 'Thiếu hợp đồng.', 400);
