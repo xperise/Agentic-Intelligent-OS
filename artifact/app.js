@@ -1175,7 +1175,7 @@ function vStatement(id, tab) {
     const agl = !ag && r && agentOf(wf, r) && !splitFor(wf, r, s) ? agentOf(wf, r).name : '';
     return '<div class="st ' + ((['confirmed', 'silent'].includes(s.status) || i < ci || ci < 0 && s.status === 'superseded') ? 'done' : i === ci ? 'cur' : '') + '" title="' + esc(t + (subF ? '\n' + subF : '') + (agl ? '\n+ ' + agl : '')) + '"><b>' + esc(t) + '</b><span class="small muted">' + esc(subS || ' ') + '</span>' + (agl ? '<span class="small" style="color:var(--color-action-accent-primary)">+ ' + esc(agl) + '</span>' : '') + '</div>'; }).join('') + '</div>';
   const kt = acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
-  const head = '<div><span class="crumb"><a href="#wf-' + s.wf + '-bangke">' + esc(wf.name || '') + ' › Bảng kê theo khách</a></span><div class="row"><h1>Bảng kê ' + esc(stLabel(s)) + '</h1>' + tag(stName(s), stTone(s)) + chatBtn() + (isAdmin(wf) ? '<button class="btn sm dan" data-a="st-del" data-id="' + s.id + '">Xoá bảng kê</button>' : '') + '</div><p class="sub">' + esc(s.customerName || '') + ' · từ ' + dshow(s.from) + ' đến ' + dshow(s.to) + ' · HĐ ' + esc(s.contractNo || '') + '</p></div>' + chain
+  const head = '<div><span class="crumb"><a href="#wf-' + s.wf + '-bangke">' + esc(wf.name || '') + ' › Bảng kê theo khách</a></span><div class="row"><h1>Bảng kê ' + esc(stLabel(s)) + '</h1>' + tag(stName(s), stTone(s)) + chatBtn() + (canDelSt(wf) ? '<button class="btn sm dan" data-a="st-del" data-id="' + s.id + '">Xoá bảng kê</button>' : '') + '</div><p class="sub">' + esc(s.customerName || '') + ' · từ ' + dshow(s.from) + ' đến ' + dshow(s.to) + ' · HĐ ' + esc(s.contractNo || '') + '</p></div>' + chain
     + (s.status === 'returned' && s.returnNote && !Object.values(s.gate || {}).some((g) => g.v === 'ret' && g.to === 'ketoan' && String(g.at) >= String(((s.approvals || []).filter((a) => /trả về/.test(a.act || '') && a.uid && !a.viaAgent).slice(-1)[0] || {}).at || '')) ? retBanner((s.approvals || []).filter((a) => /trả về/.test(a.act || '')).slice(-1)[0], s.returnNote, wf) : '')
     + (s.status === 'disputed' && s.response ? '<div class="alert warn"><b>Khách báo lệch:</b> ' + esc(s.response.note || '') + '</div>' : '');
   if (X.empty) {
@@ -3323,7 +3323,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-16';
+const PACK_VERSION = '2027-01-17';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -4466,18 +4466,19 @@ A['wf-del'] = async (d) => {
   logEv('', 'xoá workflow ' + st, (wf.name || wf.id) + (note ? ': ' + note : ''));
   toast('Đã xoá workflow'); if (location.hash !== '#workflows') location.hash = '#workflows'; else render();
 };
-/* xoá bảng kê cùng mọi bản điều chỉnh (parent/child), các dòng, chat với agent và nhật ký của nó; chỉ người thiết lập */
+/* xoá bảng kê cùng mọi bản điều chỉnh (parent/child), các dòng, chat với agent và nhật ký của nó; người thiết lập hoặc kế toán (kế toán ghi lý do, người thiết lập được báo) */
+const canDelSt = (wf) => !!wf && (isAdmin(wf) || acts(wf, 'ketoan'));
 A['st-del'] = async (d) => {
   const s = stOf(d.id); if (!s) return;
   const wf = wfOf(s.wf);
-  if (!isAdmin(wf)) return toast('Chỉ người thiết lập mới xoá được bảng kê');
+  if (!canDelSt(wf)) return toast('Chỉ người thiết lập hoặc kế toán của workflow mới xoá được bảng kê'); const byKt = !isAdmin(wf);
   const ids = [];
   const walk = (x) => { if (!x || ids.includes(x)) return; ids.push(x); const o = stOf(x); if (o) { walk(o.parent); walk(o.child); } S.sts.forEach((y) => { if (y.parent === x || y.child === x) walk(y.id); }); };
   walk(s.id);
   const many = ids.length > 1 ? ' và ' + (ids.length - 1) + ' bản khác' : '';
   const sent = ids.some((x) => ['sent', 'confirmed', 'silent'].includes((stOf(x) || {}).status));
-  const note = await ask('Xoá bảng kê ' + stLabel(s) + many + '?', 'Lý do (không bắt buộc). Xoá cả các bản điều chỉnh, các dòng, chat với agent và nhật ký của bảng kê. Không khôi phục được.' + (sent ? ' Email đã gửi khách không thu hồi được.' : ''), { btn: 'Xoá bảng kê', optional: true });
-  if (note == null) return;
+  const note = await ask('Xoá bảng kê ' + stLabel(s) + many + '?', (byKt ? 'Lý do (bắt buộc, gửi người thiết lập). ' : 'Lý do (không bắt buộc). ') + 'Xoá cả các bản điều chỉnh, các dòng, chat với agent và nhật ký của bảng kê. Không khôi phục được.' + (sent ? ' Email đã gửi khách không thu hồi được.' : ''), { btn: 'Xoá bảng kê', optional: !byKt });
+  if (note == null || (byKt && !String(note).trim())) return;
   try {
     for (const x of ids) {
       for (const [c, f] of [['stlines', 'sid'], ['chats', 'target'], ['events', 'target']]) {
@@ -4489,6 +4490,7 @@ A['st-del'] = async (d) => {
     }
   } catch (e) { return toast('Không xoá được hết (' + ((e && e.code) || 'lỗi') + '), thử lại'); }
   logEv(s.wf, 'xoá bảng kê', stLabel(s) + many + (note ? ': ' + note : ''));
+  if (byKt) notify((wf.admins || [wf.createdBy]).filter((u) => u && u !== S.me.id), { kind: 'xoa_bang_ke', wf: s.wf, t: pname(S.me.id) + ' (Kế toán) đã xoá bảng kê ' + stLabel(s) + many + (note ? ': ' + note : ''), href: '#wf-' + s.wf + '-bangke' });
   toast('Đã xoá bảng kê'); location.hash = '#wf-' + s.wf + '-bangke';
 };
 const MAIL_TEAL = '#03A695';
