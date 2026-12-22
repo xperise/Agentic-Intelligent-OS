@@ -1179,7 +1179,10 @@ function vStatement(id, tab) {
     + (s.status === 'disputed' && s.response ? '<div class="alert warn"><b>Khách báo lệch:</b> ' + esc(s.response.note || '') + '</div>' : '');
   if (X.empty) {
     if (X.L && X.L.loading) return head + '<p class="sub">Đang tải dòng bảng kê…</p>';
-    return head + (kt ? '<section class="card"><h2>Tải lên file gốc của kỳ</h2><p class="sub">Tải file xuất từ hệ thống (vé máy bay và khách sạn) cùng file hoá đơn MISA \"Bảng kê hoá đơn đã sử dụng\" nếu mẫu của khách có sheet hoá đơn, và file phân bổ của khách (cột Xuất hd / Charge to) nếu khách có; chọn tất cả cùng lúc, máy tự nhận loại file. ' + esc((roleAgent(wf, 'ketoan') || {}).name || 'Agent kế toán') + ' đọc hồ sơ và mẫu bảng kê của ' + esc(s.customerName || 'khách') + ' trong skill, xem raw, rồi dựng bảng kê theo đúng mẫu. Máy chỉ chạy kế hoạch agent viết nên số tiền luôn lấy nguyên từ raw.</p>' + (S.busy['build' + id] ? '<div class="alert ai">' + ic('spark', 's') + ' ' + esc(S.busy['build' + id]) + '</div>' : '') + (s.buildError && !S.busy['build' + id] ? '<div class="alert err small">Lần dựng trước chưa xong: ' + esc(s.buildError.msg) + (S.raw[id] ? ' <button class="btn sm ai" data-a="st-agentbuild" data-id="' + id + '">Cho agent dựng lại</button>' : ' Tải lại raw để thử lại.') + '</div>' : '') + '<div class="row" style="gap:8px;margin-bottom:8px"><button class="btn ai" data-a="uts-raw" data-id="' + id + '"' + (S.busy['raw' + id] ? ' disabled' : '') + '>' + ic('spark', 's') + 'Lấy dữ liệu vé + khách sạn từ hệ thống Uts</button><span class="small muted">đúng khách và kỳ ' + dshow(s.from) + '–' + dshow(s.to) + '; hoặc tải file gốc bên dưới</span></div><label class="drop" for="rawfile">' + ic('file') + '<div><b>Chọn file gốc (vé, khách sạn) và / hoặc file hoá đơn MISA, file phân bổ</b></div><div class="small muted">.xlsx · chọn nhiều tệp cùng lúc · khách cần hoá đơn MISA hay có file phân bổ thì tải ở đây</div></label><input type="file" id="rawfile" multiple accept=".xlsx,.xls" hidden data-raw="' + id + '">' + (S.busy['raw' + id] ? '<div class="alert">' + esc(S.busy['raw' + id]) + '</div>' : '') + (ct.status !== 'active' && ((wf.rules || {}).hard || {}).contract_active !== false ? '<div class="alert warn">Hợp đồng của khách này chưa kích hoạt: dựng được bảng kê nhưng không nộp được (quy tắc cứng).</div>' : '') + '</section>' : '<div class="empty">Kế toán chưa lấy dữ liệu (từ hệ thống Uts hoặc file gốc) cho bảng kê này.' + (canAct(wf, 'ketoan') ? ' <button class="btn pri sm" data-a="as-kt">Làm với vai Kế toán</button>' : '') + '</div>');
+    return head + (kt ? '<section class="card" style="gap:10px"><h2>Dựng bảng kê kỳ này</h2><p class="sub">' + esc((roleAgent(wf, 'ketoan') || {}).name || 'Agent kế toán') + ' gộp dữ liệu vé + khách sạn với file kèm của khách (hoá đơn MISA, file phân bổ) rồi dựng theo đúng mẫu của ' + esc(s.customerName || 'khách') + ' trong skill. Số tiền luôn lấy nguyên từ dữ liệu.</p>' + (S.busy['build' + id] ? '<div class="alert ai">' + ic('spark', 's') + ' ' + esc(S.busy['build' + id]) + '</div>' : '') + (s.buildError && !S.busy['build' + id] ? '<div class="alert err small">Lần dựng trước chưa xong: ' + esc(s.buildError.msg) + (S.raw[id] ? ' <button class="btn sm ai" data-a="st-agentbuild" data-id="' + id + '">Cho agent dựng lại</button>' : ' Tải lại raw để thử lại.') + '</div>' : '')
+      + '<div class="row" style="gap:8px"><span class="badge">1</span><b>File kèm của khách</b><span class="small muted">tải trước nếu khách cần; file phân bổ tải sau cũng được</span></div>' + attPanel(s, id)
+      + '<div class="row" style="gap:8px;margin-top:6px"><span class="badge">2</span><b>Dữ liệu vé + khách sạn, rồi agent dựng</b></div>'
+      + '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ai" data-a="uts-raw" data-id="' + id + '"' + (S.busy['raw' + id] ? ' disabled' : '') + '>' + ic('spark', 's') + 'Lấy dữ liệu từ hệ thống Uts và dựng</button><span class="small muted">đúng khách và kỳ ' + dshow(s.from) + '–' + dshow(s.to) + '</span><span class="sp"></span><label class="btn sm ghost" for="rawfile" style="cursor:pointer">hoặc tải file gốc xuất từ hệ thống</label><input type="file" id="rawfile" multiple accept=".xlsx,.xls" hidden data-raw="' + id + '"></div>' + (S.busy['raw' + id] ? '<div class="alert">' + esc(S.busy['raw' + id]) + '</div>' : '') + (ct.status !== 'active' && ((wf.rules || {}).hard || {}).contract_active !== false ? '<div class="alert warn">Hợp đồng của khách này chưa kích hoạt: dựng được bảng kê nhưng không nộp được (quy tắc cứng).</div>' : '') + '</section>' : '<div class="empty">Kế toán chưa lấy dữ liệu (từ hệ thống Uts hoặc file gốc) cho bảng kê này.' + (canAct(wf, 'ketoan') ? ' <button class="btn pri sm" data-a="as-kt">Làm với vai Kế toán</button>' : '') + '</div>');
   }
   const T = X.T;
   const k = (l, v, sub) => '<div class="kpi"><span>' + l + '</span><b>' + v + '</b><span>' + sub + '</span></div>';
@@ -2210,7 +2213,10 @@ async function utsFetchRaw(sid) {
   } catch (e) { toast(e.message || 'Chưa lấy được dữ liệu từ Uts'); S.busy['raw' + sid] = 0; render(); return false; }
   S.busy['raw' + sid] = 0; await agentBuild(sid); return true;
 }
-A['uts-raw'] = async (d) => { const s = stOf(d.id); if (s.build && Object.keys(s.rowNotes || {}).length && !(await ask('Lấy lại dữ liệu sẽ dựng lại bảng kê và xoá các xử lý dòng hiện có', 'Lý do', { btn: 'Lấy lại' }))) return; await utsFetchRaw(d.id); };
+A['uts-raw'] = async (d) => { const s = stOf(d.id);
+  if (!s.build) { const nd = attNeeds(s); const miss = [nd.misa && !((s.misa || {}).rows || []).length ? 'hoá đơn MISA' : '', nd.alloc && !((s.alloc || {}).rows || []).length ? 'file phân bổ' : ''].filter(Boolean);
+    if (miss.length && (await ask('Chưa có ' + miss.join(' và '), 'Khách này cần ' + miss.join(' và ') + '. Tải ở bước 1 trước sẽ đầy đủ hơn. Vẫn lấy dữ liệu và dựng? (file phân bổ tải sau không cần dựng lại; hoá đơn MISA tải sau thì agent dựng lại) Ghi chú (không bắt buộc)', { btn: 'Vẫn dựng', optional: true })) == null) return; }
+  if (s.build && Object.keys(s.rowNotes || {}).length && !(await ask('Lấy lại dữ liệu sẽ dựng lại bảng kê và xoá các xử lý dòng hiện có', 'Lý do', { btn: 'Lấy lại' }))) return; await utsFetchRaw(d.id); };
 /* kỳ của khách trên back-office, cho trang Tạo bảng kê */
 A['sn-per'] = (d) => { S.draft['sn-from'] = d.f; S.draft['sn-to'] = d.t; S.draft['sn-lbl'] = d.l || ''; render(); };
 A['st-create'] = async (d) => {
@@ -2225,10 +2231,25 @@ A['st-create'] = async (d) => {
   logEv(d.id, 'tạo bảng kê', ctName(ct) + ' ' + C.dstr(from) + '–' + C.dstr(to), ref2.id); location.hash = '#st-' + ref2.id;
   if (useUts) setTimeout(() => utsFetchRaw(ref2.id), 600);
 };
+/* file kèm khách cần (dòng "Cần file kèm:" trong hồ sơ khách của skill lập bảng kê) */
+function attNeeds(s) {
+  const wf = wfOf(s.wf); const ct = ctOf(s.contract) || {}; let txt = ''; try { const cs = custSkillRef(s, { wf, ct }); txt = cs && cs.r ? String(cs.r.content || '') : ''; } catch (e) { txt = ''; }
+  const line = (txt.match(/^[-*]\s*Cần file kèm:[^\n]*/gim) || []).join(' ');
+  return { misa: /MISA|hoá đơn|hóa đơn/i.test(line), alloc: /phân bổ/i.test(line) };
+}
+function attPanel(s, id) {
+  const nd = attNeeds(s); const mi = s.misa && (s.misa.rows || []).length ? s.misa : null; const al = s.alloc && (s.alloc.rows || []).length ? s.alloc : null;
+  const row = (t, need, have, txt, kind) => '<div class="row fixrow" style="gap:10px;flex-wrap:wrap"><b class="small" style="min-width:230px">' + t + '</b>' + (have ? tag('Đã có', 'ok') + '<span class="small">' + txt + '</span><button class="btn sm ghost" data-a="att-rm" data-id="' + id + '" data-v="' + kind + '">Bỏ</button>' : need ? tag('Khách này cần', 'warn') + '<span class="small muted">chưa tải</span>' : '<span class="small muted">không bắt buộc với khách này</span>') + '</div>';
+  return '<div class="col" style="gap:0;border:1px solid var(--color-border-secondary);border-radius:10px">'
+    + row('Hoá đơn MISA ("Bảng kê hoá đơn đã sử dụng")', nd.misa, mi, mi ? mi.rows.length + ' hoá đơn · ' + esc((mi.files || []).join(', ')) : '', 'misa')
+    + row('File phân bổ của khách (Xuất hd / Charge to / Phân bổ)', nd.alloc, al, al ? al.rows.length + ' dòng · ' + esc((al.files || []).join(', ')) : '', 'alloc')
+    + '</div><div class="row" style="gap:8px;margin-top:8px"><label class="btn sm" style="cursor:pointer">' + ic('upload', 's') + 'Chọn file hoá đơn / phân bổ<input type="file" multiple accept=".xlsx,.xls" hidden data-raw="' + id + '"></label><span class="small muted">chọn nhiều file cùng lúc, máy tự nhận loại</span></div>';
+}
+A['att-rm'] = async (d) => { const s = stOf(d.id); await save('statements/' + d.id, d.v === 'misa' ? { misa: null } : { alloc: null }, true); s[d.v] = null; logEv(s.wf, 'bỏ file kèm', d.v === 'misa' ? 'hoá đơn MISA' : 'file phân bổ', d.id); render(); };
 async function onRaw(sid, files) {
   const s = stOf(sid); if (!files || !files.length) return;
   S.busy['raw' + sid] = 'Đang đọc ' + files.length + ' tệp…'; render();
-  let allocOnly = false;
+  let allocOnly = false; let attachOnly = false;
   try {
     /* cùng một lần chọn: file raw vé, khách sạn và file hoá đơn MISA ("Bảng kê hoá đơn đã sử dụng"), máy tự nhận loại */
     const raw = { flight: [], hotel: [] }; const names = {}; const inv = {}; const invNames = []; const al = []; const alNames = [];
@@ -2244,7 +2265,8 @@ async function onRaw(sid, files) {
     /* chỉ tải file phân bổ cho bảng kê đã dựng: không dựng lại, máy ghép khi kiểm và khi xuất file */
     allocOnly = !hasRaw && !nInv && nAl && !!s.build;
     if (!hasRaw && !S.raw[sid] && s.rawSource === 'uts') { S.busy['raw' + sid] = 'Đang lấy lại dữ liệu từ Uts…'; render(); try { const c2 = await utsCorp(ctOf(s.contract) || {}); void c2; } catch (e) { /* báo ở dưới */ } }
-    if (!hasRaw && !S.raw[sid] && s.rawSource !== 'uts' && !allocOnly) throw new Error('Đã đọc ' + (nInv ? nInv + ' hoá đơn MISA' : nAl + ' dòng file phân bổ') + '. Chọn kèm file raw vé máy bay / khách sạn của kỳ để dựng bảng kê');
+    /* chưa có dữ liệu vé + khách sạn: chỉ lưu file kèm (hoá đơn MISA, file phân bổ), chờ kế toán lấy dữ liệu Uts hoặc tải file gốc rồi agent gộp lại khi dựng */
+    if (!hasRaw && !S.raw[sid] && s.rawSource !== 'uts' && !allocOnly) attachOnly = true;
     const up = {};
     if (hasRaw) { S.raw[sid] = raw; Object.assign(up, { files: names, rawRows: { flight: raw.flight.length, hotel: raw.hotel.length } }); }
     if (nAl) { up.alloc = { at: nowISO(), by: S.me.id, files: alNames, rows: al }; s.alloc = up.alloc; }
@@ -2253,6 +2275,7 @@ async function onRaw(sid, files) {
     logEv(s.wf, 'tải raw', [names.flight, names.hotel].concat(invNames.length ? ['hoá đơn MISA: ' + invNames.join(', ') + ' (' + nInv + ' hoá đơn)'] : [], nAl ? ['file phân bổ: ' + alNames.join(', ') + ' (' + nAl + ' dòng)'] : []).filter(Boolean).join(' · '), sid);
   } catch (e) { toast(e.message); S.busy['raw' + sid] = 0; render(); return; }
   S.busy['raw' + sid] = 0;
+  if (attachOnly) { toast('Đã lưu file kèm. Bước tiếp: lấy dữ liệu vé + khách sạn từ Uts (hoặc tải file gốc), agent gộp cả lại khi dựng.'); render(); return; }
   if (allocOnly) { const m = allocOf(stOf(sid)); toast('Đã tải file phân bổ: ' + (m ? m.n.matched + '/' + m.n.alloc + ' dòng khớp raw' + (m.warn.length ? ', ' + m.warn.length + ' chênh lệch (xem mục kiểm)' : ', không chênh lệch') : 'chưa có dòng khách sạn để ghép')); render(); return; }
   if (!S.raw[sid] && s.rawSource === 'uts') { await utsFetchRaw(sid); return; }
   await agentBuild(sid);
@@ -3297,7 +3320,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-13';
+const PACK_VERSION = '2027-01-14';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
