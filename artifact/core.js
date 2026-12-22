@@ -78,6 +78,8 @@
   /* ---------- dựng bảng kê ---------- */
   const isDone = (s) => /^complet/i.test(String(s || ''));
   const isChange = (note) => /đổi ngày|doi ngay|phí|phi /i.test(String(note || ''));
+  /* dòng điều chỉnh (đổi, thay đổi, hoàn, huỷ): một booking / số vé có thể có nhiều dòng như vậy, số tiền 0 hoặc âm là đúng */
+  const isAdj = (note) => isChange(note) || /(đổi|doi|thay đổi|thay doi|hoàn|hoan|huỷ|hủy|huy |huy$|refund|cancel|change)/i.test(String(note || ''));
   const isRefund = (note) => /vé hoàn|ve hoan/i.test(String(note || ''));
 
   C.FLIGHT_COLS = ['Tên dịch vụ (Hành trình)', 'Nội địa/Quốc tế', 'Ngày giao dịch', 'Người đặt dịch vụ', 'Người duyệt chuyến đi', 'Trip ID', 'Phòng ban', 'Họ và tên Khách', 'Chức danh hành khách', 'Mã cán bộ', 'Cost center', 'Số vé', 'Hạng vé', 'Hạng ghế chuyến đi', 'Hạng ghế chuyến về', 'Ngày checkin/Ngày đi', 'Ngày checkout/Ngày về', 'Tên chuyến đi', 'Số lượng', 'Tổng thành tiền', 'Mã giao dịch (Chiều đi)', 'Mã giao dịch (Chiều về)', 'Số hóa đơn', 'Ghi chú'];
@@ -273,7 +275,7 @@
   /* ---------- kiểm tra (máy kiểm) ---------- */
   C.CHECKS = [
     { id: 'dup', label: 'Dòng trùng (cùng số vé/mã giao dịch, cùng khách, cùng số tiền)', sev: 'error' },
-    { id: 'vat', label: 'Số tiền âm hoặc bằng 0 trên dòng không phải đổi vé', sev: 'error' },
+    { id: 'vat', label: 'Số tiền bằng 0 trên dòng không phải đổi vé, không phải khách ở chung phòng', sev: 'error' },
     { id: 'no_invoice', label: 'Dòng chưa có số hoá đơn', sev: 'warn' },
     { id: 'no_cc', label: 'Dòng thiếu phòng ban hoặc cost center', sev: 'warn' },
     { id: 'hotel_over', label: 'Giá phòng (gồm VAT, mỗi phòng mỗi đêm) vượt định mức theo chức danh', sev: 'warn' },
@@ -298,9 +300,11 @@
     const seen = {};
     st.flights.forEach((r, i) => {
       const id = 'f' + i, amt = C.num(r[F['Tổng thành tiền']]), note = String(r[F['Ghi chú']] || '');
-      const k = [r[F['Số vé']], r[F['Họ và tên Khách']], amt, note].join('|');
-      if (seen[k]) out.dup.push({ id, why: 'Trùng với dòng ' + (seen[k].slice(1) * 1 + 1) + ' (vé ' + r[F['Số vé']] + ')' }); else seen[k] = id;
-      if (amt <= 0 && !isChange(note)) out.vat.push({ id, why: 'Số tiền ' + C.vnd(amt) + ' đ' });
+      /* trùng thật: cùng vé, khách, số tiền, ghi chú VÀ cùng mã giao dịch, ngày giao dịch, hành trình (hoàn / đổi từng chiều trên cùng số vé là dòng riêng, không trùng) */
+      const k = [r[F['Số vé']], r[F['Họ và tên Khách']], amt, note, r[F['Mã giao dịch (Chiều đi)']], r[F['Mã giao dịch (Chiều về)']], r[F['Ngày giao dịch']], r[F['Tên dịch vụ (Hành trình)']], r[F['Ngày checkin/Ngày đi']]].join('|');
+      if (seen[k] && !isAdj(note)) out.dup.push({ id, why: 'Trùng hệt dòng ' + (seen[k].slice(1) * 1 + 1) + ' (vé ' + r[F['Số vé']] + ', cùng mã giao dịch, ngày, hành trình, số tiền)' }); else seen[k] = id;
+      /* số âm là dòng hoàn / huỷ: hợp lệ, không báo; chỉ báo dòng 0 đ không phải đổi vé */
+      if (amt === 0 && !isAdj(note)) out.vat.push({ id, why: 'Số tiền 0 đ' });
       if (!String(r[F['Số hóa đơn']] || '').trim()) out.no_invoice.push({ id, why: 'Vé ' + r[F['Số vé']] });
       if (!String(r[F['Phòng ban']] || '').trim() || !String(r[F['Cost center']] || '').trim()) out.no_cc.push({ id, why: (r[F['Phòng ban']] || 'thiếu phòng ban') + ' · ' + (r[F['Cost center']] || 'thiếu cost center') });
       const cls = norm(r[F['Hạng ghế chuyến đi']]) + ' ' + norm(r[F['Hạng ghế chuyến về']]);
@@ -311,9 +315,11 @@
     st.hotels.forEach((r, i) => {
       const id = 'h' + i, amt = C.num(r[H['Tổng thành tiền']]);
       const rooms = C.num(r[H['Số lượng phòng']]) || 1, nights = C.num(r[H['Số lượng đêm']]) || 1;
-      const k = [r[H['Mã giao dịch']], r[H['Họ và tên Khách']], amt].join('|');
-      if (hseen[k]) out.dup.push({ id, why: 'Trùng mã giao dịch ' + r[H['Mã giao dịch']] }); else hseen[k] = id;
-      if (amt <= 0) out.vat.push({ id, why: 'Số tiền ' + C.vnd(amt) + ' đ' });
+      /* một mã giao dịch khách sạn có thể nhiều phòng, nhiều khách, nhiều lần đổi / hoàn: chỉ báo trùng khi mọi thông tin giống hệt và có tiền */
+      const k = [r[H['Mã giao dịch']], r[H['Họ và tên Khách']], amt, r[H['Hạng phòng']], r[H['Ngày checkin/Ngày đi']], r[H['Ngày checkout/Ngày về']], r[H['Ngày giao dịch']], r[H['Số lượng phòng']], r[H['Số lượng đêm']], r[H['Ghi chú']]].join('|');
+      if (amt !== 0 && hseen[k] && !isAdj(r[H['Ghi chú']])) out.dup.push({ id, why: 'Trùng hệt dòng ' + (hseen[k].slice(1) * 1 + 1) + ' (mã giao dịch ' + r[H['Mã giao dịch']] + ', cùng khách, phòng, ngày, số tiền)' }); else if (amt !== 0) hseen[k] = id;
+      /* 0 đ: khách ở chung phòng (tiền gộp vào dòng khách đầu, ô tiền merge) là đúng; số âm là hoàn / huỷ */
+      if (amt === 0 && !isAdj(r[H['Ghi chú']]) && !st.hotels.some((o, j) => j !== i && String(o[H['Mã giao dịch']] || '') === String(r[H['Mã giao dịch']] || '') && C.num(o[H['Tổng thành tiền']]) !== 0)) out.vat.push({ id, why: 'Số tiền 0 đ, không có dòng nào cùng mã giao dịch mang tiền' });
       if (!String(r[H['Số hóa đơn']] || '').trim()) out.no_invoice.push({ id, why: 'Mã giao dịch ' + r[H['Mã giao dịch']] });
       if (!String(r[H['Phòng ban']] || '').trim() || !String(r[H['Cost center']] || '').trim()) out.no_cc.push({ id, why: (r[H['Phòng ban']] || 'thiếu phòng ban') + ' · ' + (r[H['Cost center']] || 'thiếu cost center') });
       const rate = amt / rooms / nights, cap = leaderRate(r[H['Chức danh hành khách']], p);
