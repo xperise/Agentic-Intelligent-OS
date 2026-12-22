@@ -379,8 +379,10 @@
     return ws;
   };
   /* bản gửi khách từ file kế toán tải lên: bỏ cột ghi chú kiểm tra và màu đánh dấu */
-  T.unmark = (wb) => { const set = new Set([T.MARK.error, T.MARK.warn]);
-    wb.eachSheet((ws) => { const cols = new Set(); ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (c) => { if (typeof c.value === 'string' && c.value.indexOf(T.MARK.head) === 0) cols.add(c.col); }));
-      ws.eachRow({ includeEmpty: true }, (row) => { row.eachCell({ includeEmpty: true }, (c) => { if (cols.has(c.col)) { c.value = null; c.style = {}; return; } const f = c.fill; if (f && f.fgColor && set.has(f.fgColor.argb)) c.fill = { type: 'pattern', pattern: 'none' }; }); }); }); };
+  T.unmark = (wb, keep) => { const set = new Set([T.MARK.error, T.MARK.warn]); const skip = new Set(keep || []); let n = 0;
+    wb.eachSheet((ws) => { if (skip.has(ws.name)) return; const cols = new Set(); ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (c) => { if (typeof c.value === 'string' && c.value.indexOf(T.MARK.head) === 0) cols.add(c.col); }));
+      ws.eachRow({ includeEmpty: true }, (row) => { row.eachCell({ includeEmpty: true }, (c) => { if (cols.has(c.col)) { if (c.value != null) n++; c.value = null; c.style = {}; return; } const f = c.fill; if (f && f.fgColor && set.has(f.fgColor.argb)) { c.fill = { type: 'pattern', pattern: 'none' }; n++; } }); });
+      cols.forEach((ci) => { try { ws.getColumn(ci).width = undefined; } catch (e) { /* bỏ qua */ } }); });
+    return n; };
   if (typeof module !== 'undefined') module.exports = T; else root.Tmpl = T;
 })(typeof self !== 'undefined' ? self : this);
