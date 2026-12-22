@@ -1067,7 +1067,8 @@ function vStNew(wid) {
     + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted">Nhanh theo tháng</span><input type="month" id="sn-month" data-dk="sn-month" value="' + esc(mv) + '" style="width:auto">' + quick.map(([l, a, b]) => '<button class="btn sm ghost' + (f === a && t === b ? ' on' : '') + '" data-a="sn-per" data-f="' + a + '" data-t="' + b + '" data-l="' + esc(l + ' ' + mo + '/' + y) + '">' + esc(l) + '</button>').join('') + '</div>'
     + '<div class="g2"><label class="f">Từ ngày<input type="date" id="sn-from" data-dk="sn-from" value="' + esc(f) + '"></label><label class="f">Đến ngày<input type="date" id="sn-to" data-dk="sn-to" value="' + esc(t) + '"></label></div>'
     + '<span class="small muted">Sửa từ ngày, đến ngày cho khách có kỳ riêng (ví dụ ngày 21 tháng này đến ngày 20 tháng sau, hoặc đợt 1 là ngày 1–14).</span></div>'
-    + '<label class="chk"><input type="checkbox" id="sn-uts" checked> <span>Lấy dữ liệu vé máy bay và khách sạn từ hệ thống Uts ngay sau khi tạo (không cần tải file gốc)</span></label>'
+    + (() => { if (!ct) return ''; const nd = attNeeds({ wf: wid, contract: ct.id, customerName: ctName(ct), code: (ct.cfg || {}).code || '' }); const need = [nd.misa ? 'hoá đơn MISA' : '', nd.alloc ? 'file phân bổ' : ''].filter(Boolean);
+      return need.length ? '<div class="alert small">Khách này cần <b>' + need.join(' và ') + '</b>. Sau khi tạo: tải ' + need.join(', ') + ' ở bước 1, rồi bấm <b>Lấy dữ liệu từ hệ thống Uts và dựng</b>; agent gộp cả lại.</div>' : '<div class="alert ok small">Sau khi tạo, hệ thống tự lấy dữ liệu vé + khách sạn từ Uts và agent dựng ngay. Khách có file kèm (hoá đơn MISA, file phân bổ) thì hệ thống dừng ở bước tải file kèm.</div>'; })()
     + '<div class="row"><a class="btn" href="#wf-' + wid + '-bangke">Huỷ</a><button class="btn pri sp" data-a="st-create" data-id="' + wid + '"' + (act.length ? '' : ' disabled') + '>Tạo bảng kê</button></div></section>';
 }
 /* ===== kế toán sửa trên giao diện: sửa ô của dòng, đưa lại dòng agent loại khi dựng; lưu ở s.edits, áp lên dòng khi tính (raw gốc giữ nguyên ở S.lines) ===== */
@@ -2222,7 +2223,7 @@ A['sn-per'] = (d) => { S.draft['sn-from'] = d.f; S.draft['sn-to'] = d.t; S.draft
 A['st-create'] = async (d) => {
   const ctid = $('#sn-ct').value; const ct = ctOf(ctid); const f = ($('#sn-from') || {}).value, t = ($('#sn-to') || {}).value;
   if (!ct || !f || !t) return toast('Chọn khách và kỳ (từ ngày, đến ngày)'); if (t < f) return toast('Đến ngày phải sau từ ngày');
-  const from = fromIso(f), to = fromIso(t); const useUts = !!($('#sn-uts') || {}).checked;
+  const from = fromIso(f), to = fromIso(t); const nd0 = attNeeds({ wf: d.id, contract: ctid, customerName: ctName(ct), code: (ct.cfg || {}).code || '' }); const useUts = !nd0.misa && !nd0.alloc;
   const dup = S.sts.find((s) => s.contract === ctid && s.from === f && s.to === t && s.status !== 'superseded'); if (dup) { toast('Kỳ này đã có bảng kê'); location.hash = '#st-' + dup.id; return; }
   const lbl = S.draft['sn-lbl'] || ''; const dot = /đợt 1/i.test(lbl) ? 1 : /đợt 2/i.test(lbl) ? 2 : 0;
   const ref2 = db.collection('statements').doc(rid());
@@ -3320,7 +3321,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-14';
+const PACK_VERSION = '2027-01-15';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
