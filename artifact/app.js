@@ -1056,7 +1056,7 @@ function vStNew(wid) {
   const allW = S.cts.filter((c) => c.wf === wid); const live = allW.filter((c) => c.status === 'active'); const nOff = allW.length - live.length;
   const snq = C.norm(S.draft['sn-q'] || ''); const ctKey = (c) => C.norm([ctName(c), (c.cfg || {}).code, (c.cfg || {}).utsCorpName, ((c.params || {}).so || {}).v, ((c.params || {}).mst || {}).v].filter(Boolean).join(' '));
   const act = live.filter((c) => !snq || ctKey(c).includes(snq)).sort((a, b) => ctName(a).localeCompare(ctName(b), 'vi'));
-  const ctid0 = dv('sn-ct', (act[0] || {}).id || ''); const ctid = act.some((c) => c.id === ctid0) ? ctid0 : (act[0] || {}).id || ''; if (ctid !== ctid0) S.draft['sn-ct'] = ctid; const ct = ctOf(ctid);
+  const ctid0 = dv('sn-ct', (live[0] || {}).id || ''); const ctid = live.some((c) => c.id === ctid0) ? ctid0 : (live.slice().sort((a, b) => ctName(a).localeCompare(ctName(b), 'vi'))[0] || {}).id || ''; if (ctid !== ctid0) S.draft['sn-ct'] = ctid; const ct = ctOf(ctid);
   const d = today(); const prev = new Date(d.getFullYear(), d.getMonth() - (d.getDate() <= 15 ? 1 : 0), 1);
   const mv = dv('sn-month', prev.getFullYear() + '-' + String(prev.getMonth() + 1).padStart(2, '0')); const [y, mo] = mv.split('-').map(Number); const last = new Date(y, mo, 0).getDate();
   const iso = (dd) => y + '-' + String(mo).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
@@ -1065,10 +1065,13 @@ function vStNew(wid) {
   const quick = [['Cả tháng', iso(1), iso(last)], ['Đợt 1 (1–15)', iso(1), iso(15)], ['Đợt 2 (16–' + last + ')', iso(16), iso(last)]];
   const cyc = (c) => c === 'D30' ? 'cả kỳ' : c === 'D151' ? 'đợt 1' : c === 'D152' ? 'đợt 2' : c || '';
   return '<div><span class="crumb"><a href="#wf-' + wid + '-bangke">' + esc(wf.name) + ' › Bảng kê</a></span><h1>Tạo bảng kê theo kỳ</h1><p class="sub">Chọn khách và kỳ (từ ngày – đến ngày). Dữ liệu vé máy bay và khách sạn lấy từ file bảng kê raw của Beautiful (hệ thống tự lấy, hoặc tải tay ở bước sau). Hoá đơn MISA (nếu khách cần) vẫn tải tay.</p></div>'
-    + '<section class="card" style="max-width:760px;gap:12px"><div class="col" style="gap:6px"><b class="small">Khách (hợp đồng đang hiệu lực)</b><input type="search" id="sn-q" data-lq2="1" placeholder="Tìm theo tên khách, số hợp đồng, MST" value="' + esc(S.draft['sn-q'] || '') + '" aria-label="Tìm khách">'
-      + (act.length ? '<select id="sn-ct" data-dk="sn-ct" aria-label="Khách" size="' + Math.min(8, Math.max(2, act.length)) + '">' + act.map((c) => '<option value="' + c.id + '"' + (ctid === c.id ? ' selected' : '') + '>' + esc(ctName(c)) + (((c.params || {}).so || {}).v ? ' · HĐ ' + esc(c.params.so.v) : '') + '</option>').join('') + '</select>' : '')
-      + '<span class="small muted">' + act.length + ' / ' + live.length + ' khách có hợp đồng đang hiệu lực' + (nOff ? ' · ' + nOff + ' hợp đồng chưa kích hoạt không hiện ở đây' : '') + '</span></div>'
-    + (act.length ? '' : '<div class="alert warn">' + (live.length ? 'Không có khách nào khớp "' + esc(S.draft['sn-q'] || '') + '".' : 'Chưa có hợp đồng nào đang hiệu lực. Hợp đồng phải qua duyệt và kích hoạt mới tạo được bảng kê.') + '</div>')
+    + '<section class="card" style="max-width:760px;gap:12px"><div class="col sn-wrap" style="gap:6px;position:relative"><b class="small">Khách (hợp đồng đang hiệu lực)</b><input type="hidden" id="sn-ct" value="' + esc(ctid) + '">'
+      + '<button type="button" class="combo" data-a="sn-open" aria-haspopup="listbox" aria-expanded="' + !!S.draft['sn-open'] + '" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border:1px solid var(--color-border-secondary);border-radius:8px;background:var(--color-surface-primary,#fff);cursor:pointer"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (ct ? esc(ctName(ct)) + (((ct.params || {}).so || {}).v ? ' <span class="muted">· HĐ ' + esc(ct.params.so.v) + '</span>' : '') : '<span class="muted">Chọn khách</span>') + '</span><span aria-hidden="true" style="font-size:12px">' + (S.draft['sn-open'] ? '▲' : '▼') + '</span></button>'
+      + (S.draft['sn-open'] ? '<div class="card" style="position:absolute;top:64px;left:0;right:0;z-index:30;padding:8px;gap:6px;box-shadow:0 8px 24px rgba(0,0,0,.12)"><input type="search" id="sn-q" data-lq2="1" placeholder="Tìm theo tên khách, số hợp đồng, MST" value="' + esc(S.draft['sn-q'] || '') + '" aria-label="Tìm khách" autofocus>'
+        + '<div role="listbox" style="max-height:260px;overflow:auto;display:flex;flex-direction:column">' + (act.length ? act.map((c) => '<button type="button" role="option" aria-selected="' + (ctid === c.id) + '" data-a="sn-pick" data-v="' + c.id + '" style="text-align:left;padding:8px 10px;border:0;border-radius:6px;cursor:pointer;background:' + (ctid === c.id ? 'var(--color-surface-accent,#e6f6f3)' : 'transparent') + '">' + esc(ctName(c)) + (((c.params || {}).so || {}).v ? ' <span class="small muted">· HĐ ' + esc(c.params.so.v) + '</span>' : '') + '</button>').join('') : '<span class="small muted" style="padding:8px">' + (live.length ? 'Không có khách nào khớp.' : 'Chưa có hợp đồng nào đang hiệu lực.') + '</span>') + '</div>'
+        + '<span class="small muted">' + act.length + ' / ' + live.length + ' khách có hợp đồng đang hiệu lực' + (nOff ? ' · ' + nOff + ' hợp đồng chưa kích hoạt không hiện ở đây' : '') + '</span></div>' : '')
+      + '</div>'
+    + (live.length ? '' : '<div class="alert warn">Chưa có hợp đồng nào đang hiệu lực. Hợp đồng phải qua duyệt và kích hoạt mới tạo được bảng kê.</div>')
     + '<div class="col" style="gap:6px"><b class="small">Kỳ của khách</b>' + (tm ? '<span class="small muted">Theo điều khoản trên back-office: ' + (tm.cycle === 'half_month' ? '2 đợt/tháng' : '1 kỳ/tháng') + ', bắt đầu ngày ' + tm.day + '; vé tính theo ' + (tm.flightBasis === 'booking_date' ? 'ngày đặt' : 'ngày bay') + ', khách sạn theo ' + (tm.hotelBasis === 'check_out_date' ? 'ngày trả phòng' : 'ngày đặt') + '.</span>' : '')
     + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted">Nhanh theo tháng</span><input type="month" id="sn-month" data-dk="sn-month" value="' + esc(mv) + '" style="width:auto">' + quick.map(([l, a, b]) => '<button class="btn sm ghost' + (f === a && t === b ? ' on' : '') + '" data-a="sn-per" data-f="' + a + '" data-t="' + b + '" data-l="' + esc(l + ' ' + mo + '/' + y) + '">' + esc(l) + '</button>').join('') + '</div>'
     + '<div class="g2"><label class="f">Từ ngày<input type="date" id="sn-from" data-dk="sn-from" value="' + esc(f) + '"></label><label class="f">Đến ngày<input type="date" id="sn-to" data-dk="sn-to" value="' + esc(t) + '"></label></div>'
@@ -2225,6 +2228,11 @@ A['uts-raw'] = async (d) => { const s = stOf(d.id);
     if (miss.length && (await ask('Chưa có ' + miss.join(' và '), 'Khách này cần ' + miss.join(' và ') + '. Tải ở bước 1 trước sẽ đầy đủ hơn. Vẫn lấy dữ liệu và dựng? (file phân bổ tải sau không cần dựng lại; hoá đơn MISA tải sau thì agent dựng lại) Ghi chú (không bắt buộc)', { btn: 'Vẫn dựng', optional: true })) == null) return; }
   if (s.build && Object.keys(s.rowNotes || {}).length && !(await ask('Lấy lại dữ liệu sẽ dựng lại bảng kê và xoá các xử lý dòng hiện có', 'Lý do', { btn: 'Lấy lại' }))) return; await utsFetchRaw(d.id); };
 /* kỳ của khách trên back-office, cho trang Tạo bảng kê */
+/* đóng ô chọn khách khi bấm ra ngoài hoặc Esc */
+document.addEventListener('click', (e) => { if (S.draft && S.draft['sn-open'] && !(e.target.closest && e.target.closest('.sn-wrap'))) { S.draft['sn-open'] = 0; render(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.draft && S.draft['sn-open']) { S.draft['sn-open'] = 0; render(); } });
+A['sn-open'] = () => { S.draft['sn-open'] = !S.draft['sn-open']; render(); if (S.draft['sn-open']) setTimeout(() => { const q = document.getElementById('sn-q'); if (q) q.focus(); }, 20); };
+A['sn-pick'] = (d) => { S.draft['sn-ct'] = d.v; S.draft['sn-open'] = 0; S.draft['sn-q'] = ''; render(); };
 A['sn-per'] = (d) => { S.draft['sn-from'] = d.f; S.draft['sn-to'] = d.t; S.draft['sn-lbl'] = d.l || ''; render(); };
 A['st-create'] = async (d) => {
   const ctid = ($('#sn-ct') || {}).value; const ct = ctOf(ctid); const f = ($('#sn-from') || {}).value, t = ($('#sn-to') || {}).value;
@@ -2387,7 +2395,19 @@ function relatedRows(raw, selIn, sel, data, from, to, rel) {
     wide[k].rows.forEach((o) => { if (inSet.has(o)) return; const c = String(o[kc] || '').trim(); const t = String(o['Trip ID'] || '').trim(); const byC = c && codes.has(c); const byT = rel.byTrip !== false && t && trips.has(t);
       if (byC || byT) data[k].push(tag(o, '__ngoaiKy', 'Ngày giao dịch ' + C.dstr(C.parseDate(o['Ngày giao dịch'])) + ' ngoài kỳ; cùng ' + (byC ? 'mã ' + c : 'chuyến ' + t) + ' với dòng trong kỳ')); }); });
 }
+/* khách giữ mọi dòng (hồ sơ khách ghi "không loại dòng nào", như VCB): không tự bỏ dòng 0 đ / cặp huỷ bù trừ */
+function keepAllOf(s, ct) { try { const cs = custSkillRef(s, { wf: wfOf(s.wf), ct: ct || ctOf(s.contract) || {} }); return !!(cs && cs.r && /không loại dòng nào/i.test(String(cs.r.content || ''))); } catch (e) { return false; } }
+/* quy tắc chung (22/12/2026): booking / vé huỷ bù trừ bằng 0 thì bỏ cả cặp; dòng khách sạn 0 đ (huỷ không phí) không đưa vào, trừ khách ở chung phòng;
+   huỷ có phí (tổng khác 0) giữ đủ 2 dòng. Kế hoạch agent thiếu thì máy tự thêm, trừ khách giữ mọi dòng (template.keepZero) */
+function planDefaults(plan, raw) {
+  const t = plan.template = plan.template || {}; if (t.keepZero) return;
+  const has = (k, c) => ((raw || {})[k] || []).some((o) => o[c] != null && o[c] !== '');
+  const hA = has('hotel', 'Thành tiền (đã VAT)') ? 'Thành tiền (đã VAT)' : 'Tổng thành tiền'; const fA = has('flight', 'Thành tiền') ? 'Thành tiền' : 'Tổng thành tiền';
+  const dn = Object.assign({}, t.dropNetZero || {}); if (!dn.hotel) dn.hotel = { amountColumn: hA, keyColumn: 'Mã giao dịch' }; if (!dn.flight) dn.flight = { amountColumn: fA, ticketColumn: 'Số vé', keyColumn: 'Mã giao dịch (Chiều đi)' }; t.dropNetZero = dn;
+  const dz = Object.assign({}, t.dropZero || {}); if (!dz.hotel) dz.hotel = { amountColumn: hA, keyColumn: 'Mã giao dịch' }; t.dropZero = dz;
+}
 async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
+  if (plan) planDefaults(plan, raw);
   /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
   /* raw lấy từ Beautiful theo đúng doanh nghiệp: mọi dòng đã là của khách, không lọc thêm theo tên công ty (tên trên Beautiful có thể khác tên pháp lý agent ghi) */
@@ -2434,7 +2454,7 @@ async function agentBuild(sid) {
       const txt = await ai(wf, m, conv.length === 1 ? prompt : conv, { tools });
       try { j = parseJSON(txt); } catch (e) { j = null; }
       if (!j || !j.plan) why = 'Câu trả lời chưa có JSON {"plan":…} đúng cú pháp.';
-      else { run = await planRun(raw, j.plan, fromIso(s.from), fromIso(s.to), infoOf(s, ct), tmpls, (s.misa || {}).rows, (s.alloc || {}).rows); const sm = run.summary;
+      else { if (keepAllOf(s, ct)) { j.plan.template = Object.assign({}, j.plan.template || {}, { keepZero: true }); } run = await planRun(raw, j.plan, fromIso(s.from), fromIso(s.to), infoOf(s, ct), tmpls, (s.misa || {}).rows, (s.alloc || {}).rows); const sm = run.summary;
         why = sm.errors.length ? 'Kế hoạch còn lỗi: ' + sm.errors.slice(0, 5).join('; ') : (!run.data.flight.length && !run.data.hotel.length) ? 'Kế hoạch không giữ dòng nào.' : ''; }
       if (!why) break;
       S.busy['build' + sid] = 'Agent đang sửa kế hoạch (lần ' + (round + 1) + ')…'; render();
@@ -2717,7 +2737,7 @@ async function buildFile(s, opt) {
     const data = { flight: L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) };
     if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     allocApply((s.alloc || {}).rows, data);
-    let out; const tp = s.plan.template || {};
+    let out; const tp0 = s.plan.template || {}; const pl2 = { template: Object.assign({}, tp0) }; if (!tp0.keepZero && keepAllOf(s, X.ct)) pl2.template.keepZero = true; planDefaults(pl2, data); const tp = pl2.template;
     if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const tp2 = opt && opt.forCustomer ? Object.assign({}, tp, { removeSheets: (tp.removeSheets || []).concat(tp.internalSheets || INTERNAL_SHEETS) }) : tp; const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp2, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); out = r.buf; }
     else { const book = C.renderBook(XLSX, tp, data, infoOf(s, X.ct)); if (book.errors.length) toast('Mẫu có lỗi: ' + book.errors[0]); out = XLSX.write(book.wb, { bookType: 'xlsx', type: 'array' }); }
     if (!(opt && opt.forCustomer)) out = await withWarnSheet(out, s, X);
@@ -3329,7 +3349,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-18';
+const PACK_VERSION = '2027-01-19';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');

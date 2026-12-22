@@ -74,15 +74,19 @@
       const re = new RegExp(na.match || 'thay đổi|đổi phòng|đổi loại|surcharge|gia hạn|phụ thu|hoàn|refund|hủy|huỷ', 'i');
       const money = na.sum || ['Thành tiền chưa VAT', 'VAT', 'Thành tiền', 'Thành tiền (đã VAT)', 'Phí dịch vụ chưa VAT', 'VAT phí dịch vụ', 'Tổng phí dịch vụ', 'Chiết khấu trước VAT', 'VAT chiết khấu', 'Tổng tiền chiết khấu', 'Tổng thành tiền', 'Cá nhân thanh toán'];
       const dkey = (v) => (C ? C.dkey(C.parseDate(v)) : 0); const has = (o) => o[money.find((c) => o[c] != null && o[c] !== '')] != null && money.some((c) => o[c] != null && o[c] !== '');
-      const gone = new Set();
+      const gone = new Set(); const merged = new Set();
       list.forEach((o, i) => { if (!re.test(String(o[nc] || '')) || !has(o)) return; const key = String(o[kc] || '').trim(); if (!key) return;
         const cand = list.filter((x) => x !== o && !gone.has(x) && String(x[kc] || '').trim() === key && !re.test(String(x[nc] || '')) && has(x) && dkey(x[dc]) <= dkey(o[dc]));
         if (!cand.length) return; const t = cand.sort((a, b) => dkey(b[dc]) - dkey(a[dc]))[0];
         money.forEach((c) => { if (o[c] != null && o[c] !== '') t[c] = Math.round(((+toNum(t[c]) || 0) + (+toNum(o[c]) || 0)) * 100) / 100; });
         /* thay đổi đêm lưu trú: số đêm của dòng gốc cộng/trừ số đêm của dòng điều chỉnh theo dấu tiền */
         const nn = na.nights === false ? null : (na.nights || { column: 'Số lượng đêm', match: 'đêm' }); if (nn && new RegExp(nn.match, 'i').test(String(o[nc] || '')) && toNum(o[nn.column])) { const amt = toNum(o[money.find((c) => toNum(o[c]))]); t[nn.column] = (toNum(t[nn.column]) || 0) + (amt < 0 ? -1 : 1) * toNum(o[nn.column]); }
-        gone.add(o); for (let j = i + 1; j < list.length && !has(list[j]) && String(list[j][kc] || '').trim() === key && String(list[j][nc] || '') === String(o[nc] || ''); j++) gone.add(list[j]); });
-      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Dòng điều chỉnh đã cộng vào dòng booking gốc'); out[k] = list.filter((o) => !gone.has(o)); });
+        gone.add(o); merged.add(t); for (let j = i + 1; j < list.length && !has(list[j]) && String(list[j][kc] || '').trim() === key && String(list[j][nc] || '') === String(o[nc] || ''); j++) gone.add(list[j]); });
+      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Dòng điều chỉnh đã cộng vào dòng booking gốc'); out[k] = list.filter((o) => !gone.has(o));
+      /* booking huỷ bù trừ hết (gộp xong bằng 0, không phát sinh phí huỷ): bỏ hẳn dòng và các khách đi kèm; còn phí huỷ (số ròng khác 0) thì giữ. na.keepZero: true để giữ */
+      if (!na.keepZero && !spec.keepZero && merged.size) { const tot = (o) => { const c = ['Tổng thành tiền', 'Thành tiền (đã VAT)', 'Thành tiền'].find((x) => o[x] != null && o[x] !== ''); return c ? toNum(o[c]) : null; };
+        const cur = out[k]; const z = new Set(); cur.forEach((o, i) => { if (!merged.has(o)) return; const v = tot(o); if (v == null || Math.abs(v) >= 1) return; z.add(o); const key = String(o[kc] || '').trim(); for (let j = i + 1; j < cur.length && !has(cur[j]) && String(cur[j][kc] || '').trim() === key; j++) z.add(cur[j]); });
+        if (z.size) { track(k, cur, cur.filter((o) => !z.has(o)), 'Booking huỷ bù trừ bằng 0 (không phát sinh phí huỷ)'); out[k] = cur.filter((o) => !z.has(o)); } } });
     ['flight', 'hotel'].forEach((k) => { const col = od[k]; if (!col) return; const n = (o) => { const v = toNum(o[col]); return v || 1e12; }; out[k] = (out[k] || []).map((o, i) => [o, i]).sort((a, b) => n(a[0]) - n(b[0]) || a[1] - b[1]).map((x) => x[0]); });
     ['flight', 'hotel'].forEach((k) => { const d = dr[k]; const list = out[k] || []; if (!d || !d.amountColumn) return;
       const empty = (o) => o[d.amountColumn] == null || o[d.amountColumn] === '';
