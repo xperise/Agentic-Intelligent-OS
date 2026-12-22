@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-22 — **Tạo bảng kê: chỉ khách có hợp đồng đang hiệu lực, có ô tìm** (bộ skill 2027-01-18): `vStNew` lọc `status === 'active'`, xếp theo tên, ô `#sn-q` tìm theo tên khách / tên Beautiful / số HĐ / MST, danh sách dạng hộp chọn hiện số HĐ, ghi số hợp đồng chưa kích hoạt bị ẩn; `st-create` chịu được khi không có khách nào.
 - 2026-12-22 — **Kế toán xoá được bảng kê** (bộ skill 2027-01-17): `canDelSt` = người thiết lập hoặc vai Kế toán (`acts(wf,'ketoan')`); kế toán bắt buộc ghi lý do, `notify` người thiết lập (kind `xoa_bang_ke`). Skill hướng dẫn, logic và SOP Kế toán cập nhật.
 - 2026-12-22 — **Sửa lỗi "Kế hoạch không giữ dòng nào… không có dòng nào khớp tên công ty"; thống nhất thuật ngữ "file bảng kê raw từ Beautiful"** (bộ skill 2027-01-16): `utsFetchRaw` đánh dấu `raw.uts`; `planRun` bỏ lọc `companies` khi raw lấy thẳng từ Beautiful theo doanh nghiệp (tên agent ghi theo pháp lý khác tên trên Beautiful, ví dụ Unicharm). Chữ trên giao diện, skill và SOP: "file gốc", "file raw", "dữ liệu / hệ thống Uts" → "file bảng kê raw (từ Beautiful)"; nút "Lấy file bảng kê raw từ Beautiful và dựng", "hoặc tải tay file bảng kê raw từ Beautiful".
 - 2026-12-22 — **Tạo bảng kê bỏ ô tick "Lấy dữ liệu từ Uts"** (bộ skill 2027-01-15): `st-create` tự lấy Uts và dựng khi khách không cần file kèm (`attNeeds`); khách cần file kèm thì dừng ở khung 2 bước. Trang tạo hiện ghi chú khách cần file gì.

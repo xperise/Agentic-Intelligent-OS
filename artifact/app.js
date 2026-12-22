@@ -1052,7 +1052,11 @@ function prcCard(s, X) {
 /* ================= bảng kê (chặng 3) ================= */
 function vStNew(wid) {
   const wf = wfOf(wid); if (!wf) return '<div class="alert warn">Không tìm thấy workflow.</div>';
-  const act = S.cts.filter((c) => c.wf === wid); const ctid = dv('sn-ct', (act[0] || {}).id || ''); const ct = ctOf(ctid) || act[0];
+  /* chỉ hợp đồng đang hiệu lực; ô tìm theo tên khách, tên lọc raw, số hợp đồng, MST */
+  const allW = S.cts.filter((c) => c.wf === wid); const live = allW.filter((c) => c.status === 'active'); const nOff = allW.length - live.length;
+  const snq = C.norm(S.draft['sn-q'] || ''); const ctKey = (c) => C.norm([ctName(c), (c.cfg || {}).code, (c.cfg || {}).utsCorpName, ((c.params || {}).so || {}).v, ((c.params || {}).mst || {}).v].filter(Boolean).join(' '));
+  const act = live.filter((c) => !snq || ctKey(c).includes(snq)).sort((a, b) => ctName(a).localeCompare(ctName(b), 'vi'));
+  const ctid0 = dv('sn-ct', (act[0] || {}).id || ''); const ctid = act.some((c) => c.id === ctid0) ? ctid0 : (act[0] || {}).id || ''; if (ctid !== ctid0) S.draft['sn-ct'] = ctid; const ct = ctOf(ctid);
   const d = today(); const prev = new Date(d.getFullYear(), d.getMonth() - (d.getDate() <= 15 ? 1 : 0), 1);
   const mv = dv('sn-month', prev.getFullYear() + '-' + String(prev.getMonth() + 1).padStart(2, '0')); const [y, mo] = mv.split('-').map(Number); const last = new Date(y, mo, 0).getDate();
   const iso = (dd) => y + '-' + String(mo).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
@@ -1061,8 +1065,10 @@ function vStNew(wid) {
   const quick = [['Cả tháng', iso(1), iso(last)], ['Đợt 1 (1–15)', iso(1), iso(15)], ['Đợt 2 (16–' + last + ')', iso(16), iso(last)]];
   const cyc = (c) => c === 'D30' ? 'cả kỳ' : c === 'D151' ? 'đợt 1' : c === 'D152' ? 'đợt 2' : c || '';
   return '<div><span class="crumb"><a href="#wf-' + wid + '-bangke">' + esc(wf.name) + ' › Bảng kê</a></span><h1>Tạo bảng kê theo kỳ</h1><p class="sub">Chọn khách và kỳ (từ ngày – đến ngày). Dữ liệu vé máy bay và khách sạn lấy từ file bảng kê raw của Beautiful (hệ thống tự lấy, hoặc tải tay ở bước sau). Hoá đơn MISA (nếu khách cần) vẫn tải tay.</p></div>'
-    + '<section class="card" style="max-width:760px;gap:12px"><label class="f">Khách (hợp đồng)<select id="sn-ct" data-dk="sn-ct">' + act.map((c) => '<option value="' + c.id + '"' + (ctid === c.id ? ' selected' : '') + '>' + esc(ctName(c)) + ' · ' + esc(ctStName(c)) + '</option>').join('') + '</select></label>'
-    + (act.length ? '' : '<div class="alert warn">Chưa có hợp đồng nào. Tải hợp đồng trước.</div>')
+    + '<section class="card" style="max-width:760px;gap:12px"><div class="col" style="gap:6px"><b class="small">Khách (hợp đồng đang hiệu lực)</b><input type="search" id="sn-q" data-lq2="1" placeholder="Tìm theo tên khách, số hợp đồng, MST" value="' + esc(S.draft['sn-q'] || '') + '" aria-label="Tìm khách">'
+      + (act.length ? '<select id="sn-ct" data-dk="sn-ct" aria-label="Khách" size="' + Math.min(8, Math.max(2, act.length)) + '">' + act.map((c) => '<option value="' + c.id + '"' + (ctid === c.id ? ' selected' : '') + '>' + esc(ctName(c)) + (((c.params || {}).so || {}).v ? ' · HĐ ' + esc(c.params.so.v) : '') + '</option>').join('') + '</select>' : '')
+      + '<span class="small muted">' + act.length + ' / ' + live.length + ' khách có hợp đồng đang hiệu lực' + (nOff ? ' · ' + nOff + ' hợp đồng chưa kích hoạt không hiện ở đây' : '') + '</span></div>'
+    + (act.length ? '' : '<div class="alert warn">' + (live.length ? 'Không có khách nào khớp "' + esc(S.draft['sn-q'] || '') + '".' : 'Chưa có hợp đồng nào đang hiệu lực. Hợp đồng phải qua duyệt và kích hoạt mới tạo được bảng kê.') + '</div>')
     + '<div class="col" style="gap:6px"><b class="small">Kỳ của khách</b>' + (tm ? '<span class="small muted">Theo điều khoản trên back-office: ' + (tm.cycle === 'half_month' ? '2 đợt/tháng' : '1 kỳ/tháng') + ', bắt đầu ngày ' + tm.day + '; vé tính theo ' + (tm.flightBasis === 'booking_date' ? 'ngày đặt' : 'ngày bay') + ', khách sạn theo ' + (tm.hotelBasis === 'check_out_date' ? 'ngày trả phòng' : 'ngày đặt') + '.</span>' : '')
     + '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted">Nhanh theo tháng</span><input type="month" id="sn-month" data-dk="sn-month" value="' + esc(mv) + '" style="width:auto">' + quick.map(([l, a, b]) => '<button class="btn sm ghost' + (f === a && t === b ? ' on' : '') + '" data-a="sn-per" data-f="' + a + '" data-t="' + b + '" data-l="' + esc(l + ' ' + mo + '/' + y) + '">' + esc(l) + '</button>').join('') + '</div>'
     + '<div class="g2"><label class="f">Từ ngày<input type="date" id="sn-from" data-dk="sn-from" value="' + esc(f) + '"></label><label class="f">Đến ngày<input type="date" id="sn-to" data-dk="sn-to" value="' + esc(t) + '"></label></div>'
@@ -2221,7 +2227,7 @@ A['uts-raw'] = async (d) => { const s = stOf(d.id);
 /* kỳ của khách trên back-office, cho trang Tạo bảng kê */
 A['sn-per'] = (d) => { S.draft['sn-from'] = d.f; S.draft['sn-to'] = d.t; S.draft['sn-lbl'] = d.l || ''; render(); };
 A['st-create'] = async (d) => {
-  const ctid = $('#sn-ct').value; const ct = ctOf(ctid); const f = ($('#sn-from') || {}).value, t = ($('#sn-to') || {}).value;
+  const ctid = ($('#sn-ct') || {}).value; const ct = ctOf(ctid); const f = ($('#sn-from') || {}).value, t = ($('#sn-to') || {}).value;
   if (!ct || !f || !t) return toast('Chọn khách và kỳ (từ ngày, đến ngày)'); if (t < f) return toast('Đến ngày phải sau từ ngày');
   const from = fromIso(f), to = fromIso(t); const nd0 = attNeeds({ wf: d.id, contract: ctid, customerName: ctName(ct), code: (ct.cfg || {}).code || '' }); const useUts = !nd0.misa && !nd0.alloc;
   const dup = S.sts.find((s) => s.contract === ctid && s.from === f && s.to === t && s.status !== 'superseded'); if (dup) { toast('Kỳ này đã có bảng kê'); location.hash = '#st-' + dup.id; return; }
@@ -3323,7 +3329,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-17';
+const PACK_VERSION = '2027-01-18';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
