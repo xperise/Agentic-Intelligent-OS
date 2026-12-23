@@ -3372,7 +3372,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-20';
+const PACK_VERSION = '2027-01-21';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -3658,7 +3658,7 @@ const CHAT_SUG = {
   _ap: ['Tóm tắt rủi ro của bảng kê này trước khi mình duyệt', 'Các dòng bị loại có lý do hợp lệ không?', 'Phòng ban nào chi nhiều nhất kỳ này?', 'Có gì khác thường so với hợp đồng không?'],
   _ct: ['Tham số nào độ tin cậy thấp, cần mình đối chiếu trang nào?', 'Kỳ bảng kê thực tế có khớp hợp đồng không?', 'Tóm tắt điều khoản thanh toán và thời hạn phản hồi', 'Định mức phòng theo chức danh là bao nhiêu?']
 };
-const TOOL_VI = { tim_dong: 'tìm dòng', xem_dong: 'xem dòng', tong_theo: 'cộng theo nhóm', xem_kiem_tra: 'xem máy kiểm', xem_raw: 'xem raw', dem_gia_tri: 'đếm giá trị raw', xem_dong_raw: 'xem dòng raw', xem_mau: 'xem file mẫu', chay_thu: 'chạy thử kế hoạch' };
+const TOOL_VI = { sua_tham_so: 'sửa tham số hợp đồng', tim_dong: 'tìm dòng', xem_dong: 'xem dòng', tong_theo: 'cộng theo nhóm', xem_kiem_tra: 'xem máy kiểm', xem_raw: 'xem raw', dem_gia_tri: 'đếm giá trị raw', xem_dong_raw: 'xem dòng raw', xem_mau: 'xem file mẫu', chay_thu: 'chạy thử kế hoạch' };
 const fmtMd = (t) => esc(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<span class="mono">$1</span>').replace(/\n/g, '<br>');
 function chatCtx() {
   const [r, id] = route(); if (!S.me || !id) return null;
@@ -3695,6 +3695,30 @@ function stChatContext(c) {
   L.push(S.raw[c.id] ? 'File bảng kê raw của kỳ đang mở trong phiên: tra được bằng các công cụ xem_raw, dem_gia_tri, xem_dong_raw.' : 'File bảng kê raw không mở trong phiên này: chỉ tra được các dòng đã dựng. Muốn so với raw thì người tải lại raw.');
   return L.join('\n');
 }
+/* chat trên hợp đồng: agent sửa thẳng tham số khi người dùng yêu cầu (người có quyền sửa hợp đồng lúc này), ghi lịch sử, thẻ có nút Hoàn tác */
+function ctCanEdit(ct) { const wf = wfOf(ct.wf); if (!wf) return false; const kt = acts(wf, ctPrep(wf)) && ['new', 'draft', 'returned', 'extracting'].includes(ct.status); const hod = acts(wf, ctRole(wf)) && ct.status === 'submitted'; const ad = acts(wf, 'admin') && !!ct.fileName && ct.status !== 'new'; return kt || hod || ad; }
+function ctChatTools(c, acts2) {
+  return [{ name: 'sua_tham_so', description: 'Sửa trực tiếp giá trị tham số hợp đồng đang mở khi người dùng yêu cầu rõ (ví dụ "lấy 2 ngày, cập nhật giúp"). Gọi ngay, không hỏi lại; diễn giải đúng ý người dùng, ghi giá trị ngắn gọn như các tham số khác. tham_so là tên tham số đúng như trong dữ liệu (hoặc id). Tham số chưa có ở nhóm "Giá và chính sách công tác" thì đặt tao_moi = true để thêm trường mới. Không dùng cho biểu phí dịch vụ & chiết khấu (người sửa ở thẻ Phí dịch vụ & chiết khấu).',
+    inputSchema: { type: 'object', properties: { cac_muc: { type: 'array', items: { type: 'object', properties: { tham_so: { type: 'string' }, gia_tri: { type: 'string' }, ly_do: { type: 'string' }, tao_moi: { type: 'boolean' } }, required: ['tham_so', 'gia_tri'] } } }, required: ['cac_muc'] },
+    execute: async (x) => {
+      const ct = ctOf(c.id); if (!ct) return { error: 'Không thấy hợp đồng' };
+      if (!ctCanEdit(ct)) return { error: 'Người đang chat không có quyền sửa hợp đồng ở trạng thái "' + (ctStName(ct) || ct.status) + '". Nói họ chuyển vai (Đang xem như) sang vai được sửa, hoặc nhờ người giữ vai đó.' };
+      const P = Object.assign({}, ct.params || {}); let policy = Array.isArray(ct.policy) ? ct.policy.slice() : null; const list = ctList(ct); const done = []; const miss = [];
+      for (const m of (x.cac_muc || []).slice(0, 20)) {
+        const q = C.norm(m.tham_so || ''); let p = list.find((y) => y.id === m.tham_so) || list.find((y) => C.norm(y.k) === q) || list.find((y) => q && (C.norm(y.k).includes(q) || q.includes(C.norm(y.k))));
+        if (!p && m.tao_moi) { const id = 'pol_' + q.replace(/[^a-z0-9]+/g, '_').slice(0, 40); if (!policy) policy = ctPolicy(ct).map(([pid, k, t, src]) => ({ id: pid, k, t, src })); if (!policy.some((y) => y.id === id)) policy.push({ id, k: String(m.tham_so).slice(0, 80), t: 'text', src: 'ai' }); p = { id, k: String(m.tham_so).slice(0, 80) }; }
+        if (!p) { miss.push(m.tham_so); continue; }
+        const old = P[p.id] || {}; const v = String(m.gia_tri == null ? '' : m.gia_tri).slice(0, 500);
+        done.push({ id: p.id, k: p.k, a: old.v == null ? '' : String(old.v), b: v, why: String(m.ly_do || '').slice(0, 200), prev: old });
+        P[p.id] = Object.assign({}, old, { v, ok: true, editedFrom: old.editedFrom != null ? old.editedFrom : (old.v != null ? old.v : ''), editedBy: S.me.id, editedAt: nowISO(), viaChat: true });
+      }
+      if (!done.length) return { error: 'Không tìm thấy tham số: ' + miss.join(', ') + '. Dùng đúng tên trong dữ liệu, hoặc tao_moi = true để thêm trường mới.' };
+      const up = { params: P, custName: (P.ten || {}).v || ct.custName || '', history: pushHist(ct.history, 'sửa tham số qua chat với agent', done.map((d) => d.k + ': ' + (d.a || '—') + ' → ' + d.b).join('; ')) }; if (policy) up.policy = policy;
+      await save('contracts/' + ct.id, up, true); logEv(ct.wf, 'sửa tham số hợp đồng qua chat', ctName(ct) + ': ' + done.map((d) => d.k + ' → ' + d.b).join('; '), ct.id);
+      acts2.push({ t: 'ctedit', id: ct.id, items: done.map((d) => ({ id: d.id, k: d.k, a: d.a, b: d.b, why: d.why, prev: d.prev })) });
+      return { ok: true, da_sua: done.map((d) => d.k + ': ' + (d.a || '—') + ' → ' + d.b), khong_thay: miss };
+    } }];
+}
 function stChatTools(c) {
   const s = stOf(c.id); const X = stState(s); const out = [];
   if (!X.empty) {
@@ -3723,7 +3747,8 @@ function ctChatContext(c) {
     + 'Tham số (giá trị, trang, câu trích, độ tin cậy 0–1, giá trị agent đọc trước khi người sửa): ' + JSON.stringify(Object.fromEntries(ctList(ct).map((p) => { const x = P[p.id]; return [p.k, x ? { v: x.v, trang: x.page, trich: x.quote, tinCay: x.c, suaTu: x.editedFrom, nguon: x.src } : 'chưa có']; }))) + '\n'
     + 'Cách dựng bảng kê: ' + JSON.stringify(ct.cfg || {}) + (ct.review ? '\nAgent duyệt đã nhận xét: ' + ct.review.text : '') + (ct.returnNote ? '\nLý do bị trả về: ' + ct.returnNote : '')
     + '\nLịch sử: ' + ((ct.history || []).slice(-10).map((h) => (RNAME[h.role] || '') + ' ' + h.act + (h.note ? ': ' + h.note : '')).join('; ') || 'chưa có')
-    + '\nBản PDF không gửi kèm trong chat: trả lời từ câu trích và số trang ở trên, cần đọc lại thì đề nghị người bấm "Cho agent đọc lại" hoặc mở trang đó.';
+    + '\nBản PDF không gửi kèm trong chat: trả lời từ câu trích và số trang ở trên, cần đọc lại thì đề nghị người bấm "Cho agent đọc lại" hoặc mở trang đó.'
+    + '\nSửa tham số: ' + (ctCanEdit(ct) ? 'người đang chat ĐƯỢC sửa hợp đồng này. Khi họ chốt một giá trị hoặc bảo cập nhật, gọi ngay công cụ sua_tham_so (không bảo họ tự sửa), rồi báo đã sửa gì; còn điểm nào chưa rõ thì hỏi tiếp từng điểm, chốt điểm nào sửa điểm đó. Sửa xong nhắc họ bấm Nộp khi đủ.' : 'người đang chat KHÔNG được sửa hợp đồng ở trạng thái này; chỉ giải thích và nói ai sửa được.');
 }
 const chatSys = (c, A, sk, ctxText) => sk.text + CHAT_COACH + 'Bạn là ' + A.name + ', agent hỗ trợ vai trò ' + (RNAME[c.role] || c.role) + ' trong workflow "' + c.wf.name + '". Người đang chat: ' + ((S.me && S.me.name) || 'thành viên') + ', đang làm việc với ' + c.title + '.\n'
   + 'Cách trả lời: tiếng Việt, ngắn, đi thẳng vào câu hỏi. Chỉ dựa trên dữ liệu dưới đây và kết quả công cụ; cần số liệu thì gọi công cụ, không ước đoán, không bịa. Nhắc đúng mã dòng (f12, h3) để người tìm trên màn. Bạn KHÔNG sửa được dữ liệu: khi nên loại, giữ dòng, xác nhận cảnh báo, dựng lại hay trả về, nói rõ người bấm nút nào trên màn (Loại, Giữ, Xác nhận đã xem, Cho agent dựng lại, Trả về Kế toán…). Quyết định là của người. Ngoài phạm vi màn này thì nói không có dữ liệu.\n'
@@ -3747,7 +3772,7 @@ async function chatSend(text) {
   try {
     const sk = skillBlockStep(A.AG, A.kinds, stepSkills(c.wf, A.pred), c.kind === 'st' ? [stOf(c.id).customerName, stOf(c.id).code].filter(Boolean).join(' ') : ctName(ctOf(c.id)));
     const ctxText = c.kind === 'st' ? stChatContext(c) : ctChatContext(c);
-    const tools = (c.kind === 'st' ? stChatTools(c) : []).concat(genTools(acts, c)).map((t) => Object.assign({}, t, { execute: async (a) => { used.push(t.name); S.busy.chat = 'Agent đang tra: ' + (TOOL_VI[t.name] || t.name) + ' (' + used.length + ')'; const lab = $('#chat-busy'); if (lab) lab.textContent = S.busy.chat; return t.execute(a || {}); } }));
+    const tools = (c.kind === 'st' ? stChatTools(c) : ctChatTools(c, acts)).concat(genTools(acts, c)).map((t) => Object.assign({}, t, { execute: async (a) => { used.push(t.name); S.busy.chat = 'Agent đang tra: ' + (TOOL_VI[t.name] || t.name) + ' (' + used.length + ')'; const lab = $('#chat-busy'); if (lab) lab.textContent = S.busy.chat; return t.execute(a || {}); } }));
     let hist = st.msgs.filter((m) => !m.err).slice(-16); while (hist.length && hist[0].r !== 'u') hist.shift();
     const conv = []; hist.forEach((m) => { const role = m.r === 'u' ? 'user' : 'assistant'; const tx = m.t + (m.ctx || ''); const last = conv[conv.length - 1]; if (last && last.role === role) last.content += '\n\n' + tx; else conv.push({ role, content: tx }); });
     conv[0] = { role: 'user', content: chatSys(c, A, sk, ctxText) + '\n\n=== Cuộc trò chuyện ===\n' + conv[0].content };
@@ -3903,6 +3928,7 @@ function genCard(k, mi, ai2, x) {
   const skip = '<button class="btn sm ghost" data-a="ga-skip"' + dd + '>Bỏ qua</button>';
   if (x.t === 'sk2') { const kk = S.skills.find((y) => y.id === x.id); const can = canSkill(kk); return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid var(--color-action-accent-primary)"><span class="small"><b>Đề xuất cập nhật skill</b> · <a href="#skill-' + esc(x.id) + '">' + esc(x.label) + '</a></span>' + (x.interp ? '<div class="small" style="background:var(--color-surface-secondary);border-radius:8px;padding:8px 10px"><b>Agent hiểu ý bạn và sẽ ghi vào skill:</b><div style="white-space:pre-wrap;margin-top:4px">' + esc(x.interp) + '</div></div>' : '') + '<span class="small muted">' + esc(x.note) + '</span><details><summary class="small">Xem toàn bộ hướng dẫn mới</summary><div class="small" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:6px">' + esc(x.instructions) + '</div></details>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm pri" data-a="ga-do"' + dd + '>' + (can ? 'Đúng ý, áp dụng vào skill' : 'Đúng ý, gửi người phụ trách duyệt') + '</button>' + skip + '<span class="small muted">Chưa đúng ý thì nhắn lại cho agent sửa.</span></div>') + '</div>'; }
   if (x.t === 'rule') { const w = wfOf(x.wf); const can = isAdmin(w); return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid var(--color-action-accent-primary)"><span class="small"><b>Đề xuất quy tắc</b> · workflow ' + esc(x.label) + '</span><span class="small">"' + esc(x.text) + '"</span><span class="small muted">' + esc(x.note) + '</span>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm pri" data-a="ga-do"' + dd + '>' + (can ? 'Thêm vào quy tắc' : 'Gửi người thiết lập') + '</button>' + skip + '</div>') + '</div>'; }
+  if (x.t === 'ctedit') return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid var(--color-action-accent-primary)"><span class="small"><b>Đã sửa ' + x.items.length + ' tham số</b> · <a href="#ct-' + esc(x.id) + '" data-a="ct-goto" data-id="' + esc(x.id) + '" data-v="ctp-' + esc(x.id) + '">Xem trong bảng tham số</a></span>' + x.items.map((i) => '<span class="small">' + esc(i.k) + ': <span class="muted" style="text-decoration:line-through">' + esc(i.a || '—') + '</span> → <b>' + esc(i.b) + '</b>' + (i.why ? ' <span class="muted">(' + esc(i.why) + ')</span>' : '') + '</span>').join('') + (x.done ? done : '<div class="row" style="gap:6px"><button class="btn sm ghost" data-a="ga-do"' + dd + '>Hoàn tác</button></div>') + '</div>';
   if (x.t === 'nav') return '<div class="row" style="gap:8px;align-items:center"><a class="btn sm pri" href="' + esc(x.href) + '">' + esc(x.label) + '</a>' + (x.note ? '<span class="small muted">' + esc(x.note) + '</span>' : '') + '</div>';
   return '';
 }
@@ -3914,6 +3940,9 @@ A['ga-do'] = async (d) => {
   if (x.t === 'sk2') { const k = S.skills.find((y) => y.id === x.id); if (!k) return toast('Skill không còn');
     if (canSkill(k)) { const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: x.instructions, examples: cv.examples || [], ref: cv.ref || '', refs: refsOf(k, cv), note: 'Từ chat: ' + x.note, at: nowISO(), by: S.me.id }; const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length > 240000) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); logEv('', 'cập nhật skill từ chat v' + n, k.name + ' · ' + x.note); toast('Đã lưu ' + k.name + ' v' + n); return gaMark(d, 'Đã áp dụng thành v' + n + ' · ' + tshow(nowISO())); }
     const p = { id: rid(), at: nowISO(), by: S.me.id, agentId: null, agentName: 'chat', base: k.current, instructions: x.instructions, note: x.note, status: 'pending' }; await save('skills/' + k.id, { proposals: (k.proposals || []).filter((q) => q.status === 'pending').slice(-9).concat([p]) }, true); notify([k.owner], { kind: 'skill_nhap', t: pname(S.me.id) + ' đề xuất cập nhật skill ' + k.name, href: '#skill-' + k.id }); return gaMark(d, 'Đã gửi ' + pname(k.owner) + ' duyệt'); }
+  if (x.t === 'ctedit') { const ct = ctOf(x.id); if (!ct) return toast('Không thấy hợp đồng'); if (!ctCanEdit(ct)) return toast('Bạn không có quyền sửa hợp đồng ở trạng thái này');
+    const P = Object.assign({}, ct.params || {}); x.items.forEach((i) => { if (i.prev && Object.keys(i.prev).length) P[i.id] = i.prev; else delete P[i.id]; });
+    await save('contracts/' + ct.id, { params: P, history: pushHist(ct.history, 'hoàn tác sửa tham số qua chat', x.items.map((i) => i.k + ' → ' + (i.a || '—')).join('; ')) }, true); return gaMark(d, 'Đã hoàn tác, giá trị trở lại như trước'); }
   if (x.t === 'rule') { const w = wfOf(x.wf); if (!w) return toast('Không thấy workflow');
     if (isAdmin(w)) { const r = Object.assign({}, w.rules || {}); r.soft = (r.soft || []).concat([x.text]); await save('workflows/' + w.id, { rules: r }, true); logEv(w.id, 'thêm quy tắc từ chat', x.text); return gaMark(d, 'Đã thêm vào quy tắc workflow ' + w.name); }
     notify((w.admins || [w.createdBy]).filter(Boolean), { kind: 'quy_tac', wf: w.id, t: pname(S.me.id) + ' đề xuất quy tắc: ' + x.text, href: '#wf-' + w.id + '-caidat' }); return gaMark(d, 'Đã gửi người thiết lập'); }
