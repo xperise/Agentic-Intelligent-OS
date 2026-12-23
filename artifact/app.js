@@ -3441,7 +3441,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-22';
+const PACK_VERSION = '2027-01-23';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -5302,8 +5302,10 @@ const PRC_RULE = '\nfees: phí dịch vụ ĐÃ GỒM VAT. unit pct = % giá tr�
 /* gộp kết quả agent vào bản nháp: chỉ điền ô trống, trừ khi lấy từ phụ lục (force) */
 function prcMerge(w, j, src, force) {
   let n = 0; const empty = (v) => v == null || v === ''; const cite = (x) => (src || '') + (x.page ? ' tr ' + x.page : '') + (x.quote ? ': “' + String(x.quote).slice(0, 140) + '”' : '');
+  /* hợp đồng tách vùng mà cấu hình chưa tách: dòng chung vé quốc tế cũ có thể gộp sai mức, lấy theo agent đọc (ghi đè), rồi điền các vùng */
+  const split = Object.values((j || {}).regions || {}).some((r) => r && r.val != null) && !Object.values(w.regions || {}).some((r) => String((r || {}).val || '').trim());
   PRC_FEES.forEach(([fk]) => { const f = ((j || {}).fees || {})[fk]; if (!f || f.val == null) return; const t = w.fees[fk];
-    if (force || empty(t.val)) { t.unit = f.unit === 'pct' ? 'pct' : 'vnd'; t.val = t.unit === 'vnd' ? vnd(+f.val) : String(f.val).replace('.', ','); if (f.basis) t.basis = f.basis === 'booking' ? 'booking' : 'ticket'; if (f.vat != null) t.vat = String(f.vat); n++; if (f.quote || f.page) (w.src = w.src || {})[fk] = cite(f); } });
+    if (force || empty(t.val) || (split && (fk === 'vmb_sea' || fk === 'vmb_euro'))) { t.unit = f.unit === 'pct' ? 'pct' : 'vnd'; t.val = t.unit === 'vnd' ? vnd(+f.val) : String(f.val).replace('.', ','); if (f.basis) t.basis = f.basis === 'booking' ? 'booking' : 'ticket'; if (f.vat != null) t.vat = String(f.vat); n++; if (f.quote || f.page) (w.src = w.src || {})[fk] = cite(f); } });
   /* mức riêng theo vùng của vé quốc tế (hợp đồng tách vùng): mở phần "Tách riêng từng vùng" */
   Object.entries((j || {}).regions || {}).forEach(([k, r]) => { if (!r || r.val == null || !PRC_REGIONS.some((x) => x[0] === k)) return; w.regions = w.regions || {}; const t = w.regions[k] = w.regions[k] || { val: '', vat: '' }; if (force || empty(t.val)) { t.val = r.val >= 1000 ? vnd(+r.val) : String(r.val).replace('.', ','); if (r.vat != null) t.vat = String(r.vat); n++; w.__regOpen = 1; } });
   ((j || {}).groups || []).forEach((g) => { if (!g || !Array.isArray(g.svcs)) return; const svcs = g.svcs.filter((s) => PRC_SVC.some((x) => x[0] === s)); if (!svcs.length) return;
@@ -5340,7 +5342,7 @@ A['prc-ai'] = async (d) => {
       got += prcMerge(w, parseJSON(await ai(wf, MODELS[1], 'Từ tham số đã trích của hợp đồng du lịch công tác dưới đây, điền phí dịch vụ và chiết khấu của khách. Chỉ lấy điều đã nêu, không bịa.\n' + lines + '\n\nTrả JSON: ' + PRC_JSON + PRC_RULE)), 'Tham số hợp đồng', false);
     }
     const srcTxt = Object.values(w.src || {}); if (srcTxt.length && !String(w.note || '').trim()) w.note = 'Agent đọc lại hợp đồng ' + new Date().toLocaleDateString('vi-VN') + ': ' + srcTxt.slice(0, 3).join(' · ');
-    Object.keys(S.draft).forEach((k) => { if ((/^prf-/.test(k) || /^prg-/.test(k)) && k.indexOf('-' + d.id + '-') > 0 || k === 'prc-note-' + d.id) delete S.draft[k]; }); S.draft['prc-' + d.id] = w; S.draft['prc-ed-' + d.id] = 1;
+    Object.keys(S.draft).forEach((k) => { if ((/^prf-/.test(k) || /^prg-/.test(k) || /^prr-/.test(k)) && k.indexOf('-' + d.id + '-') > 0 || k === 'prc-note-' + d.id) delete S.draft[k]; }); S.draft['prc-' + d.id] = w; S.draft['prc-ed-' + d.id] = 1; if (w.__regOpen) S.draft['prc-reg-' + d.id] = 1;
     toast(JSON.stringify(prcClean(w)) !== before ? 'Agent đã điền ' + got + ' mục' + (read ? ' sau khi đọc ' + read + ' trang' : '') + '. Đọc lại rồi bấm Lưu.' : 'Agent không thấy thêm phí dịch vụ hay chiết khấu nào' + (read ? ' trong ' + read + ' trang' : '') + '. Điền tay nếu đã thoả thuận ngoài hợp đồng.');
   } catch (e) { toast(e.message); } finally { S.busy['prc' + d.id] = 0; render(); }
 };
