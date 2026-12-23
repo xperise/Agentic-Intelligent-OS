@@ -692,7 +692,7 @@ function vContract(id) {
     left = '<section class="card" id="ctp-' + id + '"><div class="row"><h2>Tham số hợp đồng</h2>' + (hod ? (() => { const B = pdBulk(ct); return B.ok.length || B.warn.length || B.block.length ? '<span class="sp"></span>' + (B.ok.length ? '<button class="btn sm" data-a="pdec-bulk" data-id="' + id + '" data-v="ok" title="Các tham số có giá trị, agent không gắn cờ hoặc báo khớp, chưa quyết">Duyệt hàng loạt ' + B.ok.length + ' mục khớp</button>' : '') + (B.warn.length ? '<button class="btn sm" data-a="pdec-bulk" data-id="' + id + '" data-v="warn" title="Ghi một lý do chung cho các mục">Duyệt ' + B.warn.length + ' mục lưu ý</button>' : '') + (B.block.length ? '<button class="btn sm" data-a="pdec-bulk" data-id="' + id + '" data-v="block" title="Ghi một lý do chung, bắt buộc">Duyệt ' + B.block.length + ' mục cần quyết định</button>' : '') : ''; })() : '') + (kt ? '<button class="btn ai sp" data-a="extract" data-id="' + id + '"' + (S.busy['ex' + id] || !pdf ? ' disabled' : '') + '>' + ic('spark', 's') + '' + (S.busy['ex' + id] ? esc(S.busy['ex' + id]) : (Object.keys(P).length ? 'Cho agent đọc lại' : 'Cho agent đọc hợp đồng')) + '</button>' : '') + '</div>'
       + (!pdf && kt ? '<div class="alert">Tệp PDF chưa mở trong phiên này. <button class="btn sm" data-a="reopen" data-id="' + id + '">Mở lại tệp đã lưu</button> hoặc <label class="btn sm" for="ctfile2">chọn lại tệp</label><input type="file" id="ctfile2" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></div>' : '')
       + '<div class="tw" style="max-height:max(360px,calc(100vh - 300px));overflow:auto"><table>' + (showAg ? '<thead><tr><th>Tham số</th><th>Giá trị</th><th>Trang</th><th>Tin cậy</th><th>Agent</th>' + (hod ? '<th>Quyết định</th>' : '') + '</tr></thead>' : '') + '<tbody>' + groups + '</tbody></table></div></section>'
-      ; dung = '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file bảng kê raw<small>Dùng để lọc dòng của khách</small>' + (ed ? '<input type="text" id="cf-code" data-dk="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '">' : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
+      ; dung = '<section class="card"><h2>Cách dựng bảng kê cho khách này</h2><div class="g2"><label class="f">Tên công ty trong file bảng kê raw<small>Dùng để lọc dòng của khách</small>' + (ed ? '<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" id="cf-code" data-dk="cf-code" value="' + esc(dv('cf-code', cfg.code || '')) + '" style="flex:1"><button type="button" class="btn sm" data-a="corp-find" data-id="' + id + '"' + (S.busy['cf' + id] ? ' disabled' : '') + ' title="Tra tên doanh nghiệp trên Beautiful theo tên trong hợp đồng">' + (S.busy['cf' + id] ? 'Đang tra…' : 'Tra trên Beautiful') + '</button></div>' + (cfg.utsCorpName && C.norm(cfg.utsCorpName) === C.norm(dv('cf-code', cfg.code || '')) ? '<small style="color:var(--color-action-accent-primary)">Khớp doanh nghiệp trên Beautiful</small>' : '') : '<b>' + esc(cfg.code || '') + '</b>') + '</label>'
       + '<label class="f">Kỳ bảng kê thực tế<small>Hợp đồng ghi: ' + esc((P.kybangke || {}).v || '—') + '</small><select id="cf-split" data-dk="cf-split"' + (ed ? '' : ' disabled') + '><option value="2"' + (String(dv('cf-split', cfg.split === 1 ? '1' : '2')) !== '1' ? ' selected' : '') + '>2 đợt/tháng (1–15, 16–cuối tháng)</option><option value="1"' + (String(dv('cf-split', cfg.split === 1 ? '1' : '2')) === '1' ? ' selected' : '') + '>1 đợt/tháng</option></select></label>'
       + '<label class="f">Vé máy bay lấy theo<select id="cf-fby" data-dk="cf-fby"' + (ed ? '' : ' disabled') + '><option' + (dv('cf-fby', cfg.flightBy || 'Ngày giao dịch') !== 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày giao dịch</option><option' + (dv('cf-fby', cfg.flightBy || '') === 'Ngày checkin/Ngày đi' ? ' selected' : '') + '>Ngày checkin/Ngày đi</option></select></label>'
       + '<label class="f">Phòng khách sạn lấy theo<select id="cf-hby" data-dk="cf-hby"' + (ed ? '' : ' disabled') + '><option' + (dv('cf-hby', cfg.hotelBy || '') !== 'Ngày giao dịch' ? ' selected' : '') + '>Ngày checkout/Ngày về</option><option' + (dv('cf-hby', cfg.hotelBy || '') === 'Ngày giao dịch' ? ' selected' : '') + '>Ngày giao dịch</option></select></label></div>'
@@ -1873,6 +1873,12 @@ A['row-edit'] = (d) => {
 };
 A.agt = (d) => { S.draft['agt-' + d.id] = d.v; render(); };
 A.ctt = (d) => { S.draft['ctt-' + d.id] = d.v; render(); };
+/* tra tên doanh nghiệp trên Beautiful theo tên trong hợp đồng, điền vào "Tên công ty trong file bảng kê raw" (bấm Lưu cách dựng để lưu) */
+A['corp-find'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; S.busy['cf' + d.id] = 1; render();
+  try { const row = await utsFindCorp(ctName(ct) || ((ct.params || {}).ten || {}).v || ''); if (!row) { toast('Không thấy doanh nghiệp này trên Beautiful. Điền tay đúng tên như trên Beautiful.'); return; }
+    S.draft['cf-code'] = row.corporateName; await save('contracts/' + ct.id, { cfg: Object.assign({}, ct.cfg || {}, { utsCorpId: row.corporateId, utsCorpName: row.corporateName, utsTerms: { cycle: row.statementCycle, day: row.statementDay, hotelBasis: row.hotelDateBasis, flightBasis: row.flightDateBasis } }) }, true);
+    toast('Trên Beautiful: ' + row.corporateName + '. Bấm "Lưu cách dựng" để lưu tên này.'); }
+  catch (e) { toast(e.message || 'Chưa tra được Beautiful'); } finally { S.busy['cf' + d.id] = 0; render(); } };
 /* hợp đồng bị trả về: chuyển về tab Tham số & phí rồi cuộn tới bảng cần sửa */
 A['ct-goto'] = (d) => { S.draft['ctt-' + d.id] = 'thamso'; render(); setTimeout(() => { const el = document.getElementById(d.v); if (el) { el.scrollIntoView({ block: 'start' }); const tr = el.querySelector('tr[style*="warning"]'); if (tr) tr.scrollIntoView({ block: 'center' }); const f = (tr && tr.querySelector('input')) || el.querySelector('input'); if (f) f.focus({ preventScroll: true }); } }, 60); };
 /* tham số có được lý do trả về (agent sàng lọc hoặc người duyệt) nhắc tới không: ≥ 60% từ của tên tham số nằm trong cùng một ý */
@@ -2035,7 +2041,8 @@ A.extract = async (d) => {
       await save('contracts/' + ct.id, { params: found, policy: pol }, true);
     }
     const code = (S.draft['cf-code'] || (ct.cfg || {}).code || '');
-    const cfg = Object.assign({}, ct.cfg || {}); if (!code && found.ten) cfg.code = guessCode(found.ten.v);
+    const cfg = Object.assign({}, ct.cfg || {}); if (!code && found.ten) { let row = null; try { row = await utsFindCorp(found.ten.v); } catch (e) { row = null; }
+      if (row) Object.assign(cfg, { code: row.corporateName, utsCorpId: row.corporateId, utsCorpName: row.corporateName, utsTerms: { cycle: row.statementCycle, day: row.statementDay, hotelBasis: row.hotelDateBasis, flightBasis: row.flightDateBasis } }); else cfg.code = guessCode(found.ten.v); }
     if (found.ten && found.ten.src !== 'nguoi' && cleanName(found.ten.v) && cleanName(found.ten.v) !== found.ten.v) found.ten = Object.assign({}, found.ten, { v: cleanName(found.ten.v) });
     const upX = { params: found, policy: pol, status: 'draft', cfg, custName: found.ten ? cleanName(found.ten.v) : '', history: pushHist(ct.history, 'agent trích tham số', Object.keys(found).length + ' tham số' + (pGot ? ' · ' + pGot + ' mục phí dịch vụ, chiết khấu' : '') + ' · ' + m.name) };
     if (pGot) { const srcTxt = Object.values(pw.src || {}); if (srcTxt.length && !String(pw.note || '').trim()) pw.note = 'Agent điền khi đọc hợp đồng ' + new Date().toLocaleDateString('vi-VN') + ': ' + srcTxt.slice(0, 3).join(' · '); const po = prcClean(pw); po.at = nowISO(); po.by = S.me.id; po.ai = true; upX.pricing = po; prcClear(ct.id); }
@@ -2043,7 +2050,22 @@ A.extract = async (d) => {
     logEv(ct.wf, 'agent đọc hợp đồng', Object.keys(found).length + ' tham số', ct.id);
   } finally { S.busy['ex' + d.id] = 0; const c2 = ctOf(d.id); if (c2 && c2.status === 'extracting') save('contracts/' + ct.id, { status: 'draft' }, true).catch(() => {}); render(); }
 };
-const guessCode = (ten0) => { const ten = cleanName(ten0); const n = C.norm(ten); if (/ngoai thuong/.test(n)) return 'VIETCOMBANK'; if (/tien phong/.test(n)) return 'TPBANK'; return String(ten || '').toUpperCase().split(/\s+/).slice(-1)[0] || ''; };
+const guessCode = (ten0) => { const ten = cleanName(ten0); const n = C.norm(ten); const al = CORP_ALIAS.find(([re]) => re.test(n)); if (al) return al[1]; return corpCore(ten).toUpperCase(); };
+/* tên trên Beautiful là tên viết tắt, không có trong tên pháp lý */
+const CORP_ALIAS = [[/ngoai thuong/, 'VIETCOMBANK'], [/tien phong/, 'TPBANK'], [/hang hai/, 'MSB'], [/scgjwd|scg jwd/, 'SCG'], [/cong thuong/, 'Vietin'], [/phuong dong/, 'OCB']];
+/* lõi tên công ty (bỏ loại hình, dấu): "CÔNG TY CỔ PHẦN ĐỒNG TÂM - MIỀN TRUNG" → "dong tam mien trung" */
+const corpCore = (ten) => C.norm(cleanName(ten || '')).replace(/[^a-z0-9 ]/g, ' ').replace(/\b(cong ty|cty|ctcp|co phan|tnhh|mot thanh vien|mtv|tap doan|tmcp|thuong mai co phan|chi nhanh|joint stock|jsc|ltd|limited|company|corporation|corp|co)\b/g, ' ').replace(/\s+/g, ' ').trim();
+/* tìm doanh nghiệp trên Beautiful (back-office) theo tên hợp đồng: lấy danh sách doanh nghiệp một lần, chọn tên mà mọi từ đều có trong lõi tên hợp đồng
+   (ví dụ "Y TUONG VIET" ⊂ "thuc pham nuoc giai khat y tuong viet"), ưu tiên tên dài nhất; từ chung (viet, nam…) không đủ để khớp */
+const CORP_GENERIC = new Set(['viet', 'nam', 'vietnam', 'vn', 'group', 'hcm', 'ha', 'noi', 'mien', 'bac', 'trung', 'cn']);
+async function utsFindCorp(ten) {
+  const core = corpCore(ten); if (!core) return null; const cw = new Set(core.split(' '));
+  if (!S.corpList || Date.now() - S.corpList.at > 30 * 60000) { let rows = []; try { rows = await utsAll('corporate_terms', {}); } catch (e) { throw new Error('Chưa tra được Beautiful: ' + (e.message || e)); } S.corpList = { at: Date.now(), rows }; }
+  const al = CORP_ALIAS.find(([re]) => re.test(C.norm(cleanName(ten || '')))); if (al) { const hit = S.corpList.rows.find((x) => C.norm(x.corporateName || '') === C.norm(al[1])); if (hit) return hit; }
+  let best = null, bn = 0; const seen = new Set();
+  S.corpList.rows.forEach((x) => { const nm = x.corporateName || ''; if (!nm || seen.has(x.corporateId)) return; seen.add(x.corporateId); const t = corpCore(nm).split(' ').filter(Boolean); if (!t.length || !t.every((w) => cw.has(w)) || !t.some((w) => !CORP_GENERIC.has(w))) return; if (t.length > bn) { best = x; bn = t.length; } });
+  return best;
+}
 const collectParams = (ct) => {
   const P = JSON.parse(JSON.stringify(ct.params || {}));
   ctList(ct).forEach((d) => { const el = $('#pv-' + d.id); if (!el) return; const v = el.value.trim(); const cur = P[d.id]; if (!cur && !v) return; if (!cur) { P[d.id] = { v, num: ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null, src: 'nguoi', ok: true }; return; } if (cur.v !== v) { if (cur.editedFrom == null && cur.src === 'ai') cur.editedFrom = cur.v; cur.v = v; cur.num = ['money', 'int', 'pct'].includes(d.t) ? C.num(v) : null; cur.ok = true; } });
@@ -2057,6 +2079,8 @@ A['ct-cfgsave'] = async (d) => {
   const ct = ctOf(d.id); if (!ct) return; const old = ct.cfg || {}; const { cfg } = collectParams(ct);
   const ch = [['code', 'Tên công ty trong raw'], ['split', 'Số đợt/tháng'], ['flightBy', 'Vé lấy theo'], ['hotelBy', 'Phòng lấy theo']].filter(([k]) => String(old[k] == null ? '' : old[k]) !== String(cfg[k] == null ? '' : cfg[k])).map(([k, l]) => l + ': ' + (old[k] == null ? '—' : old[k]) + ' → ' + cfg[k]);
   if (!ch.length) { clearDrafts(['cf-']); render(); return toast('Chưa có thay đổi'); }
+  /* đổi tên công ty khác tên đã khớp trên Beautiful: bỏ mã doanh nghiệp cũ để lần lấy raw sau tra lại theo tên mới */
+  if (cfg.utsCorpName && C.norm(cfg.utsCorpName) !== C.norm(cfg.code || '')) { delete cfg.utsCorpId; delete cfg.utsCorpName; }
   await save('contracts/' + d.id, { cfg, history: pushHist(ct.history, 'sửa cách dựng bảng kê', ch.join('; ')) }, true); clearDrafts(['cf-']); logEv(ct.wf, 'sửa cách dựng bảng kê', ctName(ct) + ': ' + ch.join('; '), ct.id); toast('Đã lưu cách dựng bảng kê');
 };
 A['ct-save'] = async (d) => { const ct = ctOf(d.id); const { P, cfg } = collectParams(ct); if (S.draft['prc-ed-' + d.id] && !(await prcPersist(ct, true))) return; await save('contracts/' + d.id, { params: P, cfg, custName: (P.ten || {}).v || '' }, true); clearDrafts(['pv-', 'cf-']); toast('Đã lưu nháp'); };
@@ -3459,7 +3483,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-24';
+const PACK_VERSION = '2027-01-25';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
