@@ -928,9 +928,13 @@ function flightRegion(o) {
 const isIntl = (v) => /qu[ốo]c\s*t[ếe]|international|intl|^qt$/i.test(String(v || ''));
 /* cột phụ "Vùng phí" cho mẫu bảng kê (công thức tách phí theo vùng, ví dụ TPB): nd = nội địa, qt = quốc tế Châu Á (Đông Nam Á, Đông Bắc Á, Trung Đông, Nam Á), euro = Âu, Úc, Mỹ, Canada, châu Phi; chưa nhận được vùng = qt */
 const feeZone = (o) => !o || !isIntl(o['Nội địa/Quốc tế']) ? 'nd' : (['eu', 'au', 'us', 'ca', 'af'].includes(flightRegion(o)) ? 'euro' : 'qt');
-/* "Phí dịch vụ bảng kê": số phí điền vào cột phí (số nhập, không phải công thức) của mẫu có sheet tách phí (TPB): lấy Tổng phí dịch vụ trên raw; vé chặng Âu, Úc, Mỹ, Canada khi biểu phí đánh dấu euroKeep (Beautiful chưa cấu hình mức này) lấy đúng mức hợp đồng dòng Âu, Úc, Mỹ, Canada × số chiều × số khách. Hai trường phụ chỉ dùng để đổ số, không ghi thành cột trong file */
-const addFeeZone = (rows, pr) => (rows || []).map((o) => { if (!o || o['Vùng phí']) return o; const z = feeZone(o); let fee = C.num(o['Tổng phí dịch vụ']) || 0; const fe = pr && !pr.split && pr.euroKeep ? (pr.fees || {}).vmb_euro : null;
-  if (z === 'euro' && fe && fe.unit !== 'pct' && fe.val) { const legs = String(o['Ngày checkout/Ngày về'] || '').trim() || /kh[ứu]\s*h[ồo]i/i.test(String(o['Tên dịch vụ (Hành trình)'] || '')) ? 2 : 1; const q = Math.max(1, C.num(o['Số lượng']) || 1); fee = (C.num(o['Thành tiền']) < 0 ? -1 : 1) * fe.val * legs * q; }
+/* "Phí dịch vụ bảng kê": số phí điền vào cột phí (ô số, không phải công thức) của mẫu có sheet tách phí (TPB): tính theo rule, không lấy phí trên raw (raw ghi 0 vì phí đã gồm trong Tổng thành tiền): mức/vé/chiều theo vùng × số chiều (khứ hồi 2) × số khách. Mức lấy biểu phí hợp đồng (vmb_nd, vmb_sea hoặc vùng tách riêng, vmb_euro), thiếu thì theo plan.feeRates {nd, qt, euro} của mẫu. Dòng âm (hoàn, đổi) phí 0. Hai trường phụ chỉ dùng để đổ số, không ghi thành cột trong file */
+const addFeeZone = (rows, pr, rates) => (rows || []).map((o) => { if (!o || o['Vùng phí']) return o; const z = feeZone(o); const F = (pr && pr.fees) || {}; const R0 = rates || {};
+  const pv = (f) => (f && f.unit !== 'pct' && f.val ? f.val : null);
+  let per = z === 'nd' ? pv(F.vmb_nd) : z === 'euro' ? (pr && pr.split ? regFee(pr, flightRegion(o)) : pv(F.vmb_euro)) : (pr && pr.split ? regFee(pr, flightRegion(o)) : pv(F.vmb_sea));
+  if (!per) per = R0[z] || null;
+  const legs = String(o['Ngày checkout/Ngày về'] || '').trim() || /kh[ứu]\s*h[ồo]i/i.test(String(o['Tên dịch vụ (Hành trình)'] || '')) ? 2 : 1; const q = Math.max(1, C.num(o['Số lượng']) || 1);
+  const fee = per == null ? (C.num(o['Tổng phí dịch vụ']) || 0) : (C.num(o['Tổng thành tiền']) < 0 ? 0 : per * legs * q);
   return Object.assign({}, o, { 'Vùng phí': z, 'Phí dịch vụ bảng kê': fee }); });
 /* mức phí áp cho một vé quốc tế: mức riêng của vùng (nếu có), không thì dòng chung như Beautiful */
 /* hai chế độ loại trừ nhau: mức chung (3 dòng như Beautiful) hoặc tách riêng từng vùng (đủ mọi vùng; dòng chung lên Beautiful lấy từ Đông Nam Á và Châu Âu).
@@ -2569,7 +2573,7 @@ async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
   relatedRows(raw, selIn, sel, data, from, to, (plan || {}).related);
   if (info && info.pricing) data.flight = feeFix(data.flight, info.pricing);
-  data.flight = addFeeZone(data.flight, info && info.pricing);
+  data.flight = addFeeZone(data.flight, info && info.pricing, plan && plan.feeRates);
   if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst, prevMissing: (info || {}).prevMissing }); data.invoices = im.invoices; data.invUnused = im.unused; }
   const am = allocApply(alloc, data);
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
@@ -2897,7 +2901,7 @@ async function buildFile(s, opt) {
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
     const MK = opt && opt.forCustomer ? {} : ckMarks(s, X); const tagO = (k) => (o2, i) => MK[k + i] ? Object.assign({}, o2, { __ck: MK[k + i] }) : o2;
-    const data = { flight: addFeeZone(L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), X.ct && X.ct.pricing), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) };
+    const data = { flight: addFeeZone(L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), X.ct && X.ct.pricing, s.plan && s.plan.feeRates), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) };
     if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     allocApply((s.alloc || {}).rows, data);
     let out; const tp0 = s.plan.template || {}; const pl2 = { template: Object.assign({}, tp0) }; if (!tp0.keepZero && keepAllOf(s, X.ct)) pl2.template.keepZero = true; planDefaults(pl2, data); const tp = pl2.template;
@@ -3512,7 +3516,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-31';
+const PACK_VERSION = '2027-02-01';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
