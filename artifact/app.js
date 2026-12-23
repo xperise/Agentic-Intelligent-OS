@@ -938,6 +938,12 @@ const addFeeZone = (rows, pr, rates) => (rows || []).map((o) => { if (!o || o['V
   /* chặng Âu, Úc, Mỹ, Canada: Beautiful chỉ cộng mức quốc tế chung (70.000) vào Tổng thành tiền, phí hợp đồng cao hơn (150.000): bảng kê cộng thêm phần chênh vào Tổng thành tiền */
   let add = 0; if (z === 'euro' && tot > 0 && per && !(pr && pr.split)) { const base = pv(F.vmb_sea) || R0.qt || 0; if (base && per > base) add = (per - base) * legs * q; }
   return Object.assign({}, o, { 'Vùng phí': z, 'Phí dịch vụ bảng kê': fee, 'Phí chênh cộng thêm': add, 'Tổng thành tiền bảng kê': tot + add }); });
+/* tỷ lệ chiết khấu của kỳ theo bậc (chi tiêu trong kỳ của nhóm, ví dụ TPB: khách sạn từ 50 triệu 1%…, vé 0,1%…): ghi trường "Tỷ lệ CK" (số thập phân) lên mọi dòng để công thức mẫu dùng {f:Tỷ lệ CK}. Chi tiêu = tổng Tổng thành tiền raw của dịch vụ trong nhóm. Chưa đặt bậc trên hợp đồng thì theo raw Beautiful (chiết khấu trước VAT ÷ (thành tiền chưa VAT + phí chưa VAT)) */
+function rebRates(data, pr) { const sum = (a, k) => (a || []).reduce((t, o) => t + (C.num(o && o[k]) || 0), 0); const spend = { ks: sum(data.hotel, 'Tổng thành tiền'), vmb: sum(data.flight, 'Tổng thành tiền') }; const out = {};
+  ['ks', 'vmb'].forEach((sv) => { const g = pr && (pr.groups || []).find((x) => (x.svcs || []).includes(sv)); if (g) { if (g.none || !(g.tiers || []).length) { out[sv] = { rate: 0, src: 'hợp đồng: không chiết khấu' }; return; } const sp = g.svcs.reduce((a, x) => a + (spend[x] || 0), 0); let t = null; g.tiers.slice().sort((a, b) => a.from - b.from).forEach((x) => { if (sp >= (x.from || 0)) t = x; }); out[sv] = { rate: t ? (+t.rate || 0) / 100 : 0, src: 'hợp đồng: chi tiêu kỳ ' + vnd(sp) + ' đ → ' + (t ? (String(t.rate).replace('.', ',') + '%') : 'chưa đạt bậc 1 (0%)'), spend: sp }; return; }
+    const rows = sv === 'ks' ? data.hotel : data.flight; const b = sum(rows, 'Thành tiền chưa VAT') + sum(rows, 'Phí dịch vụ chưa VAT'); const ck = sum(rows, 'Chiết khấu trước VAT'); out[sv] = { rate: b ? Math.round(ck / b * 10000) / 10000 : 0, src: 'theo raw Beautiful' }; });
+  return out; }
+function addRebRate(data, pr) { const R = rebRates(data, pr); data.hotel = (data.hotel || []).map((o) => (o ? Object.assign({}, o, { 'Tỷ lệ CK': R.ks.rate }) : o)); data.flight = (data.flight || []).map((o) => (o ? Object.assign({}, o, { 'Tỷ lệ CK': R.vmb.rate }) : o)); data.rebRates = R; return R; }
 /* mức phí áp cho một vé quốc tế: mức riêng của vùng (nếu có), không thì dòng chung như Beautiful */
 /* hai chế độ loại trừ nhau: mức chung (3 dòng như Beautiful) hoặc tách riêng từng vùng (đủ mọi vùng; dòng chung lên Beautiful lấy từ Đông Nam Á và Châu Âu).
    Bản cũ có vài vùng riêng: coi là tách vùng, vùng chưa điền lấy mức dòng chung */
@@ -2577,7 +2583,7 @@ async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
   relatedRows(raw, selIn, sel, data, from, to, (plan || {}).related);
   if (info && info.pricing) data.flight = feeFix(data.flight, info.pricing);
-  data.flight = addFeeZone(data.flight, info && info.pricing, plan && plan.feeRates);
+  data.flight = addFeeZone(data.flight, info && info.pricing, plan && plan.feeRates); addRebRate(data, info && info.pricing);
   if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst, prevMissing: (info || {}).prevMissing }); data.invoices = im.invoices; data.invUnused = im.unused; }
   const am = allocApply(alloc, data);
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
@@ -2905,7 +2911,7 @@ async function buildFile(s, opt) {
   if (s.plan) {
     const L = X.L; if (!L.fullF || (!L.fullF.length && !L.fullH.length)) throw new Error('Chưa tải đủ dòng gốc, thử lại sau giây lát');
     const MK = opt && opt.forCustomer ? {} : ckMarks(s, X); const tagO = (k) => (o2, i) => MK[k + i] ? Object.assign({}, o2, { __ck: MK[k + i] }) : o2;
-    const data = { flight: addFeeZone(L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), X.ct && X.ct.pricing, s.plan && s.plan.feeRates), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) };
+    const data = { flight: addFeeZone(L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), X.ct && X.ct.pricing, s.plan && s.plan.feeRates), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) }; addRebRate(data, X.ct && X.ct.pricing);
     if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     allocApply((s.alloc || {}).rows, data);
     let out; const tp0 = s.plan.template || {}; const pl2 = { template: Object.assign({}, tp0) }; if (!tp0.keepZero && keepAllOf(s, X.ct)) pl2.template.keepZero = true; planDefaults(pl2, data); const tp = pl2.template;
@@ -3520,7 +3526,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-02';
+const PACK_VERSION = '2027-02-03';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');

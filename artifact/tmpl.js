@@ -263,8 +263,8 @@
           else if (sp && sp.value != null) v = fill(sp.value, Object.assign({}, info, { group: x.g || (ctx && ctx.filterG && ctx.filterG.g) || '' }));
           else if (sp && sp.blank) v = null;
           else if (sp && sp.fromTemplate) { const keyV = x.g != null && blk.source !== 'flight' && blk.source !== 'hotel' ? x.g : (x.o ? x.o[sp.fromTemplate.rawKey || ''] : null); v = keyV != null ? ((look[L] || {})[String(keyV).trim()] ?? null) : null; }
-          /* formulas [{column, match, formula}]: công thức theo điều kiện từng dòng ({r} = số dòng), ví dụ quốc tế không chia 1,08; không khớp thì chép công thức dòng mẫu */
-          else if (sp && Array.isArray(sp.formulas) && x.o && sp.formulas.some((q) => new RegExp(q.match, 'i').test(String(x.o[q.column] == null ? '' : x.o[q.column])))) { const q = sp.formulas.find((q2) => new RegExp(q2.match, 'i').test(String(x.o[q2.column] == null ? '' : x.o[q2.column]))); v = { formula: String(q.formula).replace(/^=/, '').replace(/\{r\}/g, r) }; }
+          /* formulas [{column, match, formula}]: công thức theo điều kiện từng dòng ({r} = số dòng, {f:Tên trường} = giá trị số của trường trên dòng, ví dụ tỷ lệ chiết khấu theo bậc), ví dụ quốc tế không chia 1,08; không khớp thì chép công thức dòng mẫu */
+          else if (sp && Array.isArray(sp.formulas) && x.o && sp.formulas.some((q) => new RegExp(q.match, 'i').test(String(x.o[q.column] == null ? '' : x.o[q.column])))) { const q = sp.formulas.find((q2) => new RegExp(q2.match, 'i').test(String(x.o[q2.column] == null ? '' : x.o[q2.column]))); v = { formula: String(q.formula).replace(/^=/, '').replace(/\{r\}/g, r).replace(/\{f:([^}]+)\}/g, (m0, k) => String(+x.o[k] || 0)) }; }
           else if ((!sp || sp.copy || Array.isArray(sp.formulas)) && smp.c[c] && smp.c[c].f) {
             let f = smp.c[c].f;
             if (x.gs) { const pq = blk.prototype; f = f.split("'" + pq.replace(/'/g, "''") + "'!").join(quoteName(x.sheet) + '!'); if (/^[A-Za-z0-9_.]+$/.test(pq)) f = f.replace(new RegExp('(^|[^A-Za-z0-9_.\'])' + pq.replace(/[.]/g, '\\.') + '!', 'g'), '$1' + quoteName(x.sheet) + '!'); }
