@@ -934,8 +934,10 @@ const addFeeZone = (rows, pr, rates) => (rows || []).map((o) => { if (!o || o['V
   let per = z === 'nd' ? pv(F.vmb_nd) : z === 'euro' ? (pr && pr.split ? regFee(pr, flightRegion(o)) : pv(F.vmb_euro)) : (pr && pr.split ? regFee(pr, flightRegion(o)) : pv(F.vmb_sea));
   if (!per) per = R0[z] || null;
   const legs = String(o['Ngày checkout/Ngày về'] || '').trim() || /kh[ứu]\s*h[ồo]i/i.test(String(o['Tên dịch vụ (Hành trình)'] || '')) ? 2 : 1; const q = Math.max(1, C.num(o['Số lượng']) || 1);
-  const fee = per == null ? (C.num(o['Tổng phí dịch vụ']) || 0) : (C.num(o['Tổng thành tiền']) < 0 ? 0 : per * legs * q);
-  return Object.assign({}, o, { 'Vùng phí': z, 'Phí dịch vụ bảng kê': fee }); });
+  const tot = C.num(o['Tổng thành tiền']) || 0; const fee = per == null ? (C.num(o['Tổng phí dịch vụ']) || 0) : (tot < 0 ? 0 : per * legs * q);
+  /* chặng Âu, Úc, Mỹ, Canada: Beautiful chỉ cộng mức quốc tế chung (70.000) vào Tổng thành tiền, phí hợp đồng cao hơn (150.000): bảng kê cộng thêm phần chênh vào Tổng thành tiền */
+  let add = 0; if (z === 'euro' && tot > 0 && per && !(pr && pr.split)) { const base = pv(F.vmb_sea) || R0.qt || 0; if (base && per > base) add = (per - base) * legs * q; }
+  return Object.assign({}, o, { 'Vùng phí': z, 'Phí dịch vụ bảng kê': fee, 'Phí chênh cộng thêm': add, 'Tổng thành tiền bảng kê': tot + add }); });
 /* mức phí áp cho một vé quốc tế: mức riêng của vùng (nếu có), không thì dòng chung như Beautiful */
 /* hai chế độ loại trừ nhau: mức chung (3 dòng như Beautiful) hoặc tách riêng từng vùng (đủ mọi vùng; dòng chung lên Beautiful lấy từ Đông Nam Á và Châu Âu).
    Bản cũ có vài vùng riêng: coi là tách vùng, vùng chưa điền lấy mức dòng chung */
@@ -1239,6 +1241,8 @@ function stState(s) {
         if (Math.abs(want - raw) < 1) return; const per = Math.round(Math.abs(raw) / legs / q); const seaV = fs && fs.unit !== 'pct' ? fs.val : null;
         eu.push({ id: 'f' + i, why: (o['Số vé'] || '') + ' ' + (o['Tên dịch vụ (Hành trình)'] || '') + ' (' + regName(rg) + '): hợp đồng ' + vnd(fe.val) + ' đ/vé/chiều' + (legs > 1 ? ' × 2 chiều' : '') + (q > 1 ? ' × ' + q : '') + ' = ' + vnd(want) + ' đ, Beautiful đang tính ' + vnd(raw) + ' đ (' + vnd(per) + ' đ/chiều' + (seaV != null && Math.abs(per - seaV) < 1 ? ', đúng mức quốc tế chung: Beautiful chưa cấu hình được mức riêng Âu, Úc, Mỹ, Canada' : '') + '). Chênh ' + vnd(want - raw) + ' đ: nếu khách phải trả thì cộng tay vào phí dịch vụ của dòng này trong file Excel; nếu theo thoả thuận giữ nguyên thì tick "chưa cộng vào giá, giữ nguyên" ở biểu phí hợp đồng.' }); });
       if (eu.length) checks.push({ id: 'fee_euro', sev: 'warn', label: 'Vé chặng Âu, Úc, Mỹ, Canada: phí dịch vụ trên Beautiful khác mức hợp đồng', rows: eu }); }
+    if (PR && !PR.split && PR.euroKeep) { const ad = []; addFeeZone(L.fullF || [], PR, (s.plan || {}).feeRates).forEach((o, i) => { if (!o || ex['f' + i] || !o['Phí chênh cộng thêm']) return; ad.push({ id: 'f' + i, why: (o['Số vé'] || '') + ' ' + (o['Tên dịch vụ (Hành trình)'] || '') + ' (' + regName(flightRegion(o)) + '): Beautiful mới tính phí quốc tế chung vào Tổng thành tiền, hợp đồng ' + vnd(o['Phí dịch vụ bảng kê']) + ' đ phí. Bảng kê đã cộng thêm ' + vnd(o['Phí chênh cộng thêm']) + ' đ: Tổng thành tiền ' + vnd(C.num(o['Tổng thành tiền'])) + ' → ' + vnd(o['Tổng thành tiền bảng kê']) + ' đ.' }); });
+      if (ad.length) checks.push({ id: 'fee_euro_add', sev: 'warn', label: 'Vé chặng Âu, Úc, Mỹ, Canada: bảng kê đã cộng thêm phần phí Beautiful chưa tính (tổng cao hơn raw)', rows: ad }); }
     if (unk.length) checks.push({ id: 'fee_region_unk', sev: 'warn', label: 'Vé quốc tế chưa nhận được vùng để kiểm phí dịch vụ', rows: unk }); }
   /* quy tắc máy kiểm riêng của khách (kế toán xác nhận, agent soạn): dòng khớp không còn báo ở mục đó */
   const ckSkip = []; const CR = ckRulesOf(ct);
@@ -3516,7 +3520,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-01';
+const PACK_VERSION = '2027-02-02';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
