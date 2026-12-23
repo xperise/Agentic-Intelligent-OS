@@ -1249,7 +1249,8 @@ function buildCard(s, X) {
   if (!b) return s.plan ? '' : '<div class="alert small">Bảng kê này dựng theo cách cũ (máy lọc theo quy tắc cố định). Tải lên lại file bảng kê raw để agent dựng theo hồ sơ và mẫu của khách.</div>';
   const busyTxt = S.busy['raw' + s.id] || S.busy['build' + s.id];
   const inBtn = '<button class="btn sm" data-a="export" data-id="' + s.id + '" title="Đủ sheet, gồm sheet nội bộ CẢNH BÁO: để kiểm, không gửi khách">' + ic('down', 's') + 'Tải file nội bộ (để kiểm)</button>';
-  return '<div class="row" style="gap:8px">' + (!kt ? '<span class="small muted" style="flex:1">Muốn biết agent đã dựng thế nào (lọc, loại dòng, mẫu, skill) thì hỏi agent.</span>' + inBtn : '') + (kt ? '<span class="small muted" style="flex:1">Muốn biết agent đã dựng thế nào (lọc, loại dòng, mẫu, skill) thì hỏi agent.</span>' + inBtn + '<label class="btn sm" for="rawfile-re">Tải lên lại file bảng kê raw</label><input type="file" id="rawfile-re" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '">' + '<label class="btn sm" for="allocfile-' + s.id + '" title="File khách ghi chi nhánh xuất hoá đơn (Xuất hd) và phòng ban (Charge to) theo booking. Không dựng lại bảng kê.">' + (((s.alloc || {}).rows || []).length ? 'Tải lại file phân bổ' : 'Tải file phân bổ') + '</label><input type="file" id="allocfile-' + s.id + '" accept=".xlsx,.xls" hidden data-raw="' + s.id + '">' + (S.raw[s.id] ? '<button class="btn sm ai" data-a="st-agentbuild" data-id="' + s.id + '"' + (S.busy['build' + s.id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['build' + s.id] ? esc(S.busy['build' + s.id]) : 'Cho agent dựng lại') + '</button>' : '') : '') + '</div>'
+  const rawBtn = '<button class="btn sm" data-a="raw-dl" data-id="' + s.id + '"' + (S.busy['rdl' + s.id] ? ' disabled' : '') + ' title="' + (s.rawSource === 'uts' ? 'Lấy lại từ Beautiful đúng kỳ ' + dshow(s.from) + '–' + dshow(s.to) + ', 2 sheet Vé máy bay và Khách sạn' : 'Các dòng của kỳ từ file bảng kê raw đã tải tay (dòng giữ và dòng agent loại)') + '">' + ic('down', 's') + (S.busy['rdl' + s.id] ? 'Đang lấy raw…' : 'Tải file bảng kê raw') + '</button>';
+  return '<div class="row" style="gap:8px">' + (!kt ? '<span class="small muted" style="flex:1">Muốn biết agent đã dựng thế nào (lọc, loại dòng, mẫu, skill) thì hỏi agent.</span>' + inBtn + rawBtn : '') + (kt ? '<span class="small muted" style="flex:1">Muốn biết agent đã dựng thế nào (lọc, loại dòng, mẫu, skill) thì hỏi agent.</span>' + inBtn + rawBtn + '<label class="btn sm" for="rawfile-re">Tải lên lại file bảng kê raw</label><input type="file" id="rawfile-re" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '">' + '<label class="btn sm" for="allocfile-' + s.id + '" title="File khách ghi chi nhánh xuất hoá đơn (Xuất hd) và phòng ban (Charge to) theo booking. Không dựng lại bảng kê.">' + (((s.alloc || {}).rows || []).length ? 'Tải lại file phân bổ' : 'Tải file phân bổ') + '</label><input type="file" id="allocfile-' + s.id + '" accept=".xlsx,.xls" hidden data-raw="' + s.id + '">' + (S.raw[s.id] ? '<button class="btn sm ai" data-a="st-agentbuild" data-id="' + s.id + '"' + (S.busy['build' + s.id] ? ' disabled' : '') + '>' + ic('spark', 's') + (S.busy['build' + s.id] ? esc(S.busy['build' + s.id]) : 'Cho agent dựng lại') + '</button>' : '') : '') + '</div>'
     + (busyTxt ? '<div class="alert ai small">' + esc(busyTxt) + '</div>' : '') + (((s.alloc || {}).rows || []).length ? (() => { const m = allocOf(s); return '<div class="alert ' + (m && m.warn.length ? 'warn' : 'ok') + ' small">File phân bổ ' + esc((s.alloc.files || []).join(', ')) + ' · ' + s.alloc.rows.length + ' dòng' + (m ? ' · khớp ' + m.n.matched + ' · thiếu ' + m.n.missing + ' · thừa ' + m.n.extra + ' · khác ' + m.n.diff + (m.n.unassigned ? ' · chưa phân bổ đủ ' + m.n.unassigned : '') + (m.warn.length ? '. Chi tiết ở mục kiểm; file Excel nội bộ có sheet CẢNH BÁO (tự bỏ khi gửi khách).' : '. Khớp hoàn toàn với raw.') : '') + ' Xuất hd và Charge to lấy từ file này; số tiền luôn lấy từ raw.</div>'; })() : '');
   // eslint-disable-next-line no-unreachable
   const sm = b.summary || {}; const kk = (k, l) => { const x = sm[k]; if (!x || !x.used) return ''; return '<div class="col" style="gap:4px"><b class="small">' + l + '</b><span class="small">Trong kỳ ' + x.inPeriod + ' dòng · giữ ' + x.kept + ' · loại ' + (x.inPeriod - x.kept) + '</span>' + (x.excluded || []).map((e) => '<span class="small muted">− ' + esc(e.reason) + ': ' + e.n + ' dòng · ' + vnd(e.amount) + ' đ</span>').join('') + '</div>'; };
@@ -2223,6 +2224,28 @@ async function utsFetchRaw(sid) {
   } catch (e) { toast(e.message || 'Chưa lấy được file bảng kê raw từ Beautiful'); S.busy['raw' + sid] = 0; render(); return false; }
   S.busy['raw' + sid] = 0; await agentBuild(sid); return true;
 }
+/* tải về file bảng kê raw của kỳ: lấy thẳng từ Beautiful đúng kỳ và mốc ngày của khách; bảng kê dựng từ file tải tay thì xuất lại các dòng của kỳ đã lưu (giữ + agent loại) */
+A['raw-dl'] = async (d) => {
+  const s = stOf(d.id); if (!s) return; if (!downloads) return toast('Trang này chưa được phép tải file');
+  S.busy['rdl' + d.id] = 1; render();
+  try {
+    let F = [], H = [], src = '';
+    if (s.rawSource === 'uts') { const ct = ctOf(s.contract) || {}; const corp = await utsCorp(ct); const cf = ct.cfg || {}; const t = cf.utsTerms || {};
+      const fDep = cf.flightBy ? cf.flightBy === 'Ngày checkin/Ngày đi' : t.flightBasis === 'check_out_date'; const hBook = cf.hotelBy ? cf.hotelBy === 'Ngày giao dịch' : t.hotelBasis === 'booking_date';
+      const fl = await utsAll('flight_statement', fDep ? { corporate_id: corp.id, departure_date_from: s.from, departure_date_to: s.to, include_personal: true } : { corporate_id: corp.id, booking_date_from: s.from, booking_date_to: s.to, include_personal: true });
+      const ho = await utsAll('hotel_statement', hBook ? { corporate_id: corp.id, booking_date_from: s.from, booking_date_to: s.to, include_personal: true } : { corporate_id: corp.id, checkout_date_from: s.from, checkout_date_to: s.to, include_personal: true });
+      F = fl.map(utsFlight); H = utsHotels(ho); src = 'Beautiful (vé theo ' + (fDep ? 'ngày bay' : 'ngày đặt') + ', khách sạn theo ' + (hBook ? 'ngày đặt' : 'ngày trả phòng') + ')'; }
+    else if (S.raw[s.id] && !S.raw[s.id].uts) { F = S.raw[s.id].flight || []; H = S.raw[s.id].hotel || []; src = 'file bảng kê raw đã tải tay'; }
+    else { const L = S.lines[s.id] || {}; F = (L.fullF || []).concat(L.exF || []); H = (L.fullH || []).concat(L.exH || []); src = 'file bảng kê raw đã tải tay (dòng của kỳ)';
+      const obj = (cols) => (r) => Object.fromEntries(cols.map((c, i) => [c, r[i]])); if (!F.length && (L.flights || []).length) F = L.flights.map(obj(C.FLIGHT_COLS)); if (!H.length && (L.hotels || []).length) H = L.hotels.map(obj(C.HOTEL_COLS)); }
+    if (!F.length && !H.length) throw new Error('Không có dòng nào trong kỳ để tải');
+    const clean = (rows) => rows.map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => !/^__/.test(k))));
+    const wb = XLSX.utils.book_new(); if (F.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean(F)), 'Vé máy bay'); if (H.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean(H)), 'Khách sạn');
+    const name = 'Raw_Beautiful_' + String(s.code || s.customerName || 'KH').replace(/[^\w\-]+/g, '_').slice(0, 30) + '_' + s.from + '_' + s.to + '.xlsx';
+    await downloads.save({ filename: name, data: new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: XLSX_MIME }) });
+    logEv(s.wf, 'tải file bảng kê raw', name + ' · ' + F.length + ' dòng vé, ' + H.length + ' dòng khách sạn · nguồn ' + src, s.id);
+  } catch (e) { toast(e.message || 'Chưa tải được file bảng kê raw'); } finally { S.busy['rdl' + d.id] = 0; render(); }
+};
 A['uts-raw'] = async (d) => { const s = stOf(d.id);
   if (!s.build) { const nd = attNeeds(s); const miss = [nd.misa && !((s.misa || {}).rows || []).length ? 'hoá đơn MISA' : '', nd.alloc && !((s.alloc || {}).rows || []).length ? 'file phân bổ' : ''].filter(Boolean);
     if (miss.length && (await ask('Chưa có ' + miss.join(' và '), 'Khách này cần ' + miss.join(' và ') + '. Tải ở bước 1 trước sẽ đầy đủ hơn. Vẫn lấy dữ liệu và dựng? (file phân bổ tải sau không cần dựng lại; hoá đơn MISA tải sau thì agent dựng lại) Ghi chú (không bắt buộc)', { btn: 'Vẫn dựng', optional: true })) == null) return; }
@@ -3349,7 +3372,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-19';
+const PACK_VERSION = '2027-01-20';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
