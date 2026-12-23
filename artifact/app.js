@@ -900,6 +900,46 @@ function sysPanel(ct, wf, can) {
    Cùng cấu trúc Điều khoản DN trên back-office: phí đã gồm VAT (% hoặc đ), vé máy bay chia nội địa / Đông Nam Á, Đông Bắc Á / Âu, Úc, Mỹ, Canada;
    chiết khấu theo nhóm dịch vụ, mỗi nhóm nhiều bậc theo tổng chi tiêu trong một kỳ bảng kê. */
 const PRC_FEES = [['ks_nd', 'ks', 'Khách sạn', 'Nội địa'], ['ks_qt', 'ks', 'Khách sạn', 'Quốc tế'], ['vmb_nd', 'vmb', 'Vé máy bay', 'Nội địa'], ['vmb_sea', 'vmb', 'Vé máy bay', 'Đông Nam Á, Đông Bắc Á'], ['vmb_euro', 'vmb', 'Vé máy bay', 'Âu, Úc, Mỹ, Canada'], ['xe', 'xe', 'Xe', 'Mọi chuyến']];
+/* ===== vé quốc tế tách riêng từng vùng (chỉ khách nào hợp đồng có mức riêng; mặc định theo 3 dòng như Beautiful).
+   p.regions = { nea: { val, vat } … }: vùng nào có mức riêng thì khi dựng bảng kê máy sửa phí dịch vụ của vé thuộc vùng đó (Beautiful giữ nguyên) ===== */
+const PRC_REGIONS = [['sea', 'Đông Nam Á', 'vmb_sea'], ['nea', 'Đông Bắc Á (Hàn, Nhật, Trung, Đài, Hồng Kông)', 'vmb_sea'], ['me', 'Trung Đông', 'vmb_sea'], ['sa', 'Nam Á (Ấn Độ, Sri Lanka, Nepal…)', 'vmb_sea'], ['eu', 'Châu Âu', 'vmb_euro'], ['au', 'Úc, New Zealand', 'vmb_euro'], ['us', 'Mỹ', 'vmb_euro'], ['ca', 'Canada', 'vmb_euro'], ['af', 'Châu Phi', 'vmb_euro']];
+const regName = (k) => ((PRC_REGIONS.find((x) => x[0] === k) || [, k])[1]).replace(/\s*\(.*\)$/, '');
+const VN_AP = 'HAN SGN DAD CXR PQC VDO HPH VII HUI DLI UIH BMV PXU VCA VKG TBB THD VCL VCS VDH CAH DIN';
+const AP_REGION = (() => { const m = {}; const put = (r, s) => s.split(/\s+/).forEach((c) => { if (c) m[c] = r; });
+  put('sea', 'BKK DMK HKT CNX USM KBV CEI HDY UTP SIN KUL PEN BKI KCH LGK JHB CGK DPS SUB KNO UPG YIA MNL CEB CRK MPH PNH REP KOS VTE LPQ PKZ RGN MDL NYT BWN DIL');
+  put('nea', 'ICN GMP PUS CJU TAE NRT HND KIX ITM NGO FUK CTS OKA SDJ HIJ KOJ PEK PKX PVG SHA CAN SZX HKG MFM TPE TSA KHH RMQ CTU TFU CKG XIY KMG NNG HAK SYX XMN HGH NKG WUH CSX TAO DLC SHE HRB TSN ZUH ULN');
+  put('me', 'DXB DWC AUH SHJ DOH BAH KWI MCT RUH JED DMM MED AMM BEY TLV IKA THR BGW EBL');
+  put('sa', 'DEL BOM BLR MAA CCU HYD COK AMD GOI KTM CMB DAC ISB KHI LHE MLE');
+  put('eu', 'LHR LGW MAN STN CDG ORY NCE FRA MUC TXL BER DUS HAM AMS BRU ZRH GVA VIE PRG BUD WAW KRK FCO MXP VCE MAD BCN LIS ATH IST SAW CPH ARN OSL HEL DUB SVO DME LED');
+  put('au', 'SYD MEL BNE PER ADL CBR OOL CNS DRW AKL CHC WLG ZQN');
+  put('us', 'JFK EWR LAX SFO SEA ORD IAH DFW ATL MIA BOS IAD DCA LAS SJC SAN PHX DEN HNL MSP DTW PHL CLT');
+  put('ca', 'YVR YYZ YUL YYC YEG YOW');
+  put('af', 'JNB CPT CAI ADD NBO LOS CMN ACC DAR'); return m; })();
+const REG_RANK = { sea: 1, nea: 2, me: 3, sa: 3, eu: 4, au: 4, us: 4, ca: 4, af: 4 };
+/* vùng của sân bay nước ngoài xa nhất trên hành trình; không nhận được thì null */
+function flightRegion(o) {
+  const t = String((o && o['Tên dịch vụ (Hành trình)']) || '') + ' ' + String((o && o['Tên chuyến đi']) || '');
+  const codes = (t.toUpperCase().match(/\b[A-Z]{3}\b/g) || []).filter((c) => VN_AP.indexOf(c) < 0);
+  let best = null; codes.forEach((c) => { const r = AP_REGION[c]; if (r && (!best || REG_RANK[r] > REG_RANK[best])) best = r; }); return best;
+}
+const isIntl = (v) => /qu[ốo]c\s*t[ếe]|international|intl|^qt$/i.test(String(v || ''));
+/* mức phí áp cho một vé quốc tế: mức riêng của vùng (nếu có), không thì dòng chung như Beautiful */
+function regFee(p, reg) { const base = (p.fees || {})[reg ? ((PRC_REGIONS.find((x) => x[0] === reg) || [])[2] || 'vmb_sea') : 'vmb_sea']; const o = reg && (p.regions || {})[reg]; return o && o.val != null ? Object.assign({}, base || { unit: 'vnd', basis: 'ticket' }, { val: o.val, vat: o.vat != null ? o.vat : (base || {}).vat, region: reg }) : base; }
+/* khi dựng: vé quốc tế thuộc vùng có mức riêng mà phí trên Beautiful khác mức đó thì sửa Tổng phí dịch vụ, phí chưa VAT, VAT phí, Tổng thành tiền; giữ dấu vết ở __feeFix */
+function feeFix(rows, pricing) {
+  const p = prcNorm(pricing); if (!p || !p.regions || !Object.keys(p.regions).length || !(rows || []).length) return rows;
+  return rows.map((o) => {
+    if (!o || !isIntl(o['Nội địa/Quốc tế'])) return o; const reg = flightRegion(o); if (!reg || !(p.regions[reg] && p.regions[reg].val != null)) return o;
+    const f = regFee(p, reg); if (!f || f.unit === 'pct' || f.basis === 'booking') return o;
+    const legs = /kh[ứu]\s*h[ồo]i|round\s*trip/i.test(String(o['Tên dịch vụ (Hành trình)'] || '')) || String(o['Ngày checkout/Ngày về'] || '').trim() ? 2 : 1;
+    const q = Math.max(1, C.num(o['Số lượng']) || 1); if (o['Tổng phí dịch vụ'] == null || o['Tổng phí dịch vụ'] === '') return o; const raw = C.num(o['Tổng phí dịch vụ']);
+    const tot = C.num(o['Tổng thành tiền']); if (!raw && !tot) return o; const sign = tot < 0 || raw < 0 ? -1 : 1;
+    const want = sign * f.val * legs * q; if (Math.abs(want - raw) < 1) return o;
+    const vt = (+f.vat || 0) / 100; const ex = Math.round(want / (1 + vt));
+    return Object.assign({}, o, { 'Tổng phí dịch vụ': want, 'Phí dịch vụ chưa VAT': ex, 'VAT phí dịch vụ': want - ex, 'Tổng thành tiền': tot + (want - raw),
+      __feeFix: { from: raw, to: want, region: reg, rule: regName(reg) + ' ' + vnd(f.val) + ' đ/vé/chiều' + (legs > 1 ? ' × 2 chiều' : '') + (q > 1 ? ' × ' + q : '') } });
+  });
+}
 const PRC_SVC = [['ks', 'Khách sạn'], ['vmb', 'Vé máy bay'], ['xe', 'Xe']];
 const prcSvcName = (s) => (PRC_SVC.find((x) => x[0] === s) || [, s])[1];
 const prcFeeName = (fk) => { const f = PRC_FEES.find((x) => x[0] === fk); return f ? f[2] + ' ' + f[3].toLowerCase() : fk; };
@@ -908,7 +948,7 @@ const prcVal = (fk, f) => (!f || f.val == null ? '—' : f.unit === 'pct' ? Stri
 const prcNet = (fk, f) => { if (!f || f.val == null) return ''; const v = +f.vat || 0; const n = f.unit === 'pct' ? Math.round(f.val / (1 + v / 100) * 100) / 100 : Math.round(f.val / (1 + v / 100)); return f.unit === 'pct' ? String(n).replace('.', ',') + '%' : vnd(n) + prcPer(fk, f.basis).replace('đ', 'đ'); };
 /* bản cũ (v1: vmb_qt, rebate.ks/vmb) đổi sang cấu trúc mới */
 function prcNorm(p) {
-  if (!p) return null; if (p.v === 2) return p;
+  if (!p) return null; if (p.v === 2) { if ((p.fees || {}).vmb_nea) { const f = Object.assign({}, p.fees); const n = f.vmb_nea; delete f.vmb_nea; return Object.assign({}, p, { fees: f, regions: Object.assign({ nea: { val: n.val, vat: n.vat } }, p.regions || {}) }); } return p; }
   const o = { v: 2, fees: {}, groups: [], note: p.note || '', at: p.at, by: p.by };
   Object.entries(p.fees || {}).forEach(([k, f]) => { if (!f || f.off) return; const g = { unit: f.unit === 'pct' ? 'pct' : 'vnd', val: f.val, vat: f.vat, basis: f.unit === 'booking' ? 'booking' : 'ticket' }; if (k === 'vmb_qt') { o.fees.vmb_sea = g; o.fees.vmb_euro = Object.assign({}, g); } else o.fees[k] = g; });
   const r = p.rebate || {}; const mk = (svcs, ts) => ({ svcs, none: !ts.length, vatNd: r.vat, vatQt: null, tiers: ts.filter((t) => t.unit === 'pct' || !t.unit).map((t) => ({ from: t.from || 0, rate: t.val })) });
@@ -924,6 +964,7 @@ function prcWork(ct) {
   const m = (v) => (v == null || v === '' ? '' : vnd(+v));
   const w = { fees: {}, groups: [], note: p.note || '' };
   PRC_FEES.forEach(([fk, svc]) => { const f = (p.fees || {})[fk] || {}; w.fees[fk] = { unit: f.unit || (svc === 'ks' ? 'pct' : 'vnd'), val: f.unit === 'vnd' ? m(f.val) : s(f.val), vat: f.vat != null ? s(f.vat) : (fk.indexOf('_nd') > 0 || fk === 'xe' ? '8' : '0'), basis: f.basis || 'ticket' }; });
+  w.regions = {}; PRC_REGIONS.forEach(([k]) => { const r = (p.regions || {})[k]; w.regions[k] = { val: r && r.val != null ? (((p.fees || {})[PRC_REGIONS.find((x) => x[0] === k)[2]] || {}).unit === 'pct' ? s(r.val) : m(r.val)) : '', vat: r && r.vat != null ? s(r.vat) : '' }; });
   w.groups = (p.groups || []).map((g) => ({ svcs: (g.svcs || []).slice(), none: !!g.none, vatNd: s(g.vatNd), vatQt: s(g.vatQt), tiers: (g.tiers || []).map((t) => ({ from: m(t.from), rate: s(t.rate) })) }));
   return w;
 }
@@ -931,16 +972,18 @@ function prcSync(ct) {
   const w = prcWork(ct); const id = ct.id; const g = (k, def) => (S.draft[k] != null ? S.draft[k] : def);
   PRC_FEES.forEach(([fk]) => { const f = w.fees[fk]; const b = id + '-' + fk; f.unit = g('prf-u-' + b, f.unit); f.val = g('prf-v-' + b, f.val); f.vat = g('prf-t-' + b, f.vat); f.basis = g('prf-b-' + b, f.basis); });
   w.groups.forEach((gr, gi) => { const b = 'prg-' + id + '-' + gi; gr.vatNd = g(b + '-vn', gr.vatNd); gr.vatQt = g(b + '-vq', gr.vatQt); gr.tiers.forEach((t, i) => { t.from = g(b + '-' + i + '-f', t.from); t.rate = g(b + '-' + i + '-r', t.rate); }); });
+  PRC_REGIONS.forEach(([k]) => { const r = w.regions[k] = w.regions[k] || { val: '', vat: '' }; r.val = g('prr-v-' + id + '-' + k, r.val); r.vat = g('prr-t-' + id + '-' + k, r.vat); });
   w.note = g('prc-note-' + id, w.note);
   /* ô theo chỉ số: xoá để lần vẽ sau đọc từ bản nháp (sau khi thêm/bớt nhóm, bậc) */
   Object.keys(S.draft).forEach((k) => { if (k.indexOf('prg-' + id + '-') === 0) delete S.draft[k]; });
   S.draft['prc-' + id] = w; return w;
 }
-function prcClear(id) { Object.keys(S.draft).forEach((k) => { if (k === 'prc-' + id || k === 'prc-ed-' + id || k === 'prc-note-' + id || ((k.indexOf('prf-') === 0 || k.indexOf('prg-') === 0) && k.indexOf('-' + id + '-') > 0)) delete S.draft[k]; }); }
+function prcClear(id) { Object.keys(S.draft).forEach((k) => { if (k === 'prc-' + id || k === 'prc-ed-' + id || k === 'prc-note-' + id || ((k.indexOf('prf-') === 0 || k.indexOf('prg-') === 0 || k.indexOf('prr-') === 0) && k.indexOf('-' + id + '-') > 0) || k === 'prc-reg-' + id) delete S.draft[k]; }); }
 const pnumIn = (v) => { if (v === '' || v == null) return null; const s = String(v).trim().replace(/\s|đ|%/g, ''); if (s === '') return null; if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return +s.replace(/\./g, ''); const n = +s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); return isFinite(n) ? n : null; };
 function prcClean(w) {
   const out = { v: 2, fees: {}, groups: [], note: String(w.note || '').trim() };
   PRC_FEES.forEach(([fk]) => { const f = w.fees[fk]; const val = pnumIn(f.val); if (val == null) return; out.fees[fk] = { unit: f.unit === 'pct' ? 'pct' : 'vnd', val, vat: pnumIn(f.vat) || 0 }; if (fk.indexOf('vmb') === 0 && f.unit !== 'pct') out.fees[fk].basis = f.basis === 'booking' ? 'booking' : 'ticket'; });
+  const rg = {}; PRC_REGIONS.forEach(([k]) => { const r = (w.regions || {})[k] || {}; const v = pnumIn(r.val); if (v != null) rg[k] = { val: v, vat: pnumIn(r.vat) }; }); if (Object.keys(rg).length) out.regions = rg;
   w.groups.forEach((g) => { if (!g.svcs.length) return; const tiers = g.none ? [] : g.tiers.map((t) => ({ from: pnumIn(t.from) || 0, rate: pnumIn(t.rate) })).filter((t) => t.rate != null).sort((a, b) => a.from - b.from).filter((t, i, a) => !i || t.from !== a[i - 1].from);
     out.groups.push({ svcs: g.svcs.slice(), none: g.none || !tiers.length, vatNd: pnumIn(g.vatNd), vatQt: pnumIn(g.vatQt), tiers }); });
   return out;
@@ -949,6 +992,7 @@ const prcGroupTxt = (g) => g.svcs.map(prcSvcName).join(' + ') + ': ' + (g.none |
 function pricingTxt(ct) {
   const p = prcOf(ct); if (!p) return '';
   const fees = PRC_FEES.map(([fk]) => { const f = (p.fees || {})[fk]; return f ? prcFeeName(fk) + ' ' + prcVal(fk, f) + ' (đã gồm VAT ' + (f.vat || 0) + '%)' : ''; }).filter(Boolean);
+  const rgs = Object.entries(p.regions || {}).map(([k, r]) => regName(k) + ' ' + vnd(r.val)); if (rgs.length) fees.push('Vé quốc tế mức riêng theo vùng (Beautiful không có, máy sửa khi dựng): ' + rgs.join(', '));
   return 'Phí dịch vụ (đã gồm VAT; dịch vụ không nêu = chưa cấu hình): ' + (fees.join(' | ') || 'chưa đặt') + '. Chiết khấu theo tổng chi tiêu trong một kỳ bảng kê của từng nhóm: ' + ((p.groups || []).map(prcGroupTxt).join(' | ') || 'chưa đặt') + '. Vé quốc tế hiện tính theo mức Đông Nam Á, Đông Bắc Á như back-office' + (p.note ? '. Ghi chú: ' + p.note : '');
 }
 const cfgFromPricing = (ct, k) => { const p = prcOf(ct); if (!p) return ''; const m = /^(ks_nd|ks_qt|vmb_nd|vmb_qt)_(phi|ck|vatphi)$/.exec(k); if (!m) return ''; const fk = m[1] === 'vmb_qt' ? 'vmb_sea' : m[1]; const svc = m[1].split('_')[0]; const f = (p.fees || {})[fk];
@@ -964,7 +1008,7 @@ function pricingCalc(p, L, ex) {
   const rawNum = (o, k) => (o && o[k] != null && o[k] !== '' ? C.num(o[k]) : null);
   const base = (o, r, ti) => { const t = rawNum(o, 'Thành tiền'); if (t != null) return t; const tot = C.num(r[ti]); const f = rawNum(o, 'Tổng phí dịch vụ'); return f != null ? tot - f : tot; };
   const legs = (o, r) => (/kh[ứu]\s*h[ồo]i|round\s*trip/i.test(String(r[F['Tên dịch vụ (Hành trình)']] || '')) || String(r[F['Ngày checkout/Ngày về']] || '').trim() ? 2 : 1);
-  L.flights.forEach((r, i) => { if (ex['f' + i]) return; const o = (L.fullF || [])[i]; const a = agg[intl(r[F['Nội địa/Quốc tế']]) ? 'vmb_sea' : 'vmb_nd']; const b0 = base(o, r, F['Tổng thành tiền']); const q0 = Math.max(1, C.num(r[F['Số lượng']]) || 1); a.amt += b0; a.units += q0 * legs(o, r); a.rows.push({ id: 'f' + i, b: b0, x: rawNum(o, 'Thành tiền chưa VAT'), q: q0, lg: legs(o, r) }); a.bk.add(String(r[F['Mã giao dịch (Chiều đi)']] || r[F['Trip ID']] || r[F['Số vé']] || 'f' + i)); a.n++; const rf = rawNum(o, 'Tổng phí dịch vụ'); if (rf != null) { a.raw += rf; a.hasRaw = 1; } });
+  L.flights.forEach((r, i) => { if (ex['f' + i]) return; const o = (L.fullF || [])[i]; const a = agg[intl(r[F['Nội địa/Quốc tế']]) ? 'vmb_sea' : 'vmb_nd']; const b0 = base(o, r, F['Tổng thành tiền']); const q0 = Math.max(1, C.num(r[F['Số lượng']]) || 1); a.amt += b0; a.units += q0 * legs(o, r); a.rows.push({ id: 'f' + i, b: b0, x: rawNum(o, 'Thành tiền chưa VAT'), q: q0, lg: legs(o, r), rg: isIntl(r[F['Nội địa/Quốc tế']]) ? flightRegion(o || { 'Tên dịch vụ (Hành trình)': r[F['Tên dịch vụ (Hành trình)']] }) : null }); a.bk.add(String(r[F['Mã giao dịch (Chiều đi)']] || r[F['Trip ID']] || r[F['Số vé']] || 'f' + i)); a.n++; const rf = rawNum(o, 'Tổng phí dịch vụ'); if (rf != null) { a.raw += rf; a.hasRaw = 1; } });
   L.hotels.forEach((r, i) => { if (ex['h' + i]) return; const o = (L.fullH || [])[i]; const a = agg[intl(r[H['Nội địa/Quốc tế']]) ? 'ks_qt' : 'ks_nd']; const b0 = base(o, r, H['Tổng thành tiền']); const q0 = Math.max(1, C.num(r[H['Số lượng phòng']]) || 1); a.amt += b0; a.units += q0; a.rows.push({ id: 'h' + i, b: b0, x: rawNum(o, 'Thành tiền chưa VAT'), q: q0, lg: 1 }); a.bk.add(String(r[H['Mã giao dịch']] || 'h' + i)); a.n++; const rf = rawNum(o, 'Tổng phí dịch vụ'); if (rf != null) { a.raw += rf; a.hasRaw = 1; } });
   const rowFee = {};
   const fees = PRC_FEES.filter(([fk]) => fk !== 'vmb_euro' && fk !== 'xe').map(([fk, svc, sl, scope]) => { const f = (p.fees || {})[fk]; const a = agg[fk];
@@ -975,7 +1019,7 @@ function pricingCalc(p, L, ex) {
     if (f && a.n) {
       if (f.unit === 'pct') a.rows.forEach((x) => { const m = Math.round(x.x != null ? x.x : x.b / (1 + vt)); const pp = Math.round(m * f.val / 100); feeX += pp; fee += pp + Math.round(pp * vt); rowFee[x.id] = { fee: pp + Math.round(pp * vt), rule: prcVal(fk, f) + ' × ' + vnd(m) + ' (chưa VAT), cộng VAT ' + (f.vat || 0) + '%' }; });
       else if (f.basis === 'booking' && fk.indexOf('vmb') === 0) { fee = a.bk.size * f.val; feeX = a.bk.size * Math.round(f.val / (1 + vt)); }
-      else a.rows.forEach((x) => { fee += f.val * x.lg * x.q; feeX += Math.round(f.val * x.lg / (1 + vt)) * x.q; rowFee[x.id] = { fee: f.val * x.lg * x.q, rule: prcVal(fk, f) + (x.lg > 1 ? ' × ' + x.lg + ' chiều' : '') + (x.q > 1 ? ' × ' + x.q : '') }; });
+      else a.rows.forEach((x) => { const fr = fk === 'vmb_sea' && x.rg && (p.regions || {})[x.rg] ? regFee(p, x.rg) : f; const vr = (+fr.vat || 0) / 100; fee += fr.val * x.lg * x.q; feeX += Math.round(fr.val * x.lg / (1 + vr)) * x.q; rowFee[x.id] = { fee: fr.val * x.lg * x.q, rule: (fr.region ? regName(fr.region) + ' ' : '') + prcVal(fk, fr) + (x.lg > 1 ? ' × ' + x.lg + ' chiều' : '') + (x.q > 1 ? ' × ' + x.q : '') }; });
     }
     return { key: fk, label: sl + ' · ' + (fk === 'vmb_sea' ? 'quốc tế' : scope.toLowerCase()), n: a.n, amt: a.amt, rule: f ? prcVal(fk, f) : 'Chưa cấu hình', set: !!f, fee, raw: a.hasRaw ? Math.round(a.raw) : null, vat: f ? f.vat || 0 : 0, feeEx: f ? feeX : 0 }; });
   const spend = { ks: agg.ks_nd.amt + agg.ks_qt.amt, vmb: agg.vmb_nd.amt + agg.vmb_sea.amt, xe: 0 };
@@ -986,6 +1030,22 @@ function pricingCalc(p, L, ex) {
   return { rowFee, fees, groups, ungrouped, hasRaw, rawTotal: fees.reduce((a, f) => a + (f.raw || 0), 0), feeTotal: fees.reduce((a, f) => a + f.fee, 0), rebTotal: groups.reduce((a, g) => a + g.rebate, 0), intlFlights: agg.vmb_sea.n };
 }
 const prcCalcTxt = (R) => !R ? '' : 'Phí dịch vụ kỳ này theo biểu (gồm VAT): ' + vnd(R.feeTotal) + ' đ; chiết khấu: ' + (R.groups.map((g) => g.label + ' ' + (g.none ? 'không chiết khấu' : g.tier ? 'bậc ' + g.tierIdx + ' (' + g.tier.rate + '%) = ' + vnd(g.rebate) + ' đ' : 'chưa đạt bậc 1')).join(', ') || 'chưa đặt');
+/* xem: mức riêng theo vùng của vé quốc tế (chỉ khách có tách vùng) */
+function prcRegView(p) {
+  const rg = Object.entries((p && p.regions) || {}); if (!rg.length) return '';
+  return '<span class="eyebrow">Vé quốc tế · mức riêng theo vùng</span><div class="tw"><table><thead><tr><th>Vùng</th><th>Phí (đã gồm VAT)</th><th>VAT phí</th><th>Thay cho dòng chung</th></tr></thead><tbody>'
+    + rg.map(([k, r]) => { const bk = (PRC_REGIONS.find((x) => x[0] === k) || [])[2] || 'vmb_sea'; const b = (p.fees || {})[bk] || { unit: 'vnd', basis: 'ticket' }; return '<tr><td>' + esc(regName(k)) + '</td><td><b>' + esc(prcVal(bk, Object.assign({}, b, { val: r.val }))) + '</b></td><td>' + esc((r.vat != null ? r.vat : (b.vat || 0)) + '%') + '</td><td class="muted small">' + esc(prcFeeName(bk) + ' ' + (p.fees[bk] ? prcVal(bk, p.fees[bk]) : 'chưa đặt')) + '</td></tr>'; }).join('')
+    + '</tbody></table></div><div class="alert small">Beautiful chưa tách vùng nên giữ nguyên bên Beautiful (dòng chung). Khi dựng bảng kê, máy nhận vùng từ mã sân bay trên hành trình và tự sửa phí dịch vụ của vé thuộc các vùng trên; dòng đã sửa hiện ở mục máy kiểm và tô màu trong file nội bộ.</div>';
+}
+/* sửa: bấm "Tách riêng từng vùng" mới hiện bảng 9 vùng; để trống = theo dòng chung */
+function prcRegEdit(ct, w) {
+  const id = ct.id; const has = PRC_REGIONS.some(([k]) => String(dv('prr-v-' + id + '-' + k, ((w.regions || {})[k] || {}).val) || '').trim());
+  if (!has && !S.draft['prc-reg-' + id] && !w.__regOpen) return '<div class="row small" style="gap:8px"><span class="muted" style="flex:1">Hợp đồng có mức phí vé quốc tế riêng cho từng vùng (Beautiful chỉ có 3 dòng chung)?</span><button class="btn sm" data-a="prc-reg" data-id="' + id + '">Tách riêng từng vùng</button></div>';
+  return '<div class="card flat" style="padding:10px 12px;gap:8px"><div class="row"><b class="small">Vé quốc tế · tách riêng từng vùng</b><span class="sp small muted">Chỉ điền vùng có mức khác dòng chung; để trống = theo dòng chung</span><button class="btn ghost sm" data-a="prc-reg-off" data-id="' + id + '">Bỏ tách vùng</button></div>'
+    + '<div class="tw"><table><thead><tr><th>Vùng</th><th>Theo dòng chung</th><th>Mức riêng (đã gồm VAT)</th><th>VAT phí</th></tr></thead><tbody>'
+    + PRC_REGIONS.map(([k, nm, bk]) => { const r = (w.regions || {})[k] || {}; const b = w.fees[bk] || {}; return '<tr><td>' + esc(nm) + '</td><td class="muted small">' + esc(prcFeeName(bk).replace('Vé máy bay ', '')) + (b.val ? ': ' + esc(b.val) + (b.unit === 'pct' ? '%' : ' đ') : '') + '</td><td><input type="text" inputmode="decimal" id="prr-v-' + id + '-' + k + '" value="' + esc(dv('prr-v-' + id + '-' + k, r.val)) + '" placeholder="trống = dòng chung" style="width:140px;text-align:right"> ' + (b.unit === 'pct' ? '%' : 'đ/vé/chiều') + '</td><td style="white-space:nowrap"><input type="text" inputmode="decimal" id="prr-t-' + id + '-' + k + '" value="' + esc(dv('prr-t-' + id + '-' + k, r.vat)) + '" placeholder="' + esc(b.vat || '0') + '" style="width:60px;text-align:right"> %</td></tr>'; }).join('')
+    + '</tbody></table></div><span class="small muted">Beautiful giữ nguyên. Khi dựng bảng kê, máy sửa phí dịch vụ vé thuộc vùng có mức riêng (nhận vùng theo mã sân bay).</span></div>';
+}
 function pricingPanel(ct, wf, can) {
   const p = prcOf(ct); const id = ct.id; const editing = can && (S.draft['prc-ed-' + id] || !p);
   const head = '<div class="row"><h2>Phí dịch vụ & chiết khấu của khách</h2><span class="sp small muted">' + (p ? 'Cập nhật ' + tshow(p.at) + (p.by ? ' · ' + esc(pname(p.by)) : '') : 'Chưa đặt') + '</span>'
@@ -1002,7 +1062,7 @@ function pricingPanel(ct, wf, can) {
       + (ts.length && !g.none ? '<div class="tw"><table><thead><tr><th>Bậc</th><th>Chi tiêu trong kỳ từ</th><th>Đến</th><th>Tỷ lệ chiết khấu</th></tr></thead><tbody>' + ts.map((t, i) => '<tr><td>' + (i + 1) + '</td><td>' + vnd(t.from) + ' đ</td><td class="muted">' + (ts[i + 1] ? vnd(ts[i + 1].from - 1) + ' đ' : 'trở lên') + '</td><td><b>' + String(t.rate).replace('.', ',') + '%</b></td></tr>').join('') + '</tbody></table></div>' : '') + '</div>'; }).join('');
     const noGrp = PRC_SVC.filter(([s]) => s !== 'xe' && !(p.groups || []).some((g) => g.svcs.includes(s))).map((x) => x[1]);
     return '<section class="card" id="prc-' + id + '">' + head + (miss.length ? '<div class="alert warn small">Còn chưa cấu hình phí: ' + esc(miss.join(', ')) + '.' + (can ? ' Bấm "Agent đọc lại hợp đồng" hoặc Sửa để điền. Không thu phí thì ghi 0.' : '') + '</div>' : '')
-      + '<span class="eyebrow">Phí dịch vụ (đã gồm VAT)</span><div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Phí</th><th>VAT phí</th><th>Chưa VAT</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>'
+      + '<span class="eyebrow">Phí dịch vụ (đã gồm VAT)</span><div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Phí</th><th>VAT phí</th><th>Chưa VAT</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>' + prcRegView(p)
       + '<span class="eyebrow">Chiết khấu theo mức chi tiêu</span><span class="small muted">Mốc chi tiêu là tổng chi tiêu trong một kỳ bảng kê của các dịch vụ trong nhóm. Huỷ, đổi, hoàn là dòng âm, trừ vào kỳ phát sinh.</span>' + (grp || '<span class="small muted">Chưa có nhóm chiết khấu.</span>')
       + (noGrp.length && (p.groups || []).length ? '<div class="small muted">' + esc(noGrp.join(', ')) + ' không ở nhóm nào: không chiết khấu.</div>' : '') + (p.note ? '<div class="small muted">Ghi chú: ' + esc(p.note) + '</div>' : '') + '</section>';
   }
@@ -1027,8 +1087,8 @@ function pricingPanel(ct, wf, can) {
       + tiers + '<div class="row" style="gap:8px"><button class="btn sm" data-a="prc-tier-add" data-id="' + id + '" data-i="' + gi + '">' + ic('plus', 's') + 'Thêm bậc</button><button class="btn ghost sm" data-a="prc-gnone" data-id="' + id + '" data-i="' + gi + '">' + (g.none ? 'Có chiết khấu' : 'Không chiết khấu') + '</button></div></div>'; }).join('');
   const free = PRC_SVC.filter(([s]) => !w.groups.some((g) => g.svcs.includes(s)));
   return '<section class="card" id="prc-' + id + '">' + head
-    + '<span class="eyebrow">Phí dịch vụ</span><span class="small muted">Giá đã gồm VAT, không thu phí thì ghi 0. Chọn % hoặc đ; chọn đ thì chọn thêm cách tính. Để trống cả một dịch vụ = chưa cấu hình, bảng kê tính phí 0. Vé quốc tế trong bảng kê hiện tính theo mức Đông Nam Á, Đông Bắc Á (như back-office).</span>'
-    + '<div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Phí (đã gồm VAT)</th><th>VAT phí</th><th>Chưa VAT</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>'
+    + '<span class="eyebrow">Phí dịch vụ</span><span class="small muted">Giá đã gồm VAT, không thu phí thì ghi 0. Chọn % hoặc đ; chọn đ thì chọn thêm cách tính. Để trống cả một dịch vụ = chưa cấu hình, bảng kê tính phí 0. Vé quốc tế mặc định theo 3 dòng như Beautiful; hợp đồng có mức riêng cho từng vùng (ví dụ Đông Bắc Á khác Đông Nam Á) thì bấm "Tách riêng từng vùng" bên dưới.</span>'
+    + '<div class="tw"><table><thead><tr><th>Dịch vụ</th><th>Áp dụng cho</th><th>Phí (đã gồm VAT)</th><th>VAT phí</th><th>Chưa VAT</th></tr></thead><tbody>' + feeRows + '</tbody></table></div>' + prcRegEdit(ct, w)
     + '<span class="eyebrow">Chiết khấu theo mức chi tiêu</span><span class="small muted">Chọn một hoặc nhiều dịch vụ cho mỗi nhóm. Mốc chi tiêu là tổng chi tiêu trong một kỳ bảng kê của các dịch vụ trong nhóm. Mỗi kỳ áp bậc cao nhất đạt được. Huỷ, đổi, hoàn là dòng âm, trừ vào kỳ phát sinh.</span>'
     + groups + '<div><button class="btn sm" data-a="prc-gadd" data-id="' + id + '"' + (free.length ? '' : ' disabled title="Mọi dịch vụ đã có nhóm"') + '>' + ic('plus', 's') + 'Thêm nhóm</button></div>'
     + '<label class="f">Ghi chú cho agent và người duyệt<input type="text" id="prc-note-' + id + '" value="' + esc(dv('prc-note-' + id, w.note)) + '" placeholder="VD: theo phụ lục 2 ký 03/2026"></label>'
@@ -1141,6 +1201,11 @@ function stState(s) {
     grp('alloc_extra', 'warn', 'File phân bổ có booking mà raw kỳ này không có', (w) => w['Loại'] === 'Thừa trong file phân bổ');
     grp('alloc_unassigned', 'warn', 'Khách chưa phân bổ đủ (chi nhánh xuất hoá đơn, phòng ban hoặc đơn vị)', (w) => w['Loại'] === 'Chưa phân bổ đủ');
   }
+  /* vé quốc tế vùng có mức riêng: phí máy đã sửa khi dựng; vé không nhận được vùng (chỉ khi khách có mức riêng theo vùng) */
+  { const PR = prcOf(ct); const hasReg = PR && PR.regions && Object.keys(PR.regions).length; const fx = [], unk = []; (L.fullF || []).forEach((o, i) => { if (!o || ex['f' + i]) return; if (o.__feeFix) fx.push({ id: 'f' + i, why: (o['Số vé'] || '') + ' ' + (o['Tên dịch vụ (Hành trình)'] || '') + ': phí Beautiful ' + vnd(o.__feeFix.from) + ' → ' + vnd(o.__feeFix.to) + ' đ (' + o.__feeFix.rule + ')' });
+      else if (hasReg && isIntl(o['Nội địa/Quốc tế']) && !flightRegion(o)) unk.push({ id: 'f' + i, why: (o['Tên dịch vụ (Hành trình)'] || '') + ': không nhận được vùng từ mã sân bay, phí giữ như Beautiful' }); });
+    if (fx.length) checks.push({ id: 'fee_region', sev: 'warn', label: 'Phí dịch vụ vé quốc tế đã sửa theo mức riêng của vùng (Beautiful chưa tách vùng)', rows: fx });
+    if (unk.length) checks.push({ id: 'fee_region_unk', sev: 'warn', label: 'Vé quốc tế chưa nhận được vùng để kiểm phí dịch vụ', rows: unk }); }
   /* quy tắc máy kiểm riêng của khách (kế toán xác nhận, agent soạn): dòng khớp không còn báo ở mục đó */
   const ckSkip = []; const CR = ckRulesOf(ct);
   if (CR.length) { for (let ci = checks.length - 1; ci >= 0; ci--) { const c = checks[ci]; const rs = CR.filter((ru) => ru.check === c.id); if (!rs.length) continue; const keep = [];
@@ -1351,6 +1416,7 @@ function rowDiff(X, kind, i, cols, R) {
   if (!o) return out;
   cols.forEach(([c]) => { if (!(c in o)) return; const a = o[c], b = r[I[c]]; const num = c === 'Tổng thành tiền' || c === 'Số lượng đêm';
     if (num ? Math.abs(C.num(a) - C.num(b)) >= 1 : String(a == null ? '' : a).trim() !== String(b == null ? '' : b).trim()) out.push({ f: c, a: num ? vnd(C.num(a)) : String(a == null ? '' : a), b: num ? vnd(C.num(b)) : String(b == null ? '' : b), why: ed && ed.f && c in ed.f ? 'Kế toán ' + pname(ed.by) + ' sửa' + (ed.note ? ': ' + ed.note : '') : c === 'Tổng thành tiền' ? 'Agent lấy theo cột tiền trong kế hoạch dựng (quy tắc mẫu bảng kê của khách)' : 'Chuẩn hoá khi dựng bảng kê', byKt: !!(ed && ed.f && c in ed.f) }); });
+  if (o.__feeFix) { out.push({ f: 'Phí dịch vụ', a: vnd(o.__feeFix.from), b: vnd(o.__feeFix.to), why: 'Mức riêng của vùng: ' + o.__feeFix.rule + ' (Beautiful chưa tách vùng)' }); return out; }
   const rf = o['Tổng phí dịch vụ']; const cf = R && R.rowFee ? R.rowFee[id] : null;
   if (cf && rf != null && rf !== '' && Math.abs(C.num(rf) - cf.fee) >= 1) out.push({ f: 'Phí dịch vụ', a: vnd(C.num(rf)), b: vnd(cf.fee), why: 'Theo hợp đồng: ' + cf.rule });
   return out;
@@ -2396,7 +2462,7 @@ function rawTools(sid, s) {
       execute: async (a) => { const r = await planRun(raw, a.plan, from, to, info, s.__tmpls, (s.misa || {}).rows, (stOf(s.id).alloc || {}).rows); return r.summary; } }
   ];
 }
-const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: cleanName((P.ten || {}).v || s.customerName || ''), buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), yy: String(s.to || '').slice(2, 4), fromS: dshow(s.from).replace(/(^|\/)0(\d)/g, '$1$2'), toS: dshow(s.to).replace(/(^|\/)0(\d)/g, '$1$2'), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s) }; };
+const infoOf = (s, ct) => { const o = S.org || {}; const P = (ct && ct.params) || {}; return { seller: o.name || '', sellerMst: o.mst || '', sellerAddr: o.addr || '', sellerBank: o.bank || '', buyer: cleanName((P.ten || {}).v || s.customerName || ''), buyerMst: (P.mst || {}).v || '', buyerAddr: (P.diachi || {}).v || '', from: dshow(s.from), to: dshow(s.to), yy: String(s.to || '').slice(2, 4), fromS: dshow(s.from).replace(/(^|\/)0(\d)/g, '$1$2'), toS: dshow(s.to).replace(/(^|\/)0(\d)/g, '$1$2'), contractNo: s.contractNo || '', prevMissing: prevMissingOf(s), pricing: ct ? ct.pricing || null : null }; };
 /* số HĐ kỳ trước của cùng hợp đồng còn "chưa có HĐ - kỳ sau" (xuất sang kỳ này): đối chiếu bù */
 const prevMissingOf = (s) => { const p = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && String(x.to || '') < String(s.from || '') && x.status !== 'superseded' && (((x.build || {}).summary || {}).invoices || {}).missing).sort((a, b) => String(b.to).localeCompare(String(a.to)))[0]; return p ? p.build.summary.invoices.missing.map((x) => x.no) : []; };
 /* file phân bổ: ghép Xuất hd / Charge to vào dòng khách sạn, lập cảnh báo chênh lệch (nguồn "warnAlloc" cho sheet CẢNH BÁO) */
@@ -2438,6 +2504,7 @@ async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
   const sel = C.select(raw, selIn, from, to);
   const data = { flight: sel.flight.rows, hotel: sel.hotel.rows }; let im = null;
   relatedRows(raw, selIn, sel, data, from, to, (plan || {}).related);
+  if (info && info.pricing) data.flight = feeFix(data.flight, info.pricing);
   if (inv && inv.length) { im = C.matchInvoices(inv, data, { raw, from, mst: (info || {}).buyerMst, prevMissing: (info || {}).prevMissing }); data.invoices = im.invoices; data.invUnused = im.unused; }
   const am = allocApply(alloc, data);
   let book = { stats: [], errors: [] }; const tp = (plan || {}).template || {};
@@ -2524,6 +2591,8 @@ A['ck-bulk'] = async (d) => {
   const X2 = stState(Object.assign({}, s, { rowNotes: rn })); await save('statements/' + d.id, { rowNotes: rn, totals: X2.T || s.totals }, true);
   logEv(s.wf, (d.v === 'exclude' ? 'loại ' : 'giữ ') + ids.length + ' dòng (' + c.label + ')', n, d.id); toast('Đã ' + (d.v === 'exclude' ? 'loại ' : 'giữ ') + ids.length + ' dòng');
 };
+A['prc-reg'] = (d) => { const ct = ctOf(d.id); if (ct) prcSync(ct); S.draft['prc-reg-' + d.id] = 1; render(); };
+A['prc-reg-off'] = (d) => { const ct = ctOf(d.id); if (!ct) return; const w = prcSync(ct); PRC_REGIONS.forEach(([k]) => { w.regions[k] = { val: '', vat: '' }; delete S.draft['prr-v-' + d.id + '-' + k]; delete S.draft['prr-t-' + d.id + '-' + k]; }); delete w.__regOpen; S.draft['prc-reg-' + d.id] = 0; render(); };
 A.ack = async (d) => { const s = stOf(d.id); let note = ''; if (d.e) { note = await ask('Đã xử lý nhóm lỗi này', 'Bạn xử lý thế nào? (ví dụ: đã sửa, xoá dòng trong file Excel tải lên; hoặc giữ vì …)', { btn: 'Xác nhận', value: s.manualFile ? 'Đã sửa trong file Excel tải lên' : '' }); if (note == null) return; } const acks = Object.assign({}, s.acks || {}); acks[d.c] = Object.assign({ by: S.me.id, at: nowISO() }, note ? { note } : {}); await save('statements/' + d.id, { acks }, true); if (note) { logEv(s.wf, 'xử lý nhóm lỗi máy kiểm', d.c + ': ' + note, d.id); S.draft['ckr-open-' + d.c] = 1; S.draft['ckr-d-' + d.c] = note === 'Đã sửa trong file Excel tải lên' ? '' : note; render(); } };
 A['ckr-open'] = (d) => { S.draft['ckr-open-' + d.c] = 1; render(); };
 A['ckr-close'] = (d) => { delete S.draft['ckr-open-' + d.c]; render(); };
@@ -3372,7 +3441,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-01-21';
+const PACK_VERSION = '2027-01-22';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -5227,14 +5296,16 @@ async function prcPersist(ct, quiet) {
   prcClear(ct.id); if (!quiet) { toast('Đã lưu cho ' + ctName(ct)); render(); } return true;
 }
 A['prc-save'] = async (d) => { await prcPersist(ctOf(d.id)); };
-const PRC_JSON = '{"fees":{"ks_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"page":number|null,"quote":"..."},"ks_qt":{...},"vmb_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"basis":"ticket|booking"},"vmb_sea":{...},"vmb_euro":{...},"xe":{...}},"groups":[{"svcs":["ks","vmb","xe"],"none":bool,"vatNd":number|null,"vatQt":number|null,"tiers":[{"from":number,"rate":number}],"page":number|null,"quote":"..."}],"note":"điều/phụ lục đã dùng"}';
-const PRC_RULE = '\nfees: phí dịch vụ ĐÃ GỒM VAT. unit pct = % giá trị (2 nghĩa là 2%), vnd = số đồng; vé máy bay vnd thì basis ticket = mỗi vé (mỗi khách mỗi chiều), booking = mỗi booking. ks_nd/ks_qt = khách sạn nội địa/quốc tế; vmb_nd = vé nội địa; vmb_sea = vé quốc tế Đông Nam Á, Đông Bắc Á; vmb_euro = vé Âu, Úc, Mỹ, Canada (hợp đồng chỉ ghi "quốc tế" thì điền cả vmb_sea và vmb_euro); xe = xe mọi chuyến. Hợp đồng ghi rõ không thu phí thì val 0. Không thấy thì bỏ mục đó khỏi JSON.'
+const PRC_JSON = '{"fees":{"ks_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"page":number|null,"quote":"..."},"ks_qt":{...},"vmb_nd":{"unit":"pct|vnd","val":number,"vat":number|null,"basis":"ticket|booking"},"vmb_sea":{...},"vmb_euro":{...},"xe":{...}},"regions":{"nea":{"val":number,"vat":number|null}},"groups":[{"svcs":["ks","vmb","xe"],"none":bool,"vatNd":number|null,"vatQt":number|null,"tiers":[{"from":number,"rate":number}],"page":number|null,"quote":"..."}],"note":"điều/phụ lục đã dùng"}';
+const PRC_RULE = '\nfees: phí dịch vụ ĐÃ GỒM VAT. unit pct = % giá trị (2 nghĩa là 2%), vnd = số đồng; vé máy bay vnd thì basis ticket = mỗi vé (mỗi khách mỗi chiều), booking = mỗi booking. ks_nd/ks_qt = khách sạn nội địa/quốc tế; vmb_nd = vé nội địa; vmb_sea = vé quốc tế Đông Nam Á, Đông Bắc Á; vmb_euro = vé Âu, Úc, Mỹ, Canada (hợp đồng chỉ ghi "quốc tế" thì điền cả vmb_sea và vmb_euro); regions: CHỈ điền khi hợp đồng có mức riêng cho từng vùng khác mức chung (khoá sea Đông Nam Á, nea Đông Bắc Á, me Trung Đông, sa Nam Á, eu Châu Âu, au Úc NZ, us Mỹ, ca Canada, af Châu Phi; val theo cùng đơn vị với dòng chung). Ví dụ hợp đồng ghi Đông Nam Á 80.000, Đông Bắc Á và Trung Đông 50.000, Âu Úc Mỹ Phi 150.000: vmb_sea 80000, vmb_euro 150000, regions {nea 50000, me 50000, af 150000}. Hợp đồng không tách vùng thì bỏ regions; xe = xe mọi chuyến. Hợp đồng ghi rõ không thu phí thì val 0. Không thấy thì bỏ mục đó khỏi JSON.'
   + '\ngroups: chiết khấu theo tổng chi tiêu trong một kỳ bảng kê. Mỗi nhóm gồm các dịch vụ xét chung một mốc (ks, vmb, xe; mỗi dịch vụ chỉ ở một nhóm). tiers: from = mốc chi tiêu (đồng) bắt đầu bậc, bậc đầu from 0; rate = % chiết khấu. Chiết khấu một mức không bậc thì một bậc from 0. Hợp đồng ghi rõ không chiết khấu thì none true. Không thấy thì groups rỗng. Không bịa. Phụ lục sửa đổi thì lấy theo phụ lục.';
 /* gộp kết quả agent vào bản nháp: chỉ điền ô trống, trừ khi lấy từ phụ lục (force) */
 function prcMerge(w, j, src, force) {
   let n = 0; const empty = (v) => v == null || v === ''; const cite = (x) => (src || '') + (x.page ? ' tr ' + x.page : '') + (x.quote ? ': “' + String(x.quote).slice(0, 140) + '”' : '');
   PRC_FEES.forEach(([fk]) => { const f = ((j || {}).fees || {})[fk]; if (!f || f.val == null) return; const t = w.fees[fk];
     if (force || empty(t.val)) { t.unit = f.unit === 'pct' ? 'pct' : 'vnd'; t.val = t.unit === 'vnd' ? vnd(+f.val) : String(f.val).replace('.', ','); if (f.basis) t.basis = f.basis === 'booking' ? 'booking' : 'ticket'; if (f.vat != null) t.vat = String(f.vat); n++; if (f.quote || f.page) (w.src = w.src || {})[fk] = cite(f); } });
+  /* mức riêng theo vùng của vé quốc tế (hợp đồng tách vùng): mở phần "Tách riêng từng vùng" */
+  Object.entries((j || {}).regions || {}).forEach(([k, r]) => { if (!r || r.val == null || !PRC_REGIONS.some((x) => x[0] === k)) return; w.regions = w.regions || {}; const t = w.regions[k] = w.regions[k] || { val: '', vat: '' }; if (force || empty(t.val)) { t.val = r.val >= 1000 ? vnd(+r.val) : String(r.val).replace('.', ','); if (r.vat != null) t.vat = String(r.vat); n++; w.__regOpen = 1; } });
   ((j || {}).groups || []).forEach((g) => { if (!g || !Array.isArray(g.svcs)) return; const svcs = g.svcs.filter((s) => PRC_SVC.some((x) => x[0] === s)); if (!svcs.length) return;
     const tiers = (g.tiers || []).filter((t) => t && t.rate != null).map((t) => ({ from: vnd(+t.from || 0), rate: String(t.rate).replace('.', ',') }));
     const hit = w.groups.findIndex((x) => x.svcs.some((s) => svcs.includes(s)));
