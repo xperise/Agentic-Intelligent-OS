@@ -170,3 +170,6 @@ main:has(#mlxr){padding:0}
 }
 .mlxr .m-mail td .m-nhoR{width: auto; padding: 0 10px; margin-left: 8px;}
 .mlxr .m-tabN{margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--high-soft); color: var(--high); font-size: 11px; font-weight: 700;}
+
+.mlxr .m-chip.m-srcMcc{background:#efe7fb;color:#5b2a9d}
+.mlxr .m-chua{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}.mlxr .m-chua>div{flex:1 1 280px}
