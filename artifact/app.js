@@ -3009,8 +3009,8 @@ const xlsxOut = (wb) => { try { wb.calcProperties = Object.assign({}, wb.calcPro
 /* mẫu bảng kê mới nhất trong skill (cùng file mẫu với bản lưu trên bảng kê): công thức, cột sửa trong skill áp ngay khi tải, không cần dựng lại; bản lưu thiếu sheets cũng được bù */
 /* bộ skill đi kèm app (skills-pack.json): mẫu bảng kê mới nhất kể cả khi skill trên hệ thống đã có người sửa nên lần nhập tự động bỏ qua */
 let PACK = null; let packP = null;
-const ensurePack = () => (PACK ? Promise.resolve(PACK) : (packP = packP || fetch('skills-pack.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { skills: [] })).catch(() => ({ skills: [] })).then((j) => { PACK = j; try { render(); } catch (e) { /* bỏ qua */ } return j; })));
-setTimeout(() => { ensurePack(); }, 0);
+const ensurePack = () => (PACK ? Promise.resolve(PACK) : (packP = packP || fetch('skills-pack.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { skills: [] })).catch(() => ({ skills: [] })).then((j) => { PACK = j; return j; })));
+setTimeout(() => { ensurePack(); }, 3000);
 function freshTmpl(tp) { if (!tp || !tp.file) return null; const base = (x) => C.norm(String(x || '').split('/').pop()); const want = base(tp.file);
   const pick = (refs) => { let hit = null; (refs || []).some((r) => { if (!/^mau-bang-ke\/.*\.md$/.test(r.path || '')) return false; const c = String(r.content || ''); const i = c.indexOf('```json'); if (i < 0) return false; const j2 = c.indexOf('```', i + 7); try { const j = JSON.parse(c.slice(i + 7, j2)); const t = j && j.template ? j.template : j; if (t && t.file && base(t.file) === want && Array.isArray(t.sheets) && t.sheets.length) { hit = t; return true; } } catch (e) { /* bỏ qua */ } return false; }); return hit; };
   let hit = null; ((PACK && PACK.skills) || []).some((k) => (hit = pick(k.refs))); if (hit) return hit;
