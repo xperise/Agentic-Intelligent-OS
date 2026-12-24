@@ -2688,6 +2688,7 @@ function planDefaults(plan, raw) {
   const dz = Object.assign({}, t.dropZero || {}); if (!dz.hotel) dz.hotel = { amountColumn: hA, keyColumn: 'Mã giao dịch' }; t.dropZero = dz;
 }
 async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
+  await ensurePack();
   if (plan) planDefaults(plan, raw);
   /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
@@ -3006,9 +3007,14 @@ function ckMarks(s, X) {
 /* ghi lại file Excel bằng ExcelJS: giữ cờ tính lại công thức khi mở (ExcelJS đọc file không giữ cờ này; thiếu thì có trình xem hiện ô công thức trống) */
 const xlsxOut = (wb) => { try { wb.calcProperties = Object.assign({}, wb.calcProperties || {}, { fullCalcOnLoad: true }); } catch (e) { /* bỏ qua */ } return wb.xlsx.writeBuffer(); };
 /* mẫu bảng kê mới nhất trong skill (cùng file mẫu với bản lưu trên bảng kê): công thức, cột sửa trong skill áp ngay khi tải, không cần dựng lại; bản lưu thiếu sheets cũng được bù */
-function freshTmpl(tp) { if (!tp || !tp.file) return null; const want = C.norm(String(tp.file)); let hit = null;
-  S.skills.filter((k) => k.status !== 'archived').some((k) => refsOf(k, curV(k)).some((r) => { if (!/^mau-bang-ke\/.*\.md$/.test(r.path || '')) return false; const c = String(r.content || ''); const i = c.indexOf('```json'); if (i < 0) return false; const j2 = c.indexOf('```', i + 7); try { const j = JSON.parse(c.slice(i + 7, j2)); const t = j && j.template ? j.template : j; if (t && t.file && C.norm(String(t.file)) === want && Array.isArray(t.sheets) && t.sheets.length) { hit = t; return true; } } catch (e) { /* bỏ qua */ } return false; }));
-  return hit; }
+/* bộ skill đi kèm app (skills-pack.json): mẫu bảng kê mới nhất kể cả khi skill trên hệ thống đã có người sửa nên lần nhập tự động bỏ qua */
+let PACK = null; let packP = null;
+const ensurePack = () => (PACK ? Promise.resolve(PACK) : (packP = packP || fetch('skills-pack.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { skills: [] })).catch(() => ({ skills: [] })).then((j) => { PACK = j; try { render(); } catch (e) { /* bỏ qua */ } return j; })));
+setTimeout(() => { ensurePack(); }, 0);
+function freshTmpl(tp) { if (!tp || !tp.file) return null; const base = (x) => C.norm(String(x || '').split('/').pop()); const want = base(tp.file);
+  const pick = (refs) => { let hit = null; (refs || []).some((r) => { if (!/^mau-bang-ke\/.*\.md$/.test(r.path || '')) return false; const c = String(r.content || ''); const i = c.indexOf('```json'); if (i < 0) return false; const j2 = c.indexOf('```', i + 7); try { const j = JSON.parse(c.slice(i + 7, j2)); const t = j && j.template ? j.template : j; if (t && t.file && base(t.file) === want && Array.isArray(t.sheets) && t.sheets.length) { hit = t; return true; } } catch (e) { /* bỏ qua */ } return false; }); return hit; };
+  let hit = null; ((PACK && PACK.skills) || []).some((k) => (hit = pick(k.refs))); if (hit) return hit;
+  S.skills.filter((k) => k.status !== 'archived').some((k) => (hit = pick(refsOf(k, curV(k))))); return hit; }
 async function withWarnSheet(buf, s, X) {
   try {
     const EJ = await loadExcelJS(); const wb = new EJ.Workbook(); await wb.xlsx.load(buf);
@@ -3034,7 +3040,7 @@ async function buildFile(s, opt) {
     const data = { flight: addFeeZone(L.fullF.map(tagO('f')).filter((o2, i) => !X.ex['f' + i]), X.ct && X.ct.pricing, feeRatesOf(s.plan)), hotel: L.fullH.map(tagO('h')).filter((o2, i) => !X.ex['h' + i]) }; addRebRate(data, X.ct && X.ct.pricing);
     if (((s.misa || {}).rows || []).length) { const m = C.matchInvoices(s.misa.rows, data, { raw: S.raw[s.id], from: fromIso(s.from), mst: ((X.ct.params || {}).mst || {}).v, prevMissing: prevMissingOf(s) }); const bw = {}; ((((s.build || {}).summary || {}).invoices || {}).unusedList || []).forEach((x) => { bw[x.no] = x; }); data.invoices = m.invoices; data.invUnused = m.unused.map((x) => (x.kind === 'khong_ro' && bw[x.no] ? Object.assign({}, x, { kind: bw[x.no].kind, why: bw[x.no].why }) : x)); }
     allocApply((s.alloc || {}).rows, data);
-    let out; const tpS = s.plan.template || {}; const tpF = freshTmpl(tpS); const tp0 = tpF ? Object.assign({}, tpS, tpF, { fileRef: tpS.fileRef || tpF.fileRef }) : tpS; const pl2 = { template: Object.assign({}, tp0) }; if (!tp0.keepZero && keepAllOf(s, X.ct)) pl2.template.keepZero = true; planDefaults(pl2, data); const tp = pl2.template;
+    await ensurePack(); let out; const tpS = s.plan.template || {}; const tpF = freshTmpl(tpS); const tp0 = tpF ? Object.assign({}, tpS, tpF, { fileRef: tpS.fileRef || tpF.fileRef }) : tpS; const pl2 = { template: Object.assign({}, tp0) }; if (!tp0.keepZero && keepAllOf(s, X.ct)) pl2.template.keepZero = true; planDefaults(pl2, data); const tp = pl2.template;
     if (tp.file) { if (!tp.fileRef) throw new Error('Không tìm thấy file mẫu ' + tp.file + ', cho agent dựng lại'); const tp2 = opt && opt.forCustomer ? Object.assign({}, tp, { removeSheets: (tp.removeSheets || []).concat(tp.internalSheets || INTERNAL_SHEETS) }) : tp; if (!(tp.sheets || []).length) throw new Error('Mẫu bảng kê của khách chưa có phần đổ dữ liệu (sheets): cho agent dựng lại bảng kê'); const r = await Tmpl.fill(await loadExcelJS(), await tmplBuf(tp.fileRef), tp2, data, infoOf(s, X.ct)); if (r.errors.length) toast('Mẫu có lỗi: ' + r.errors[0]); if ((data.flight.length || data.hotel.length) && !r.stats.some((x) => x.rows)) throw new Error('Không đổ được dòng nào vào mẫu ' + tp.file + ' (kiểm tên sheet và nguồn dữ liệu trong mẫu)'); out = r.buf; }
     else { const book = C.renderBook(XLSX, tp, data, infoOf(s, X.ct)); if (book.errors.length) toast('Mẫu có lỗi: ' + book.errors[0]); out = XLSX.write(book.wb, { bookType: 'xlsx', type: 'array' }); }
     if (!(opt && opt.forCustomer)) out = await withWarnSheet(out, s, X);
