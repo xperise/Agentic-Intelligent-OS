@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-24 — **TPB kiểm lại mẫu trên T11 thật** (bộ skill 2027-02-11): `addFeeZone` với mẫu có feeRates lấy Thành tiền làm tổng (raw kỳ cũ còn ghi riêng phí 40.000 thì không cộng, tránh tính phí hai lần; raw từ 12/2026 phí 0 nên như nhau); thẻ Đối chiếu thêm dòng "− Bỏ phí dịch vụ ghi riêng trên raw", `rawDiffs` ghi lý do. Kiểm 4 sheet, số cột, công thức, cân từng dòng và dòng Tổng: đạt.
 - 2026-12-24 — **TPB: sửa chữ giải thích ô "phí đã gồm trong thành tiền" theo cách tính hiện tại; skill kiểm cấu hình không báo sai biểu phí TPB khai như Beautiful** (bộ skill 2027-02-10): biểu phí TPB khuyến nghị: khách sạn 0% / 0%, vé nội địa 0, châu Á 0, Âu Úc Mỹ Canada 150.000.
 - 2026-12-24 — Bảng kê taxi MLX: lọc "Công ty kỳ này" ở Master data. Nạp danh sách công ty có giao dịch (file master hoặc file có cột tên công ty), lưu ở `mlxwf/main.ky`, chỉ đánh dấu, không sửa khách. Mỗi công ty có trạng thái Sẵn sàng / Cần bổ sung / Chưa gửi được, tính lại khi sửa dữ liệu.
 - 2026-12-24 — Bảng kê taxi MLX: trang Master data làm gọn (chỉ giao diện): một khung bảng, hàng nút lọc việc cần xử lý, danh sách trùng chỉ mở khi lọc Nghi trùng, phần nạp file / admin / email / chiết khấu gom vào nút Nguồn dữ liệu.
