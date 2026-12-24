@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-24 — **Sửa vé TPB lấy Tổng thành tiền gồm cả phí raw ghi riêng (6.640.000 thay vì 6.600.000)**: mức phí `feeRates` nằm trong phần mẫu (`plan.template`) nhưng code đọc `plan.feeRates` nên không thấy; thêm `feeRatesOf(plan)` (ưu tiên mẫu mới nhất trong skill) cho `buildFile`, `planRun`, `rawDiffs`, thẻ Đối chiếu, máy kiểm, P&L.
 - 2026-12-24 — **Sửa file bảng kê tải về trống / không ra số** (bộ skill 2027-02-12): `buildFile` dùng `freshTmpl` (mẫu mới nhất trong skill cùng `file` với bản lưu trên bảng kê; công thức sửa trong skill áp ngay cho bảng kê đã dựng); mẫu không có `sheets` hoặc không đổ được dòng nào thì báo lỗi thay vì trả mẫu trống. `xlsxOut` thay mọi `xlsx.writeBuffer()` trong app.js để giữ `fullCalcOnLoad` (thêm sheet CẢNH BÁO làm mất cờ, trình xem hiện ô công thức trống).
 - 2026-12-24 — **TPB kiểm lại mẫu trên T11 thật** (bộ skill 2027-02-11): `addFeeZone` với mẫu có feeRates lấy Thành tiền làm tổng (raw kỳ cũ còn ghi riêng phí 40.000 thì không cộng, tránh tính phí hai lần; raw từ 12/2026 phí 0 nên như nhau); thẻ Đối chiếu thêm dòng "− Bỏ phí dịch vụ ghi riêng trên raw", `rawDiffs` ghi lý do. Kiểm 4 sheet, số cột, công thức, cân từng dòng và dòng Tổng: đạt.
 - 2026-12-24 — **TPB: sửa chữ giải thích ô "phí đã gồm trong thành tiền" theo cách tính hiện tại; skill kiểm cấu hình không báo sai biểu phí TPB khai như Beautiful** (bộ skill 2027-02-10): biểu phí TPB khuyến nghị: khách sạn 0% / 0%, vé nội địa 0, châu Á 0, Âu Úc Mỹ Canada 150.000.
