@@ -145,7 +145,7 @@ function visApply() {
 }
 const canAct = (wf, r) => r === 'admin' ? realAdmin(wf) : (inRole(wf, r) || realAdmin(wf));
 const acts = (wf, r) => S.acting === r && canAct(wf, r);
-const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (S.asUid ? personAdmin(w) : realAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); const mx = window.MLX && window.MLX.wf(); if (mx) ROLES.forEach((r) => inRole(mx, r.id) && set.add(r.id)); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
+const myRoles = () => { const set = new Set(); S.wfs.forEach((w) => { if (S.asUid ? personAdmin(w) : realAdmin(w)) { set.add('admin'); ROLES.forEach((r) => set.add(r.id)); } ROLES.forEach((r) => inRole(w, r.id) && set.add(r.id)); }); if (!S.wfs.length) set.add('admin'); return ['admin'].concat(ROLES.map((r) => r.id)).filter((x) => set.has(x)); };
 const roleAgent = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x || x.mode === 'khong' || !x.agentId) return null; const a = S.agents.find((g) => g.id === x.agentId); return a && a.status !== 'archived' && a.status !== 'paused' ? a : null; };
 const agentOf = (wf, r) => { const x = wf && wf.roles && wf.roles[r]; if (!x) return null; if (x.mode === 'khong') return null; const ag = roleAgent(wf, r); if (ag) return MODELS.find((m) => m.id === ag.model) || MODELS[1]; if (x.mode === 'nguoi_chon') return null; return MODELS.find((m) => m.id === (x.model || 'sonnet')) || MODELS[1]; };
 /* tham số hợp đồng: 2 nhóm cố định + nhóm "Giá và chính sách công tác" riêng từng hợp đồng (agent đề xuất, người thêm/xoá) */
@@ -240,6 +240,7 @@ function render() {
   top.innerHTML = '';
   if (!S.ready) { v.innerHTML = '<p class="sub">Đang tải dữ liệu…</p>'; return; }
   if (!S.impTried && S.skLoaded && S.me && canAsset(null) && (!S.skills.some((x) => x.pack) || S.skills.some((x) => x.pack && x.pack.version < PACK_VERSION))) { S.impTried = 1; setTimeout(() => A['sk-import']({ auto: 1 }), 0); }
+  if (r === 'mlx' && window.MLX && window.MLX.keep(rest)) return; // trang MLX tự vẽ phần thay đổi
   let html = '';
   try {
     if (r === 'new') { top.innerHTML = wizBar(null, 1); html = vNew(); }
@@ -5594,6 +5595,6 @@ A['prc-ai'] = async (d) => {
   } catch (e) { toast(e.message); } finally { S.busy['prc' + d.id] = 0; render(); }
 };
 
-if (window.MLX) window.MLX.init({ S, A, $, esc, dv, tag, ic, toast, modal, ask, save, logEv, notify, roleUids, canAct, realAdmin, isAdmin, inRole, pname, needProfiles, render, schedule, nowISO, tshow, dshow, rid, loadExcelJS, RNAME, caps: () => ({ db, assets, downloads }) });
+if (window.MLX) window.MLX.init({ S, A, $, esc, dv, tag, ic, toast, modal, ask, save, logEv, notify, roleUids, canAct, realAdmin, isAdmin, inRole, pname, needProfiles, render, schedule, nowISO, tshow, dshow, rid, loadExcelJS, RNAME, ctContacts, mailList, EMAIL_RE, mailSubj, mailHtml, mailPlain, mailLogoB64, MAIL_LOGO, b64buf, caps: () => ({ db, assets, downloads }) });
 start();
 }
