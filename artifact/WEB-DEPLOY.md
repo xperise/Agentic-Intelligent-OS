@@ -38,6 +38,14 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-24 — Bảng kê taxi MLX: trang Master data làm gọn (chỉ giao diện): một khung bảng, hàng nút lọc việc cần xử lý, danh sách trùng chỉ mở khi lọc Nghi trùng, phần nạp file / admin / email / chiết khấu gom vào nút Nguồn dữ liệu.
+- 2026-12-24 — Bảng kê taxi MLX: khách có tên chỉ gần giống công ty trên admin được **tạm bỏ ra** (tính lúc chạy, không xoá, không ghi dữ liệu): ẩn khỏi Master data trừ khi tìm hoặc lọc, không xuất bảng kê, không chặn các khách khác. Chốt Đúng / Không phải thì vào lại.
+- 2026-12-24 — **Bảng kê taxi MLX: thiết lập ban đầu và nhận vai trò** (sửa `mlx.js`, `mlx.css`, `app.js`, `lib/notif.js`, `api/members.js`):
+  - `mlxwf/main` thêm `status: 'draft' | 'active'`, `step` (1–5), `activatedAt`, `adminEmails`, `accepted['cs:<uid>']`; dòng người trong `roles.cs.people` thêm `by`, `invitedAt`, và `uid` khi người mời bằng email nhận vai trò. Bản đã kích hoạt từ trước giữ nguyên.
+  - `#mlx-setup-<1..5>`: Khách hàng, Danh sách admin, Email PIC, Người dùng, Kích hoạt. Nháp thì chỉ người thiết lập vào được. Kích hoạt mới gửi lời mời.
+  - `#mlx-nhan`: trang nhận vai trò CS. CS chưa nhận thì mọi trang của workflow mở ra trang này (trừ chạy thử dữ liệu mẫu). Việc "Nhận vai trò CS" và "Tiếp tục thiết lập" có trong Việc của tôi và Tổng quan.
+  - Máy chủ: worker email mời đọc thêm `mlxwf/main` (mã workflow `mlx` trong `wf_invites`, link `#mlx-nhan`); đổi email hoặc xoá tài khoản cũng áp dụng cho `mlxwf`.
+  - Trang Thành viên hiện, sửa và gỡ được vai trò của workflow này. Nút "Nạp email từ file CS" tự nhận ra file master và nạp vào Master data.
 - 2026-12-24 — **Bảng kê taxi MLX: PIC và mục chờ quyết định** (sửa `mlx.js`, `static/claude-shim.js`):
   - Khách trong `mlxkh` có thêm `pic` (Hiền / Nguyệt) và `cho` (mảng email / tên admin chờ quyết định: `i` mã, `t` email | admin, `n` tên trong nguồn, `to`, `cc`, `a` ID admin, `w` lý do, `g` gợi ý, `p` PIC, `x` 1 = không, 2 = đồng ý). Email PIC lưu ở `mlxwf/main.pics`, tự vào CC khi gửi và không ghi ngược vào cột CC của khách.
   - Master data: lọc theo PIC, lọc "Chờ quyết định", dòng chờ tô vàng đậm, nút Đồng ý / Không ngay dưới tên công ty.
