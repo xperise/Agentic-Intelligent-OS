@@ -5595,6 +5595,6 @@ A['prc-ai'] = async (d) => {
   } catch (e) { toast(e.message); } finally { S.busy['prc' + d.id] = 0; render(); }
 };
 
-if (window.MLX) window.MLX.init({ S, A, $, esc, dv, tag, ic, toast, modal, ask, save, logEv, notify, roleUids, canAct, realAdmin, isAdmin, inRole, pname, needProfiles, render, schedule, nowISO, tshow, dshow, rid, loadExcelJS, RNAME, ctContacts, mailList, EMAIL_RE, mailSubj, mailHtml, mailPlain, mailLogoB64, MAIL_LOGO, b64buf, caps: () => ({ db, assets, downloads }) });
+if (window.MLX) window.MLX.init({ S, A, $, esc, dv, tag, ic, toast, modal, ask, save, logEv, notify, roleUids, canAct, realAdmin, isAdmin, inRole, pname, needProfiles, render, schedule, nowISO, tshow, dshow, rid, loadExcelJS, RNAME, ctContacts, mailList, EMAIL_RE, mailSubj, mailHtml, mailPlain, mailLogoB64, MAIL_LOGO, b64buf, utsAll, caps: () => ({ db, assets, downloads }) });
 start();
 }
