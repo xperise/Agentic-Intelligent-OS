@@ -38,6 +38,11 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-24 — **Bảng kê taxi MLX: PIC và mục chờ quyết định** (sửa `mlx.js`, `static/claude-shim.js`):
+  - Khách trong `mlxkh` có thêm `pic` (Hiền / Nguyệt) và `cho` (mảng email / tên admin chờ quyết định: `i` mã, `t` email | admin, `n` tên trong nguồn, `to`, `cc`, `a` ID admin, `w` lý do, `g` gợi ý, `p` PIC, `x` 1 = không, 2 = đồng ý). Email PIC lưu ở `mlxwf/main.pics`, tự vào CC khi gửi và không ghi ngược vào cột CC của khách.
+  - Master data: lọc theo PIC, lọc "Chờ quyết định", dòng chờ tô vàng đậm, nút Đồng ý / Không ngay dưới tên công ty.
+  - Nút Upload file đọc thêm cột PIC, ID admin, sheet "Cần quyết định" và sheet "PIC" của file master. Bản web nạp dữ liệu bằng cách này: kích hoạt workflow rồi upload file master một lần.
+- 2026-12-24 — Bảng kê taxi MLX: một công ty có nhiều mã hợp đồng thì mỗi mã giữ một dòng master data. File ghi mã (trong file hoặc đầu tên file) tự vào đúng dòng; file XPAY / Be không ghi mã thì CS chọn mã trước khi xuất.
 - 2026-12-24 — Bảng kê taxi MLX: đối chiếu khách với công ty trên admin (Uts MCP `list_corporates`, lưu ở collection `mlxad`; mỗi khách trong `mlxkh` thêm trường `ad`). Tên file = mã hợp đồng_tên trên admin; khách chưa có trên admin xếp nhóm gửi riêng (thư mục riêng trong ZIP, lượt gửi email riêng). Tên chỉ gần giống thì chờ người xác nhận, không tự nhận. Nạp email nhận bảng kê từ file của CS.
 - 2026-12-24 — Workflow **Bảng kê taxi MLX** (chuyển từ tab MLX của Reconciliation, giao diện và rule giữ như bản gốc, không có bước duyệt): CS tải file → khớp khách, kiểm tra → xác nhận thì tải về và lưu lịch sử → kiểm email người nhận → xác nhận gửi qua Gmail (`mcp.callTool('Gmail','send_message')`, mẫu thư chung `mailHtml`). File: `mlx.js` (màn hình, route `#mlx-moi|lichsu|khach`), `mlx.css`, `mlx-core.js` (rule; sinh bằng `scripts/port-mlx.mjs`, không sửa tay). `app.js` chỉ thêm các điểm nối `window.MLX`. Collection: `mlxwf`, `mlxkh`, `mlxalias`, `mlxck`, `mlxls`; dòng giao dịch của mỗi lần xuất là một tệp JSON trong `assets`. Không mang phần đồng bộ master data và phân loại Mobility/Travel. Bản web cần tải được JSZip 3.10.1 từ cdnjs và quyền đọc/ghi các collection trên.
 
