@@ -158,3 +158,6 @@ main:has(#mlxr){padding:0}
 .mlxr .m-gwrap thead th{position: sticky; top: 0; z-index: 2;}
 @media (max-width: 760px){.mlxr .m-gbar{grid-template-columns: 1fr 1fr;}
 }
+.mlxr .m-lcF{display: inline-flex; align-items: center; gap: 4px; border-style: dashed;}
+.mlxr .m-lcF b{color: var(--accent-deep);}
+.mlxr .m-lcS{width: 1px; height: 18px; background: var(--line); margin: 0 4px;}

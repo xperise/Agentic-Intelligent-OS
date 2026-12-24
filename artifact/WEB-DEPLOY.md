@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-24 — Bảng kê taxi MLX: lọc "Công ty kỳ này" ở Master data. Nạp danh sách công ty có giao dịch (file master hoặc file có cột tên công ty), lưu ở `mlxwf/main.ky`, chỉ đánh dấu, không sửa khách. Mỗi công ty có trạng thái Sẵn sàng / Cần bổ sung / Chưa gửi được, tính lại khi sửa dữ liệu.
 - 2026-12-24 — Bảng kê taxi MLX: trang Master data làm gọn (chỉ giao diện): một khung bảng, hàng nút lọc việc cần xử lý, danh sách trùng chỉ mở khi lọc Nghi trùng, phần nạp file / admin / email / chiết khấu gom vào nút Nguồn dữ liệu.
 - 2026-12-24 — Bảng kê taxi MLX: khách có tên chỉ gần giống công ty trên admin được **tạm bỏ ra** (tính lúc chạy, không xoá, không ghi dữ liệu): ẩn khỏi Master data trừ khi tìm hoặc lọc, không xuất bảng kê, không chặn các khách khác. Chốt Đúng / Không phải thì vào lại.
 - 2026-12-24 — **Bảng kê taxi MLX: thiết lập ban đầu và nhận vai trò** (sửa `mlx.js`, `mlx.css`, `app.js`, `lib/notif.js`, `api/members.js`):
