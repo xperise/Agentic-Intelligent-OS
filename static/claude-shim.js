@@ -791,6 +791,13 @@
         const j = await r.json().catch(() => ({})); if (!r.ok) throw err(j.code || 'uts_sys_error', j.error || ('Lỗi (' + r.status + ')'));
         return { payload: j };
       }
+      /* Bảng kê MLX: gửi qua API email của admin (/api/mlx-send): tool = status | send */
+      if (String(server) === 'xperise-bangke') {
+        const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;
+        let r; try { r = await window.fetch('/api/mlx-send', { method: 'POST', headers, body: JSON.stringify(Object.assign({}, input || {}, { action: tool })) }); } catch (e) { throw err('network', 'Mất kết nối, chưa rõ đã gửi hay chưa. Kiểm tra trên admin trước khi gửi lại.'); }
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw err(j.code || 'mlx_send_error', j.error || ('Lỗi (' + r.status + ')'));
+        return { payload: j };
+      }
       /* Uts MCP: gọi qua máy chủ (/api/uts), máy chủ giữ địa chỉ và khoá */
       if (/uts/i.test(String(server))) {
         const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;

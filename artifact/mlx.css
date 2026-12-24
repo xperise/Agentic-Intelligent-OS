@@ -112,7 +112,6 @@ main:has(#mlxr){padding:0}
 .mlxr .m-grid td{padding:0}.mlxr .m-grid input.m-cell,.mlxr .m-grid select.m-cell,.mlxr .m-grid input.m-cellNum{border:0;border-radius:0;min-height:0;background:transparent;box-shadow:none;height:32px;font-size:13px}
 .mlxr .m-cellNum{height:32px;border:0;background:transparent;padding:0 10px;color:var(--ink)}
 .mlxr label.m-btn{display:inline-flex;align-items:center}
-.mlxr .m-mail input.m-input{width:100%;min-width:190px}
 .mlxr .m-chip{background:var(--line-soft);color:var(--ink-2)}
 .mlxr .m-chip.m-chipOk{background:var(--stable-soft);color:var(--stable)}.mlxr .m-chip.m-chipWarn{background:var(--high-soft);color:var(--high)}.mlxr .m-chip.m-chipErr{background:var(--critical-soft);color:var(--critical)}
 .mlxr .m-chip.m-srcXpay{background:var(--accent-soft);color:var(--accent-deep)}.mlxr .m-chip.m-srcCms{background:var(--high-soft);color:var(--high)}.mlxr .m-chip.m-srcBe{background:var(--stable-soft);color:var(--stable)}
@@ -161,3 +160,11 @@ main:has(#mlxr){padding:0}
 .mlxr .m-lcF{display: inline-flex; align-items: center; gap: 4px; border-style: dashed;}
 .mlxr .m-lcF b{color: var(--accent-deep);}
 .mlxr .m-lcS{width: 1px; height: 18px; background: var(--line); margin: 0 4px;}
+.mlxr .m-guiHead{flex-wrap: nowrap; align-items: flex-start;}
+.mlxr .m-guiHead > div:first-child{min-width: 0;}
+.mlxr .m-guiNut{display: flex; gap: 8px; flex: none;}
+.mlxr .m-guiNut .m-btn{width: 84px; justify-content: center; white-space: nowrap; padding-left: 0; padding-right: 0;}
+.mlxr .m-guiNut .m-btnPrimary{width: 158px;}
+.mlxr .m-mail td .m-nho{width: 76px; justify-content: center; padding: 0;}
+@media (max-width: 760px){.mlxr .m-guiHead{flex-direction: column;} .mlxr .m-guiNut{align-self: flex-end;}
+}

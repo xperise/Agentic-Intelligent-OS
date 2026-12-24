@@ -27,6 +27,9 @@
     "api/uts.js": {
       "maxDuration": 60
     },
+    "api/mlx-send.js": {
+      "maxDuration": 60
+    },
     "api/uts-sys.js": {
       "maxDuration": 60
     }
