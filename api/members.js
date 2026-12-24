@@ -15,6 +15,7 @@ async function loadCol(col) {
   return (rows || []).map((r) => ({ id: r.id, data: r.data || {} }));
 }
 // chỉ ghi các khoá đã đổi (doc_merge = data || patch), khỏi đè thay đổi khác đang diễn ra trên cùng workflow
+const WF_COLS = ['workflows', 'mlxwf']; // mlxwf/main: workflow Bảng kê taxi MLX
 const WF_KEYS = ['roles', 'admins', 'adminEmails', 'accepted'];
 const putDoc = (col, id, data, keys) => sb('/rest/v1/rpc/doc_merge', { method: 'POST', body: JSON.stringify({ p_path: col + '/' + id, p_patch: Object.fromEntries((keys || Object.keys(data)).filter((k) => data[k] !== undefined).map((k) => [k, data[k]])) }) });
 const evId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 20);
@@ -71,7 +72,7 @@ export default async function handler(req, res) {
       }
       await sb('/rest/v1/profiles?id=eq.' + enc(p.id), { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ name: name || null, email }) });
       let wfs = 0;
-      if (changed && p.email) for (const w of await loadCol('workflows')) { if (renameEmailInWf(w.data, p.email, email)) { await putDoc('workflows', w.id, w.data, WF_KEYS); wfs++; } }
+      if (changed && p.email) for (const col of WF_COLS) for (const w of await loadCol(col)) { if (renameEmailInWf(w.data, p.email, email)) { await putDoc(col, w.id, w.data, WF_KEYS); wfs++; } }
       if (changed) for (const t of ['role_invites', 'wf_invites']) await sb('/rest/v1/' + t + '?email=eq.' + enc(low(p.email)), { method: 'DELETE' }).catch(() => {});
       await logEvent(u, 'sửa tài khoản', (name || email) + (changed ? ' · email ' + p.email + ' → ' + email : ''));
       return res.status(200).json({ ok: true, emailChanged: changed, workflows: wfs });
@@ -85,7 +86,7 @@ export default async function handler(req, res) {
         if (!admins.length) throw new MailError('forbidden', 'Đây là quản trị cuối cùng; cấp quyền quản trị cho người khác trước.', 403);
       }
       let wfs = 0, ags = 0;
-      for (const w of await loadCol('workflows')) { if (removeFromWf(w.data, p.id, p.email)) { await putDoc('workflows', w.id, w.data, WF_KEYS); wfs++; } }
+      for (const col of WF_COLS) for (const w of await loadCol(col)) { if (removeFromWf(w.data, p.id, p.email)) { await putDoc(col, w.id, w.data, WF_KEYS); wfs++; } }
       for (const a of await loadCol('agents')) { if (a.data.owner === p.id) { a.data.owner = u.profileId || null; await putDoc('agents', a.id, a.data, ['owner']); ags++; } }
       await sb('/rest/v1/docs?collection=eq.notifs&data->>to=eq.' + enc(p.id), { method: 'DELETE' }).catch(() => {});
       await sb('/rest/v1/docs?path=eq.' + enc('prefs/' + p.id), { method: 'DELETE' }).catch(() => {});

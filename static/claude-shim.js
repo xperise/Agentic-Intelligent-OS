@@ -752,6 +752,7 @@
   /* chữ trong trang của artifact nói về Gmail của claude.ai: đổi cho đúng bản web */
   const TEXT_FIX = [
     ['Gửi từ hộp Gmail của bạn (Gmail đã kết nối với Claude), kèm file bảng kê. Lần đầu Claude sẽ hỏi cho phép.', 'Gửi từ địa chỉ email của công ty (mục Cấu hình email), kèm file bảng kê. Khách trả lời sẽ về email nhận phản hồi đã cấu hình, hoặc email của bạn.'],
+    ['Gửi từ hộp Gmail của bạn, mỗi khách một email', 'Gửi từ địa chỉ email của công ty (mục Cấu hình email), mỗi khách một email'],
     [' qua Gmail', ' qua email hệ thống']
   ];
   function fixTexts(root) {
