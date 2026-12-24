@@ -415,7 +415,7 @@ function gPaste(ev, id, fi) {
   ev.target.blur(); gEdit(); later();
 }
 const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
-const cell = (v) => { if (v == null) return ''; if (typeof v === 'object') { if (Array.isArray(v.richText)) return v.richText.map((r) => r.text).join('').trim(); if ('text' in v) return cell(v.text); if ('result' in v) return cell(v.result); if (v instanceof Date) return ''; } return String(v).trim(); };
+const cell = (v) => { if (v == null) return ''; if (typeof v === 'object') { if (Array.isArray(v.richText)) return v.richText.map((r) => r.text).join('').trim(); if ('text' in v) return cell(v.text); if ('result' in v) return cell(v.result); if ('formula' in v || 'sharedFormula' in v || 'error' in v) return ''; if (v instanceof Date) return ''; } return String(v).trim(); };
 async function impKh(file) {
   G.up = null; gSync();
   try {
@@ -425,9 +425,9 @@ async function impKh(file) {
     const next = G.rows.filter((r) => !isBlank(r)), old = new Set(next), byHd = new Map(next.filter((r) => r.ma_hop_dong.trim()).map((r) => [r.ma_hop_dong.trim(), r])), byTen = new Map(next.map((r) => [r.ten_cong_ty.trim().toLowerCase(), r])); let sua = 0, them = 0, bo = 0, gop = 0;
     for (let r = hr + 1; r <= ws.rowCount; r++) {
       const v = {}; Object.keys(col).forEach((k) => { v[k] = cell(ws.getRow(r).getCell(col[k]).value); }); if (!Object.values(v).some(Boolean)) continue; if (v.loai_ck) v.loai_ck = ckCell(v.loai_ck);
-      /* như bản gốc: cùng mã HĐ hoặc cùng tên thì cập nhật. Riêng hai dòng mới trong cùng một file chỉ gộp khi trùng tên, để không mất dòng nào của danh sách mang qua */
+      /* như bản gốc: cùng mã HĐ hoặc cùng tên thì cập nhật. Riêng hai dòng mới trong cùng một file chỉ gộp khi trùng tên, để không mất dòng nào của danh sách mang qua; dòng sau chỉ điền ô còn trống, không đè mã HĐ của dòng trước */
       const ten = (v.ten_cong_ty || '').toLowerCase(), h = v.ma_hop_dong && byHd.get(v.ma_hop_dong), cur = (ten && byTen.get(ten)) || (h && old.has(h) && h);
-      if (cur) { let ch = 0; Object.keys(v).forEach((k) => { if (v[k] && v[k] !== cur[k]) { cur[k] = v[k]; ch = 1; } }); if (!old.has(cur)) gop++; else if (ch) sua++; } else if (v.ten_cong_ty) { const n = Object.assign(newRow(), v); next.push(n); byTen.set(ten, n); if (n.ma_hop_dong && !byHd.has(n.ma_hop_dong)) byHd.set(n.ma_hop_dong, n); them++; } else bo++;
+      if (cur) { let ch = 0; Object.keys(v).forEach((k) => { if (v[k] && v[k] !== cur[k] && (old.has(cur) || !cur[k])) { cur[k] = v[k]; ch = 1; } }); if (!old.has(cur)) gop++; else if (ch) sua++; } else if (v.ten_cong_ty) { const n = Object.assign(newRow(), v); next.push(n); byTen.set(ten, n); if (n.ma_hop_dong && !byHd.has(n.ma_hop_dong)) byHd.set(n.ma_hop_dong, n); them++; } else bo++;
     }
     G.rows = next.length ? next : [newRow()]; G.up = ['ok', 'Đã đọc "' + file.name + '": cập nhật ' + sua + ' khách, thêm ' + them + ' khách' + (gop ? ', gộp ' + gop + ' dòng trùng tên' : '') + (bo ? ', bỏ qua ' + bo + ' dòng thiếu tên công ty' : '') + '. Hệ thống tự lưu sau giây lát.']; gEdit(); if (!D) X.logEv('mlx', 'nạp master data MLX', them + ' thêm, ' + sua + ' cập nhật');
   } catch (err) { G.up = ['err', (err && err.message) || 'Không đọc được file']; } paint();
