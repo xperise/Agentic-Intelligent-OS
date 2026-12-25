@@ -75,7 +75,7 @@ export default async function handler(req, res) {
     if (!enabled()) throw new MailError('not_configured', 'Chưa gắn API gửi email.', 503);
     if (!worker && !(await mayUse(u))) throw new MailError('forbidden', 'Bạn chưa có vai trò trong workflow Bảng kê taxi MLX.', 403);
     const r = await recOf(b.doc, b.id);
-    if (b.action === 'recipients') { const e = emailsOf(await corporateEmails(r.ad)); return res.status(200).json(Object.assign({ corporate_id: r.ad, company: r.ten }, e)); }
+    if (b.action === 'recipients') { const raw = await corporateEmails(r.ad); const e = emailsOf(raw); return res.status(200).json(Object.assign({ corporate_id: r.ad, company: r.ten }, e, { raw })); }
     if (b.action !== 'send') throw new MailError('bad_action', 'Thao tác không hỗ trợ.', 400);
     if (r.m && !b.resend) throw new MailError('already_sent', 'Bảng kê này đã gửi trước đó. Tải lại trang để xem.', 409);
     const b64 = String(b.file || '').replace(/^data:[^,]*,/, ''); const buf = Buffer.from(b64, 'base64');
