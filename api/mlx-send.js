@@ -69,11 +69,13 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Chỉ nhận POST' });
   try {
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const worker = !!process.env.GATE_WORKER_SECRET && (req.headers || {})['x-worker-secret'] === process.env.GATE_WORKER_SECRET && ['status', 'recipients', 'probe'].includes(b.action);
+    const worker = !!process.env.GATE_WORKER_SECRET && (req.headers || {})['x-worker-secret'] === process.env.GATE_WORKER_SECRET && ['status', 'recipients', 'probe', 'emails'].includes(b.action);
     const u = worker ? null : await authUser(req); if (!worker && !u) throw new MailError('unauthenticated', 'Cần đăng nhập.', 401);
     if (b.action === 'status') return res.status(200).json({ configured: enabled() });
     if (!enabled()) throw new MailError('not_configured', 'Chưa gắn API gửi email.', 503);
     if (!worker && !(await mayUse(u))) throw new MailError('forbidden', 'Bạn chưa có vai trò trong workflow Bảng kê taxi MLX.', 403);
+    /* emails (chỉ máy chủ): người nhận đã lưu của một corporate_id, để chọn doanh nghiệp thử */
+    if (b.action === 'emails') { const ids = [].concat(b.ids || []).slice(0, 30).map(String); const out = {}; await Promise.all(ids.map(async (cid) => { try { out[cid] = emailsOf(await corporateEmails(cid)); } catch (e) { out[cid] = { err: e.message }; } })); return res.status(200).json(out); }
     /* probe (chỉ máy chủ): gọi API với một doanh nghiệp không tồn tại để xem API đã bật và đủ cấu hình chưa — không có người nhận nên không gửi email nào */
     if (b.action === 'probe') {
       try { const d = await sendStatementEmail({ corporate_id: 'probe-khong-ton-tai-0000', file_base64: String(b.file || ''), date_from: '2026-12-01', date_to: '2026-12-31' }); return res.status(200).json({ probe: 'accepted', to: d.to || '' }); }
