@@ -27,12 +27,14 @@ async function recOf(doc, id) {
   if (!r.ad) throw new MailError('no_corporate', 'Khách này chưa có trên admin nên chưa gửi tự động được.', 400);
   return r;
 }
-/* kỳ của bảng kê: tu/den nếu có, không thì cả tháng của ky (YYYY-MM) */
+/* kỳ của bảng kê: tu/den nếu có, không thì chu kỳ MLX 26 → 25 của ky (YYYY-MM), như mlx-core periodRange:
+   kỳ 12/2026 = 26/11/2026 → 25/12/2026 */
 function periodOf(r) {
   const ok = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
   if (ok(r.tu) && ok(r.den)) return [r.tu, r.den];
   const m = /^(\d{4})-(\d{2})$/.exec(String(r.ky || '')); if (!m) throw new MailError('bad_period', 'Bảng kê chưa có kỳ (tháng) nên chưa gửi được.', 400);
-  const last = new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate(); return [m[1] + '-' + m[2] + '-01', m[1] + '-' + m[2] + '-' + String(last).padStart(2, '0')];
+  const d = (y, mo, day) => new Date(Date.UTC(y, mo, day)).toISOString().slice(0, 10);
+  return [d(+m[1], +m[2] - 2, 26), d(+m[1], +m[2] - 1, 25)];
 }
 /* người nhận đã lưu trên hệ thống (chat-bot) — tên trường đọc mềm */
 function emailsOf(j) {
@@ -78,7 +80,7 @@ export default async function handler(req, res) {
     if (b.action === 'emails') { const ids = [].concat(b.ids || []).slice(0, 30).map(String); const out = {}; await Promise.all(ids.map(async (cid) => { try { out[cid] = emailsOf(await corporateEmails(cid)); } catch (e) { out[cid] = { err: e.message }; } })); return res.status(200).json(out); }
     /* probe (chỉ máy chủ): gọi API với một doanh nghiệp không tồn tại để xem API đã bật và đủ cấu hình chưa — không có người nhận nên không gửi email nào */
     if (b.action === 'probe') {
-      try { const d = await sendStatementEmail({ corporate_id: 'probe-khong-ton-tai-0000', file_base64: String(b.file || ''), date_from: '2026-12-01', date_to: '2026-12-31' }); return res.status(200).json({ probe: 'accepted', to: d.to || '' }); }
+      try { const d = await sendStatementEmail({ corporate_id: 'probe-khong-ton-tai-0000', corporate_name: 'Probe', file_name: 'probe.xlsx', file_base64: String(b.file || ''), date_from: '2026-11-26', date_to: '2026-12-25' }); return res.status(200).json({ probe: 'accepted', to: d.to || '' }); }
       catch (e) { return res.status(200).json({ probe: 'error', http: e.http || e.status || null, code: e.code, error: e.message }); }
     }
     const r = await recOf(b.doc, b.id);
@@ -91,7 +93,8 @@ export default async function handler(req, res) {
     const [from, to] = periodOf(r); const sha = createHash('sha256').update(buf).digest('hex');
     const base = { by_profile: u.profileId || null, by_email: u.email || null, doc: b.doc, rid: b.id, corporate_id: r.ad, company: r.ten, date_from: from, date_to: to, file_name: r.file || null, file_bytes: buf.length, file_sha256: sha };
     let data;
-    try { data = await sendStatementEmail({ corporate_id: r.ad, file_base64: b64, date_from: from, date_to: to }); }
+    const fileName = String(r.file || (r.ten + '.xlsx')).slice(0, 150);
+    try { data = await sendStatementEmail({ corporate_id: r.ad, corporate_name: r.ten, file_name: fileName, file_base64: b64, date_from: from, date_to: to }); }
     catch (e) { await logRow(Object.assign(base, { ok: false, http: e.http || e.status || null, error: e.message })); throw e; }
     const chk = await verify(data, buf, r);
     await logRow(Object.assign(base, { ok: true, http: data.http || 202, to_email: data.to || null, cc: data.cc || [], bcc: data.bcc || [], link_expires_at: data.link_expires_at || null, check_link: chk.link, check_company: chk.company }));
