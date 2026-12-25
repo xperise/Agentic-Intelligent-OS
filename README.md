@@ -114,7 +114,7 @@ Quyền RLS trên `docs`: collection `threads` chỉ đọc/ghi được khi h�
 
 Trang hợp đồng (Đặt cấu hình / Đang hiệu lực) có thẻ "Cấu hình lên hệ thống": đối chiếu tham số hợp đồng với Admin (hạn mức tháng = Contract Information › Monthly limit, `update_corporate_contract`) và Beautiful (Điều khoản DN: `POST /ledger/corporate-terms`, `POST /ledger/corporate-pricing`, chỉ thêm phiên bản), rồi đẩy phần khác. Shim chuyển `mcp.callTool('xperise-sys', action, input)` sang `/api/uts-sys`.
 
-- Biến: `UTS_SERVICE_EMAIL`, `UTS_SERVICE_PASSWORD` (bắt buộc, tài khoản admin; máy chủ băm MD5 rồi gọi `POST /api/v1/user/session/new`, token giữ 25 phút). Tuỳ chọn: `UTS_ACCOUNT_API_URL` (mặc định `https://api-prod.uts.network`), `UTS_CORPORATE_API_URL` (`https://api-corporate.uts.network/graphql/v1`), `UTS_LEDGER_API_URL` (`https://gw-staging.uts.network/chat-bot`, như trang beautiful.uts.network).
+- Biến: `UTS_SERVICE_EMAIL`, `UTS_SERVICE_PASSWORD` (bắt buộc, tài khoản admin; máy chủ băm MD5 rồi gọi `POST /api/v1/user/session/new`, token giữ 25 phút). Tuỳ chọn: `UTS_ACCOUNT_API_URL` (mặc định `https://api-prod.uts.network`), `UTS_CORPORATE_API_URL` (`https://api-corporate.uts.network/graphql/v1`), `UTS_LEDGER_API_URL` (`https://gw.uts.network/chat-bot`, production như trang beautiful.uts.network; `gw-staging` là môi trường thử).
 - Quyền đẩy: người thiết lập workflow của hợp đồng hoặc quản trị trang. Nhật ký: bảng `uts_push_log` (RLS, chỉ service role).
 - Kiểm tra đọc từ SQL (không ghi gì): `net.http_post` tới `/api/uts-sys` với header `x-worker-secret` (khoá trong vault `gate_worker_secret`), body `{"action":"read","corporate_id":"..."}`; khoá này chỉ mở `status`, `find`, `read`, `periods`.
 
