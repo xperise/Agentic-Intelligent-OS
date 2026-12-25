@@ -266,9 +266,21 @@ async function hoiApi() { // đã gắn API gửi email chưa
 /* chờ gửi: mọi bảng kê chưa gửi trong lịch sử, kể cả kỳ trước; gửi hoặc đánh dấu xong thì rời danh sách, chỉ còn ở Lịch sử */
 const choGui = () => recs().filter((r) => !r.m).sort((a, b) => (a.ky < b.ky ? 1 : a.ky > b.ky ? -1 : a.ten.localeCompare(b.ten, 'vi')));
 const goiApi = () => { if (!D && W.api === undefined && !W.hoi) { W.hoi = 1; hoiApi(); } };
-function askSend(ids) {
-  const M = W.mail; if (M.busy) return; if (!(D || W.api)) return X.toast('Chưa gắn API gửi email nên chưa gửi được'); const L = ids.map(recOf).filter((r) => r && guiDuoc(r)); if (!L.length) return; const again = L.filter((r) => r.m).length;
-  X.modal('<h2>' + (L.length === 1 ? 'Gửi bảng kê cho ' + e(L[0].ten) + '?' : 'Gửi bảng kê cho ' + N(L.length) + ' công ty?') + '</h2>' + (D ? '<div class="alert info small">Đang thử với dữ liệu mẫu: không gửi email thật.</div>' : '<span class="small muted">Email đi tự động tới người nhận đã cấu hình trên admin của từng công ty. Gửi rồi không thu hồi được.</span>') + (again ? '<div class="alert warn small">' + (L.length === 1 ? 'Bảng kê này đã gửi lúc ' + X.tshow(L[0].m.at) + ', sẽ gửi lại.' : again + ' bảng kê đã gửi trước đó, sẽ gửi lại.') + '</div>' : '')
+/* người nhận đã lưu trên hệ thống cho từng công ty (web: /api/mlx-send recipients); công ty chưa có email chính thì không gửi */
+async function nguoiNhan(L) {
+  if (D) return {}; const mcp = await window.claude.use('mcp'); const out = {};
+  await Promise.all(L.slice(0, 40).map(async (r) => { try { const q = await mcp.callTool('xperise-bangke', 'recipients', { doc: r.doc, id: r.id }); out[r.id] = (q && q.payload) || {}; } catch (err) { out[r.id] = { err: (err && err.message) || 'lỗi' }; } }));
+  return out;
+}
+async function askSend(ids) {
+  const M = W.mail; if (M.busy) return; if (!(D || W.api)) return X.toast('Chưa gắn API gửi email nên chưa gửi được'); let L = ids.map(recOf).filter((r) => r && guiDuoc(r)); if (!L.length) return;
+  if (!D) X.toast('Đang lấy người nhận…'); const R = await nguoiNhan(L).catch(() => ({}));
+  const thieu = D ? [] : L.filter((r) => !(R[r.id] && R[r.id].to)); if (!D && L.length <= 40) L = L.filter((r) => R[r.id] && R[r.id].to);
+  const ds = D || L.length > 40 ? '' : '<div class="small" style="max-height:220px;overflow:auto;margin:8px 0">' + L.map((r) => { const x = R[r.id]; return '<div><b>' + e(r.ten) + '</b>: ' + e(x.to) + (x.cc && x.cc.length ? ' · CC ' + e(x.cc.join(', ')) : '') + (x.bcc && x.bcc.length ? ' · BCC ' + e(x.bcc.join(', ')) : '') + '</div>'; }).join('') + '</div>';
+  const warn = thieu.length ? '<div class="alert warn small">' + N(thieu.length) + ' công ty chưa có email chính trên hệ thống nên sẽ không gửi: ' + e(thieu.map((r) => r.ten + (R[r.id] && R[r.id].err ? ' (' + R[r.id].err + ')' : '')).join('; ')) + '. Cập nhật email của doanh nghiệp rồi gửi lại.</div>' : '';
+  if (!L.length) return X.modal('<h2>Chưa gửi được</h2>' + warn + '<div class="row"><button class="btn pri sp" data-m="close">Đóng</button></div>', () => {});
+  const again = L.filter((r) => r.m).length;
+  X.modal('<h2>' + (L.length === 1 ? 'Gửi bảng kê cho ' + e(L[0].ten) + '?' : 'Gửi bảng kê cho ' + N(L.length) + ' công ty?') + '</h2>' + (D ? '<div class="alert info small">Đang thử với dữ liệu mẫu: không gửi email thật.</div>' : '<span class="small muted">Email đi tới người nhận đã lưu trên hệ thống của từng công ty, kèm nút mở trang tải bảng kê (link dùng được 7 ngày). Gửi rồi không thu hồi được.</span>') + ds + warn + (again ? '<div class="alert warn small">' + (L.length === 1 ? 'Bảng kê này đã gửi lúc ' + X.tshow(L[0].m.at) + ', sẽ gửi lại.' : again + ' bảng kê đã gửi trước đó, sẽ gửi lại.') + '</div>' : '')
     + '<div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn pri sp" data-m="ok">Xác nhận gửi</button></div>', (a, m, close) => { if (a === 'ok') { close(); sendAll(L.map((r) => r.id)); } });
 }
 async function sendAll(ids) {

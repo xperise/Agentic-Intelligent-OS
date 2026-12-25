@@ -119,3 +119,9 @@ Trang hợp đồng (Đặt cấu hình / Đang hiệu lực) có thẻ "Cấu h
 - Quyền đẩy: người thiết lập workflow của hợp đồng hoặc quản trị trang. Nhật ký: bảng `uts_push_log` (RLS, chỉ service role).
 - Kiểm tra đọc từ SQL (không ghi gì): `net.http_post` tới `/api/uts-sys` với header `x-worker-secret` (khoá trong vault `gate_worker_secret`), body `{"action":"read","corporate_id":"..."}`; khoá này chỉ mở `status`, `find`, `read`, `periods`.
 
+
+## Gửi bảng kê taxi MLX cho khách (`api/mlx-send.js`)
+
+- Gửi qua API email của hệ thống UTS: `POST <UTS_NOTIF_API_URL, mặc định https://notification-center.uts.network>/corporate-emails/send`, bằng tài khoản dịch vụ UTS (cần system admin). Người nhận do hệ thống giữ theo `corporate_id`; trang chỉ gửi mã bảng kê và file.
+- Action: `status`, `recipients { doc, id }`, `send { doc, id, file, resend }`, `probe` (chỉ worker, không gửi gì). `MLX_MAIL_DISABLED=1` thì khoá gửi.
+- Sau mỗi lần gửi: tải lại file qua link trong email để so mã băm, xem tên công ty có trong file; ghi bảng `mlx_send_log` (không ghi link).
