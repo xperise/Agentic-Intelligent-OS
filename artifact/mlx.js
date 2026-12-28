@@ -79,11 +79,16 @@ const NHOM = { ad: 'Có trên admin', rieng: 'Gửi riêng · chưa có trên ad
 const adSau = (v) => { const c = khMap().get(v.c), o = c && adOf(c); return o && o.k === 'ok' ? o.a.id : v.ad; };
 const recs = () => cached('recs', sk(), () => Object.entries(st().ls).flatMap(([doc, o]) => Object.entries(o).filter(([k, v]) => k !== '_' && v).map(([id, v]) => Object.assign({}, v, { id, doc, at: o._.at, by: o._.by, blob: o._.blob }, !v.ad && !v.m ? { ad: adSau(v) } : null))));
 /* nguồn của bảng kê: lưu ở ng khi xuất; bảng kê cũ chưa có thì đọc từ file giao dịch của lần xuất đó, chỉ giữ trong bộ nhớ */
+/* File CMS chép sang mẫu raw (không còn tiêu đề "Bảng kê") trông giống file XPAY. Giao dịch CMS có đơn vị phát sinh dạng mã "111-ML-HCM" và số giao dịch toàn số; XPAY thì không. */
+const ngDong = (s, x) => (s === 'XPAY' && /^\s*\d{3}\s*-\s*[A-Z]{2,4}\s*-/i.test(x.donViPhatSinh || '') && /^\s*\d{0,9}\s*$/.test(x.soGiaoDich == null ? '' : x.soGiaoDich) ? 'CMS' : s);
+const ngFile = (f) => (f.rows && f.rows.length ? [...new Set(f.rows.map((x) => ngDong(f.source, x)))] : [f.source]);
+const nhanNg = (p) => { const L = ngFile(p); if (L.length === 1) p.source = L[0]; return p; };
 const TT_NG = ['XPAY', 'CMS', 'BE', 'MCC'], NG = new Map(); let ngBan = 0;
-const ngOf = (r) => { const f = NG.get(r.blob), L = r.ng || (f && (r.fi || []).map((i) => f[i])); return L ? TT_NG.filter((x) => L.includes(x)) : f === null ? [] : null; };
+const ngOf = (r) => { const f = NG.get(r.blob), L = r.ng && (r.nv || !r.ng.includes('XPAY')) ? r.ng : f ? (r.fi || []).flatMap((i) => f[i] || []) : f === null ? r.ng : null; // bản ghi cũ ghi XPAY thì xem lại theo từng giao dịch
+  return L ? TT_NG.filter((x) => L.includes(x)) : f === null ? [] : null; };
 async function docNg(L) {
-  if (ngBan) return; const q = [...new Set(L.filter((r) => !r.ng && r.blob && !NG.has(r.blob)).map((r) => r.blob))]; if (!q.length) return; ngBan = 1;
-  await Promise.all([0, 1, 2].map(async () => { while (q.length) { const b = q.shift(), c = st().blobs[b]; try { let F = c; if (!F) { const res = await fetch('/_blob/' + b); if (!res.ok) throw new Error(res.status); F = await res.json(); } NG.set(b, F.files.map((f) => f.source)); } catch (err) { NG.set(b, null); } } })); ngBan = 0; if (host()) paint();
+  if (ngBan) return; const q = [...new Set(L.filter((r) => !(r.ng && (r.nv || !r.ng.includes('XPAY'))) && r.blob && !NG.has(r.blob)).map((r) => r.blob))]; if (!q.length) return; ngBan = 1;
+  await Promise.all([0, 1, 2].map(async () => { while (q.length) { const b = q.shift(), c = st().blobs[b]; try { let F = c; if (!F) { const res = await fetch('/_blob/' + b); if (!res.ok) throw new Error(res.status); F = await res.json(); } NG.set(b, F.files.map(ngFile)); } catch (err) { NG.set(b, null); } } })); ngBan = 0; if (host()) paint();
 }
 const chipNg = (x) => '<span class="m-chip ' + (x === 'CMS' ? 'm-srcCms' : x === 'BE' ? 'm-srcBe' : x === 'MCC' ? 'm-srcMcc' : 'm-srcXpay') + '">' + (x === 'BE' ? 'Be' : x) + '</span>';
 const ngTd = (r) => { const L = ngOf(r); return '<td><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:64px">' + (L ? L.map(chipNg).join('') || '—' : '<span class="m-note">…</span>') + '</div></td>'; };
@@ -141,7 +146,7 @@ function calc() {
     const old = recs();
     for (const g of map.values()) {
       g.files.sort((a, b) => (BAC[a.parsed.source] || 0) - (BAC[b.parsed.source] || 0)); // XPAY, CMS, Be, MCC; trong mỗi nguồn giữ thứ tự tải lên
-      g.rows = g.files.flatMap((f) => f.parsed.rows); g.sources = g.files.flatMap((f) => f.parsed.rows.map(() => f.parsed.source));
+      g.rows = g.files.flatMap((f) => f.parsed.rows); g.sources = g.files.flatMap((f) => f.parsed.rows.map((x) => ngDong(f.parsed.source, x)));
       g.ck = ckFor(by.get(g.customerId)); g.disc = K.computeDiscount(g.rows.map((r) => r.soTien || 0), g.ck.rule, 0);
       g.total = g.files.reduce((n, f) => n + f.parsed.total, 0); g.zero = g.files.reduce((n, f) => n + f.parsed.zeroRows, 0);
       g.hash = g.files.map((f) => f.hash || '').sort().join('+');
@@ -196,7 +201,7 @@ async function addFiles(files) {
   for (let i = 0; i < list.length; i++) {
     const it = nw[i]; let add;
     try {
-      const buf = await list[i].arrayBuffer(); const hash = await sha(buf); const p = await K.parseRawFile(EJ, list[i].name, buf);
+      const buf = await list[i].arrayBuffer(); const hash = await sha(buf); const p = await K.parseRawFile(EJ, list[i].name, buf); nhanNg(p); if (p.parts) p.parts.forEach(nhanNg);
       if (p.source === 'MCC') { // file nhập tay của kế toán: mỗi công ty một phần, thẻ chưa có trong danh mục để riêng
         add = p.parts.map((q, k) => ({ uid: it.uid + 'x' + k, fileName: q.fileName, status: 'ready', parsed: q, hash: hash + '#' + q.codeFromFile + K.companyKey(q.companyFromFile), ...autoMatch(q), period: q.periodFromFile }));
         if (p.chuaThe && !W.chuaThe.some((x) => x.hash === hash)) W.chuaThe = W.chuaThe.concat([Object.assign({ uid: it.uid, hash, fileName: list[i].name, period: p.periodFromFile }, p.chuaThe)]);
@@ -225,7 +230,7 @@ async function loadBlob(id) {
   const b = await res.json(); b.files.forEach((f) => f.rows.forEach(dec)); s.blobs[id] = b; return b;
 }
 const buildOne = async (o) => K.buildStatement(await X.loadExcelJS(), o);
-async function buildRec(r) { const b = await loadBlob(r.blob); const fs = r.fi.map((i) => b.files[i]); const rows = fs.flatMap((f) => f.rows); return buildOne({ customer: b.kh[r.c], period: K.inputToPeriod(r.ky), rows, sources: fs.flatMap((f) => f.rows.map(() => f.source)), discount: K.computeDiscount(rows.map((x) => x.soTien || 0), r.raw ? K.parseRule(r.raw) : null, 0) }); }
+async function buildRec(r) { const b = await loadBlob(r.blob); const fs = r.fi.map((i) => b.files[i]); const rows = fs.flatMap((f) => f.rows); return buildOne({ customer: b.kh[r.c], period: K.inputToPeriod(r.ky), rows, sources: fs.flatMap((f) => f.rows.map((x) => ngDong(f.source, x))), discount: K.computeDiscount(rows.map((x) => x.soTien || 0), r.raw ? K.parseRule(r.raw) : null, 0) }); }
 let zipP = null; const loadZip = () => zipP || (zipP = new Promise((res, rej) => { if (window.JSZip) return res(window.JSZip); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = () => res(window.JSZip); s.onerror = () => { zipP = null; rej(new Error('không tải được thư viện nén ZIP')); }; document.head.appendChild(s); }));
 async function saveFile(name, data) { const d = caps().downloads; if (!d) throw new Error('trang này chưa được phép tải file'); try { await d.save({ filename: name, data }); return true; } catch (err) { if (err && err.code === 'declined') return false; throw new Error((err && (err.message || err.code)) || 'bị từ chối'); } }
 async function saveMany(outs, zipName) { // outs: [{fileName, buffer}]
@@ -251,7 +256,7 @@ async function confirmAll() {
       const c = fill.get(g.customerId) || by.get(g.customerId); kh[c.id] = Object.assign({ chiet_khau: 0 }, strip(named(c, g.a)), { id: c.id }); const ten = kh[c.id].ten_cong_ty, ad = g.a ? g.a.id : g.adk === 'khong' ? '' : null; g.files.forEach((f) => { if (!idx.has(f.uid)) { idx.set(f.uid, files.length); files.push({ source: f.parsed.source, rows: f.parsed.rows }); } });
       const out = await buildOne({ customer: kh[c.id], period: g.period, rows: g.rows, sources: g.sources, discount: g.disc }); outs.push({ fileName: out.fileName, buffer: out.buffer, ad }); if (outs.length % 5 === 0) { W.busy = 'Đang tạo ' + outs.length + '/' + C.xuat.length + '…'; W.v++; paint(); await breathe(); }
       const src = g.files.map((f) => f.fileName).join(' + ');
-      its.push([X.rid(), { c: c.id, ad, ten, vt: c.ten_viet_tat, ky: K.periodToKy(g.period), file: out.fileName, src: src.length > 400 ? src.slice(0, 400) + '…' : src, hash: g.hash, n: g.rows.length, total: out.total, pay: out.payable, raw: g.ck.rule ? g.ck.rule.raw : '', fi: g.files.map((f) => idx.get(f.uid)), ng: [...new Set(g.files.map((f) => f.parsed.source))], m: null }]);
+      its.push([X.rid(), { c: c.id, ad, ten, vt: c.ten_viet_tat, ky: K.periodToKy(g.period), file: out.fileName, src: src.length > 400 ? src.slice(0, 400) + '…' : src, hash: g.hash, n: g.rows.length, total: out.total, pay: out.payable, raw: g.ck.rule ? g.ck.rule.raw : '', fi: g.files.map((f) => idx.get(f.uid)), ng: [...new Set(g.sources)], nv: 1, m: null }]);
       if (g.kind.type === 'replace') g.kind.old.forEach((o) => { oldIds[o.id] = null; });
     }
     let fillMsg = ''; if (fill.size) { const nf1 = [...fill.values()].filter((c) => { const o = by.get(c.id); return o.mst !== c.mst || o.dia_chi !== c.dia_chi; }).length; try { await putKh([...fill.values()]); if (nf1) fillMsg = ' Đã bổ sung MST / địa chỉ còn thiếu cho ' + nf1 + ' khách vào master data (lấy từ file CMS).'; } catch (err) { fillMsg = ' Chưa bổ sung được MST / địa chỉ vào master data.'; } }
