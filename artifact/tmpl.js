@@ -122,6 +122,13 @@
         const secondary = lastHad && blank && ((d.keyColumn && key && key === lastKey) || (!key && same(o)));
         if (secondary) return true; lastKey = key; lastHad = false; lastO = null; return false; }); track(k, b0, out[k], (o) => (k === 'flight' ? 'Đổi vé không có phí đổi (tiền vé 0đ' + (toNum(o['Tổng phí dịch vụ']) ? ', chỉ có phí dịch vụ' : '') + ')' : 'Dòng 0đ')); });
     if (spec.squash) ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const c = {}; Object.keys(o).forEach((x) => { const v = o[x]; c[x] = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v; }); Object.defineProperty(c, '__src', { value: o.__src || o, enumerable: false }); return c; }); });
+    /* legalFromCostCenter: khách ghi cost center dạng "<mã pháp nhân> - <phòng ban>" (NAB): dòng thiếu Pháp nhân / Phòng ban thì lấy từ cost center;
+       Pháp nhân người đặt trống mà người đặt cũng là người đi thì lấy như Pháp nhân. Không có mã nhân viên thì vẫn để trống */
+    if (spec.legalFromCostCenter) { const nz = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+      ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const m = /^\s*([A-Za-z0-9.]+)\s*-\s*(.+?)\s*$/.exec(String(o['Cost center'] || '')); if (!m) return o; const c = Object.assign({}, o);
+        if (c['Pháp nhân'] == null || String(c['Pháp nhân']).trim() === '') c['Pháp nhân'] = m[1]; if (c['Phòng ban'] == null || String(c['Phòng ban']).trim() === '') c['Phòng ban'] = m[2];
+        if ((c['Pháp nhân người đặt'] == null || String(c['Pháp nhân người đặt']).trim() === '') && nz(c['Người đặt dịch vụ']) && nz(c['Người đặt dịch vụ']) === nz(c['Họ và tên Khách'])) c['Pháp nhân người đặt'] = c['Pháp nhân'];
+        return c; }); }); }
     Object.defineProperty(out, '__dropped', { value: dropped, enumerable: false });
     return out;
   };
