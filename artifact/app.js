@@ -404,8 +404,8 @@ function vHome() {
 }
 /* PIC của bảng kê: người nộp gần nhất (Kế toán); chưa nộp thì người tạo bảng kê */
 const stPic = (s) => { const a = (s.approvals || []).filter((x) => x.role === 'ketoan' && /^nộp/.test(x.act || '') && x.uid).slice(-1)[0]; return (a && a.uid) || s.createdBy || null; };
-/* Bypass (Có/Không): chuyến đi được bỏ qua bước duyệt; lấy từ trường bypass của Beautiful khi có, chưa có thì để trống (không suy từ danh sách người duyệt) */
-const bypassOf = (r) => { const v = [r.bypass, r.is_bypass, r.bypassed, r.trip_bypass].find((x) => x != null && x !== ''); if (v == null) return null; return (v === true || v === 1 || /^(1|true|yes|có|co)$/i.test(String(v).trim())) ? 'Có' : 'Không'; };
+/* Bypass (Có/Không), mẫu VCB: chuyến đi duyệt bằng tờ trình (bỏ qua luồng duyệt) khi trường tờ trình chuyến đi (trip_passed_files) có dữ liệu → "Có", trống → "Không". Beautiful có trường bypass riêng thì dùng trường đó */
+const bypassOf = (r) => { const v = [r.bypass, r.is_bypass, r.bypassed, r.trip_bypass].find((x) => x != null && x !== ''); if (v != null) return (v === true || v === 1 || /^(1|true|yes|có|co)$/i.test(String(v).trim())) ? 'Có' : 'Không'; return String(r.trip_passed_files || '').trim() ? 'Có' : 'Không'; };
 const evLine = (e) => '<div class="row" style="gap:8px;align-items:flex-start">' + avatar(e.uid) + '<span class="col" style="gap:0;flex:1"><span class="small"><b>' + esc(pname(e.uid)) + '</b> ' + (e.role ? '(' + esc(RNAME[e.role] || e.role) + ') ' : '') + esc(e.act) + (e.detail ? ': ' + esc(e.detail) : '') + '</span><span class="small muted">' + tshow(e.at) + '</span></span></div>';
 
 /* ================= tạo & thiết lập workflow (hành trình A) ================= */
@@ -3674,7 +3674,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-22';
+const PACK_VERSION = '2027-02-23';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
