@@ -372,6 +372,8 @@
         cell.value = (!fx || /#REF!/.test(fx) || (goneRe && goneRe.test(fx))) ? null : { formula: fx }; }
       const f = cell.font; if (f && f.color && isRed(f.color.argb) && !(keepRedSheets.has(ws.name) || keepRed.has(ws.name + '!' + cell.address))) cell.font = Object.assign({}, f, { color: { argb: 'FF000000' } });
     })));
+    /* tên vùng (definedName, ví dụ _FilterDatabase) trỏ tới sheet không còn trong file: bỏ, tránh Excel báo lỗi và sửa file mất dữ liệu */
+    try { const have = new Set(wb.worksheets.map((w) => w.name)); const dn = (wb.definedNames && wb.definedNames.model) || []; const keep = dn.map((d) => Object.assign({}, d, { ranges: (d.ranges || []).filter((r) => { const m = /^'?((?:[^']|'')+?)'?!/.exec(String(r)); return !m || have.has(m[1].replace(/''/g, "'")); }) })).filter((d) => d.ranges.length); if (keep.length !== dn.length || keep.some((d, i) => d.ranges.length !== (dn[i] || {}).ranges.length)) wb.definedNames.model = keep; } catch (e) { /* bỏ qua */ }
     try { wb.calcProperties = Object.assign({}, wb.calcProperties || {}, { fullCalcOnLoad: true }); } catch (e) { /* bỏ qua */ }
     const out = await wb.xlsx.writeBuffer();
     return { buf: out, stats, errors };
