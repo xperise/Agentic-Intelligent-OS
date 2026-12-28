@@ -1245,6 +1245,8 @@ function stState(s) {
     if (m.unused.length) checks.push({ id: 'inv_unused', sev: 'warn', label: 'Hoá đơn trong file MISA không có dòng nào trong bảng kê', rows: m.unused.map((x) => { const y = x.kind === 'khong_ro' && bw[x.no] ? bw[x.no] : x; return { why: x.no + ' · ' + x.date + ' · ' + vnd(x.total) + ' đ · ' + y.why }; }) });
     if (m.mismatch.length) checks.push({ id: 'inv_amount', sev: 'error', label: 'Tổng tiền hoá đơn khác tổng các dòng bảng kê mang số hoá đơn đó', rows: m.mismatch.map((x) => ({ why: x.no + ': hoá đơn ' + vnd(x.total) + ' đ, ' + x.n + ' dòng bảng kê ' + vnd(x.rows) + ' đ, lệch ' + vnd(x.rows - x.total) + ' đ' })) });
   }
+  /* hoá đơn khớp booking: đối chiếu MISA lấy từ Beautiful (misa_daily_check theo ngày xuất hoá đơn), lưu ở s.misaChk */
+  if (s.misaChk && L.fullF) { try { misaChecks(s, L, ex).forEach((c) => { if (on[c.id] !== false) checks.push(c); }); } catch (e) { console.error(e); } }
   /* dòng ngoài kỳ đưa vào theo hồ sơ khách, dòng có thể đã tính kỳ trước, vé huỷ chưa có dòng hoàn: kế toán quyết loại hay giữ từng dòng */
   if (L.fullF) {
     const flag = (key, list, pre) => list.map((o, i) => (o && o[key] && !ex[pre + i] ? { id: pre + i, why: [o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch'] || '', o['Họ và tên Khách'] || '', o['Tên khách sạn'] || o['Tên dịch vụ (Hành trình)'] || ''].filter(Boolean).join(' · ') + ': ' + o[key] } : null)).filter(Boolean);
@@ -1592,6 +1594,7 @@ function stActions(s, X, needCeo) {
     if (!ckOff && X.checks.length) { const nE = X.checks.filter((c) => c.sev === 'error').length, nW = X.checks.length - nE; const left = X.openErr || X.openWarn;
       items.push(gateItem(!left, left ? 'Xem ' + (nE ? nE + ' nhóm lỗi' : '') + (nE && nW ? ', ' : '') + (nW ? nW + ' nhóm cảnh báo' : '') + ' của máy kiểm' : 'Đã xem và xác nhận các nhóm lỗi, cảnh báo', '<div class="col" style="gap:6px"><div class="row" style="gap:8px"><span class="small muted" style="flex:1">Máy kiểm (quy tắc tự động, không dùng AI) soát từng dòng. Xem dòng; cần sửa thì sửa trong file Excel ở mục ngay dưới. Lỗi bấm <b>Đã xử lý</b> kèm cách xử lý, cảnh báo bấm <b>Đã xem</b>.</span>' + (left ? '<button class="btn sm" data-a="ack-all" data-id="' + s.id + '">Xác nhận tất cả</button>' : '') + '</div>' + ckList(s, X, null, true) + ckSkipLine(s, X, true) + '</div>', !!left)); }
     else if (!ckOff && (X.ckSkip || []).length) items.push(gateItem(true, 'Máy kiểm không còn lỗi hay cảnh báo', ckSkipLine(s, X, true), true));
+    items.push(gateItem(!!s.misaChk, 'Hoá đơn khớp booking (đối chiếu MISA)', misaBox(s, X), true));
     items.push(gateItem(true, s.manualFile ? 'Đã sửa bằng Excel' : 'Sửa trong file Excel (nếu cần)', ktExcelBox(s, X), true));
     const rvKOk = !!rvK && rvKFresh(s);
     if (needK) items.push(gateItem(rvKOk, rvKOk ? 'Agent kế toán đã rà soát' : rvK ? 'Bảng kê đã thay đổi sau lần agent rà (tải lên Excel đã sửa): cho agent rà lại' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
@@ -1921,6 +1924,60 @@ A['bk-warn'] = () => { S.draft['bk-warn'] = !S.draft['bk-warn']; render(); };
 A['bk-clr'] = () => { ['bk-q', 'bk-ky', 'bk-who', 'bk-f', 'bk-warn'].forEach((k) => delete S.draft[k]); render(); };
 A['ck-open'] = (d) => { S.draft['ck-open'] = S.draft['ck-open'] === d.v ? '' : d.v; render(); };
 A.lp = (d) => { S.draft['lp-' + d.k] = +d.v; render(); };
+/* ===== Hoá đơn khớp booking: đối chiếu bảng kê với hoá đơn MISA qua Beautiful MCP (misa_daily_check, chỉ đọc). Quét các ngày xuất hoá đơn từ đầu kỳ đến cuối kỳ + 15 ngày ===== */
+const invNoNz = (x) => String(x == null ? '' : x).replace(/\D/g, '').replace(/^0+/, '');
+/* hoá đơn MISA có thể ghi tiền phòng / vé chưa gồm phí dịch vụ (phí xuất hoá đơn riêng) hoặc tổng sau chiết khấu: so cả hai, lấy cách khớp hơn */
+const misaAmt = (o) => C.num(o['Tổng sau chiết khấu'] != null && o['Tổng sau chiết khấu'] !== '' ? o['Tổng sau chiết khấu'] : o['Tổng thành tiền']);
+const misaAmtNoFee = (o) => { const v = o['Thành tiền (đã VAT)'] != null && o['Thành tiền (đã VAT)'] !== '' ? o['Thành tiền (đã VAT)'] : o['Thành tiền']; return v == null || v === '' ? misaAmt(o) : C.num(v); };
+const misaCodes = (o, kind) => (kind === 'f' ? [o['Mã giao dịch (Chiều đi)'], o['Mã giao dịch (Chiều về)'], String(o['Số vé'] || '').split('-')[0]] : [o['Mã giao dịch']]).map((x) => String(x || '').trim().toUpperCase()).filter(Boolean);
+function misaChecks(s, L, ex) {
+  const M = s.misaChk || {}; const lines = M.lines || []; const out = [];
+  /* gom dòng MISA theo mã booking (vé khứ hồi 2 PNR ghi "A_B") */
+  const byCode = {}; lines.forEach((l) => { const c = String(l.c || '').trim().toUpperCase(); if (!c) return; (l.p === 'flight' ? c.split('_') : [c]).forEach((k) => { if (k) (byCode[(l.p === 'flight' ? 'f:' : 'h:') + k] = byCode[(l.p === 'flight' ? 'f:' : 'h:') + k] || []).push(l); }); });
+  const rowsOf = {}; const add = (list, pre) => (list || []).forEach((o, i) => { if (!o || ex[pre + i]) return; const hit = misaCodes(o, pre).map((c) => pre + ':' + c).find((c) => byCode[c]); if (!hit) return; const key = pre + ':' + String(byCode[hit][0].c).toUpperCase(); (rowsOf[key] = rowsOf[key] || []).push({ id: pre + i, o }); });
+  add(L.fullF, 'f'); add(L.fullH, 'h');
+  const linesOf = (key) => lines.filter((l) => (l.p === 'flight' ? 'f:' : 'h:') + String(l.c || '').toUpperCase() === key);
+  const amt = [], no = [], st = [], rnd = [];
+  Object.entries(rowsOf).forEach(([key, rs]) => {
+    const ls = linesOf(key); if (!ls.length) return; const sumL = ls.reduce((a, l) => a + C.num(l.amt), 0); const sumA = rs.reduce((a, r) => a + misaAmt(r.o), 0), sumB = rs.reduce((a, r) => a + misaAmtNoFee(r.o), 0); const useB = Math.abs(sumB - sumL) < Math.abs(sumA - sumL); const sumR = useB ? sumB : sumA; const base = useB && Math.abs(sumA - sumB) > 1 ? ' (thành tiền chưa gồm phí dịch vụ)' : '';
+    const nos = [...new Set(ls.map((l) => l.no).filter((x) => x && !/chưa/i.test(x)))]; const who = (rs[0].o['Họ và tên Khách'] || '') + ' · ' + (rs[0].o['Tên khách sạn'] || rs[0].o['Tên dịch vụ (Hành trình)'] || '');
+    const dlt = Math.round((sumR - sumL) * 100) / 100; if (Math.abs(dlt) > 1 && Math.abs(dlt) <= 10 && !ls.some((l) => l.st === 'amount_mismatch')) rnd.push({ id: rs[0].id, why: key.slice(2) + ' · ' + who + ': hoá đơn ' + (nos.join(', ') || 'chưa cấp số') + ' ' + vnd(sumL) + ' đ, bảng kê ' + vnd(sumR) + ' đ' + base + ', lệch ' + dlt.toLocaleString('vi-VN') + ' đ (làm tròn trên hoá đơn)' });
+    else if (Math.abs(dlt) > 10 || ls.some((l) => l.st === 'amount_mismatch')) rs.forEach((r) => amt.push({ id: r.id, why: key.slice(2) + ' · ' + who + ': hoá đơn ' + (nos.join(', ') || 'chưa cấp số') + ' ' + vnd(sumL) + ' đ, bảng kê ' + vnd(sumR) + ' đ' + base + (rs.length > 1 ? ' (' + rs.length + ' dòng)' : '') + ', lệch ' + vnd(sumR - sumL) + ' đ' + (ls.some((l) => l.st === 'amount_mismatch') ? ' · MISA báo lệch tiền' : '') }));
+    rs.forEach((r) => { const rn = invNoNz(r.o['Số hóa đơn']); if (rn && nos.length && !nos.some((x) => invNoNz(x) === rn)) no.push({ id: r.id, why: key.slice(2) + ' · ' + who + ': bảng kê ghi ' + r.o['Số hóa đơn'] + ', MISA ' + nos.join(', ') }); });
+    const bad = ls.filter((l) => ['draft', 'needs_review', 'not_pushed', 'held_no_pnr', 'released'].includes(l.st)); if (bad.length) rs.forEach((r) => st.push({ id: r.id, why: key.slice(2) + ' · ' + who + ': ' + [...new Set(bad.map((l) => MISA_ST[l.st] || l.st))].join(', ') }));
+  });
+  if (amt.length) out.push({ id: 'inv_mis_amt', sev: 'error', label: 'Hoá đơn khớp booking: số tiền trên hoá đơn MISA khác số tiền booking trong bảng kê', rows: amt });
+  if (rnd.length) out.push({ id: 'inv_mis_rnd', sev: 'warn', label: 'Hoá đơn khớp booking: lệch làm tròn từ 1 đến 10 đ giữa hoá đơn MISA và bảng kê', rows: rnd });
+  if (no.length) out.push({ id: 'inv_mis_no', sev: 'warn', label: 'Hoá đơn khớp booking: số hoá đơn trên bảng kê khác số hoá đơn MISA của booking', rows: no });
+  if (st.length) out.push({ id: 'inv_mis_state', sev: 'warn', label: 'Hoá đơn khớp booking: booking chưa có hoá đơn chính thức trên MISA', rows: st });
+  if ((M.extra || []).length) out.push({ id: 'inv_mis_extra', sev: 'warn', label: 'Hoá đơn khớp booking: dòng trên hoá đơn MISA của khách không thuộc booking nào (dòng thừa)', rows: M.extra.map((x) => ({ why: 'Hoá đơn ' + (x.no || '?') + ' (' + (x.d || '') + '): ' + x.desc + ' · ' + vnd(x.amt) + ' đ' })) });
+  return out;
+}
+const MISA_ST = { issued: 'đã xuất', draft: 'hoá đơn nháp, chưa cấp số', amount_mismatch: 'lệch tiền', needs_review: 'MISA cần xem lại', released: 'đã gỡ khỏi hoá đơn', held_no_pnr: 'giữ lại vì thiếu PNR', not_pushed: 'chưa đẩy lên MISA' };
+async function misaScan(sid, quiet) {
+  const s = stOf(sid); if (!s) return; const ct = ctOf(s.contract); if (!ct) return quiet ? null : toast('Bảng kê chưa gắn hợp đồng');
+  if (S.busy['misa' + sid]) return; S.busy['misa' + sid] = 'Đang lấy hoá đơn MISA từ Beautiful…'; if (!quiet) render();
+  try {
+    const corp = await utsCorp(ct); const name = corpNz(corp.name || ctName(ct));
+    const d0 = new Date(fromIso(s.from)); const end = new Date(fromIso(s.to)); end.setDate(end.getDate() + 15); const now = new Date(); const d1 = end > now ? now : end;
+    const lines = {}, extra = {}; let days = 0;
+    for (let d = new Date(d0); d <= d1; d.setDate(d.getDate() + 1)) { const day = isoDay(d); days++; S.busy['misa' + sid] = 'Đang đối chiếu hoá đơn MISA ngày ' + dshow(day) + '…'; if (!quiet) render();
+      for (let off = 0, k = 0; k < 10; k++) { const r = await utsCall('misa_daily_check', { date: day, limit: 500, offset: off }); const L2 = (r && r.lines) || {};
+        (L2.rows || []).forEach((l) => { if (l.corporate_id !== corp.id) return; const iv = l.invoice || {}; lines[l.ref_detail_id || (l.booking_code + day)] = { c: l.booking_code, p: l.product, no: iv.inv_no || '', d: iv.inv_date || day, amt: iv.line_amount != null ? +iv.line_amount : null, exp: +l.expected_amount || 0, st: l.status, e: l.entry_count || 1 }; });
+        if (k === 0) ((r && r.extra_in_misa && r.extra_in_misa.rows) || []).forEach((x) => { const iv = x.invoice || {}; const b = corpNz(iv.buyer_name); if (b && name && (b === name || b.includes(name) || name.includes(b))) extra[x.ref_detail_id] = { desc: x.description, no: iv.inv_no, d: iv.inv_date, amt: +iv.line_amount || 0 }; });
+        if (!L2.truncated || L2.next_offset == null) break; off = L2.next_offset; } }
+    const ls = Object.values(lines).map((l) => Object.assign(l, { amt: l.amt == null ? l.exp : l.amt }));
+    await save('statements/' + sid, { misaChk: { at: nowISO(), by: S.me.id, from: isoDay(d0), to: isoDay(d1), days, corp: corp.id, lines: ls, extra: Object.values(extra) } }, true);
+    if (!quiet) toast('Đã đối chiếu ' + ls.length + ' dòng hoá đơn MISA của khách (' + days + ' ngày)');
+  } catch (e) { if (!quiet) toast('Chưa đối chiếu được hoá đơn MISA: ' + (e.message || e)); else console.warn(e); }
+  finally { S.busy['misa' + sid] = 0; render(); }
+}
+A['misa-scan'] = (d) => misaScan(d.id);
+function misaBox(s, X) {
+  const M = s.misaChk; const busy = S.busy['misa' + s.id]; const cs = (X.checks || []).filter((c) => /^inv_mis_/.test(c.id));
+  const st = M ? ('Đã đối chiếu ' + (M.lines || []).length + ' dòng hoá đơn MISA, ngày xuất ' + dshow(M.from) + '–' + dshow(M.to) + ' · ' + tshow(M.at) + ' · ' + (cs.length ? cs.reduce((a, c) => a + c.rows.length, 0) + ' điểm cần xem ở nhóm "Hoá đơn khớp booking" phía trên' : 'tất cả booking khớp hoá đơn')) : 'Chưa đối chiếu. Máy lấy hoá đơn MISA của khách từ Beautiful theo ngày xuất hoá đơn (đầu kỳ đến cuối kỳ + 15 ngày), so số tiền và số hoá đơn từng booking.';
+  return '<div class="row" style="gap:8px;flex-wrap:wrap"><span class="small ' + (M ? '' : 'muted') + '" style="flex:1">' + esc(busy || st) + '</span><button class="btn sm" data-a="misa-scan" data-id="' + s.id + '"' + (busy ? ' disabled' : '') + '>' + ic('check', 's') + (M ? 'Đối chiếu lại' : 'Đối chiếu ngay') + '</button></div>';
+}
 /* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
 async function saveEdits(sid, mut, what) {
   const s = stOf(sid); const E = JSON.parse(JSON.stringify(s.edits || {})); E.rows = E.rows || {}; E.restore = E.restore || {}; mut(E);
@@ -2403,7 +2460,7 @@ A['sys-push'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; const id 
 
 /* ===== Uts MCP: lấy dữ liệu vé máy bay, khách sạn và kỳ của khách thẳng từ back-office (thay cho tải file bảng kê raw); file hoá đơn MISA vẫn tải tay =====
    Connector của claude.ai (window.claude.use('mcp')); tên server thử lần lượt. Cột MCP đổi sang đúng tên cột file bảng kê raw để agent dựng như cũ. */
-const UTS_NAMES = ['Uts MCP', 'Uts_MCP', 'UTS MCP', 'uts', 'Uts'];
+const UTS_NAMES = ['Beautiful MCP', 'Beautiful_MCP', 'Uts MCP', 'Uts_MCP', 'UTS MCP', 'uts', 'Uts', 'Beautiful'];
 let utsName = null;
 async function utsCall(tool, input) {
   let mcp = null; try { mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null; } catch (e) { mcp = null; }
@@ -2783,7 +2840,7 @@ async function agentBuild(sid) {
     const T = C.totals(st, pnum(ct).vat || 8, {});
     const ver = (s.builds || 0) + 1;
     const planSave = Object.assign({}, j.plan); if (planSave.template && planSave.template.file) { const ref = tmpls.find((r) => r.path === planSave.template.file); planSave.template = Object.assign({}, planSave.template, { fileRef: ref ? { path: ref.path, src: ref.src, assetId: ref.assetId } : null }); }
-    await save('statements/' + sid, { plan: planSave, build: { at: nowISO(), by: S.me.id, agentId: AG ? AG.id : null, agentName: AG ? AG.name : 'agent kế toán', model: m.name, skills: SK.used, note: String(j.note || ''), questions: (j.questions || []).map(String).slice(0, 10), summary: run.summary, steps, n: ver, fromPrev: prev ? prev.id : null }, builds: ver, notes: { flightRaw: run.summary.flight.inPeriod, hotelRaw: run.summary.hotel.inPeriod, excluded: run.summary.flight.excluded.concat(run.summary.hotel.excluded) }, totals: T, rowNotes: {}, acks: {}, reviews: {}, builtAt: nowISO(), manualFile: null }, true);
+    await save('statements/' + sid, { plan: planSave, build: { at: nowISO(), by: S.me.id, agentId: AG ? AG.id : null, agentName: AG ? AG.name : 'agent kế toán', model: m.name, skills: SK.used, note: String(j.note || ''), questions: (j.questions || []).map(String).slice(0, 10), summary: run.summary, steps, n: ver, fromPrev: prev ? prev.id : null }, builds: ver, notes: { flightRaw: run.summary.flight.inPeriod, hotelRaw: run.summary.hotel.inPeriod, excluded: run.summary.flight.excluded.concat(run.summary.hotel.excluded) }, totals: T, rowNotes: {}, acks: {}, reviews: {}, builtAt: nowISO(), manualFile: null }, true); utsAvail().then((ok) => { if (ok) setTimeout(() => misaScan(sid, true), 300); }).catch(() => {});
     delete S.lines[sid]; loadLines(sid);
     logEv(s.wf, 'agent dựng bảng kê', st.flights.length + ' vé, ' + st.hotels.length + ' phòng · ' + vnd(T.total) + ' đ · ' + steps + ' lượt công cụ', sid);
   } catch (e) { toast(e.message || 'Agent dựng chưa được'); await save('statements/' + sid, { buildError: { at: nowISO(), msg: String(e.message || e) } }, true).catch(() => {}); }
@@ -3697,7 +3754,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-25';
+const PACK_VERSION = '2027-02-26';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
