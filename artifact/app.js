@@ -1969,20 +1969,28 @@ async function misaScan(sid, quiet) {
     const ls = Object.values(lines).map((l) => Object.assign(l, { amt: l.amt == null ? l.exp : l.amt }));
     await save('statements/' + sid, { misaChk: { at: nowISO(), by: S.me.id, from: isoDay(d0), to: isoDay(d1), days, corp: corp.id, lines: ls, extra: Object.values(extra) } }, true);
     if (!quiet) toast('Đã đối chiếu ' + ls.length + ' dòng hoá đơn MISA của khách (' + days + ' ngày)');
+    else setTimeout(() => { try { const X2 = stState(stOf(sid)); const n = (X2.checks || []).filter((c) => /^inv_mis_/.test(c.id)).reduce((a, c) => a + c.rows.length, 0); if (n) toast('Máy tự đối chiếu hoá đơn MISA: ' + n + ' điểm lệch, xem nhóm "Hoá đơn khớp booking" trong máy kiểm'); } catch (e) { /* bỏ qua */ } }, 1500);
   } catch (e) { if (!quiet) toast('Chưa đối chiếu được hoá đơn MISA: ' + (e.message || e)); else console.warn(e); }
   finally { S.busy['misa' + sid] = 0; render(); }
 }
 A['misa-scan'] = (d) => misaScan(d.id);
+/* tự đối chiếu: mở bảng kê (đã dựng, đang ở Kế toán) mà chưa đối chiếu hoặc kết quả cũ hơn 6 giờ thì máy tự chạy, mỗi phiên một lần */
+function misaAuto(s) {
+  if (!s || !s.build || !['draft', 'returned'].includes(s.status) || S.busy['misa' + s.id]) return; S.misaTried = S.misaTried || {}; if (S.misaTried[s.id]) return;
+  const old = !s.misaChk || (Date.now() - new Date(s.misaChk.at).getTime() > 6 * 3600 * 1000); if (!old) return;
+  S.misaTried[s.id] = 1; utsAvail().then((ok) => { if (ok) misaScan(s.id, true); }).catch(() => {});
+}
 function misaBox(s, X) {
+  setTimeout(() => misaAuto(s), 0);
   const M = s.misaChk; const busy = S.busy['misa' + s.id]; const cs = (X.checks || []).filter((c) => /^inv_(mis_|missing|unused|amount)/.test(c.id)); const nPt = cs.reduce((a, c) => a + c.rows.length, 0);
   const mi = s.misa && (s.misa.rows || []).length ? s.misa : null;
-  const st1 = M ? 'Đã đối chiếu ' + (M.lines || []).length + ' dòng hoá đơn, ngày xuất ' + dshow(M.from) + '–' + dshow(M.to) + ' · ' + tshow(M.at) : 'Lấy hoá đơn MISA của khách từ Beautiful theo ngày xuất (đầu kỳ đến cuối kỳ + 15 ngày), so số tiền và số hoá đơn từng booking. Tự chạy khi dựng bảng kê.';
+  const st1 = M ? 'Máy tự đối chiếu ' + (M.lines || []).length + ' dòng hoá đơn, ngày xuất ' + dshow(M.from) + '–' + dshow(M.to) + ' · ' + tshow(M.at) : 'Máy tự lấy hoá đơn MISA của khách từ Beautiful (đầu kỳ đến cuối kỳ + 15 ngày) và so từng booking khi dựng và khi mở bảng kê; có điểm lệch thì hiện ngay trong máy kiểm.';
   const st2 = mi ? mi.rows.length + ' hoá đơn · ' + (mi.files || []).join(', ') + (mi.at ? ' · ' + tshow(mi.at) : '') : 'Không bắt buộc. Dùng khi cần đối chiếu theo đúng file kế toán xuất từ MISA (thêm kiểm hoá đơn không có dòng nào trong bảng kê).';
   const row = (n, t, body, btn) => '<div class="row fixrow" style="gap:10px;flex-wrap:wrap;align-items:flex-start"><span class="badge" style="flex:none">' + n + '</span><div class="col" style="gap:2px;flex:1;min-width:220px"><b class="small">' + t + '</b><span class="small muted">' + body + '</span></div>' + btn + '</div>';
   return '<div class="col fixbox" style="gap:0;border:1px solid var(--color-border-secondary);border-radius:10px">'
-    + row('A', 'Tự đối chiếu với MISA qua Beautiful' + (M ? ' ' + tag('Đã chạy', 'ok') : ''), esc(busy || st1), '<button class="btn sm' + (M ? '' : ' pri') + '" data-a="misa-scan" data-id="' + s.id + '"' + (busy ? ' disabled' : '') + '>' + ic('check', 's') + (M ? 'Đối chiếu lại' : 'Đối chiếu ngay') + '</button>')
+    + row('A', 'Tự đối chiếu với MISA qua Beautiful' + (M ? ' ' + tag('Tự động', 'ok') : ''), esc(busy || st1), busy ? '' : '<button class="btn sm ghost" data-a="misa-scan" data-id="' + s.id + '" title="Máy đã tự chạy; bấm nếu MISA vừa có hoá đơn mới">Chạy lại</button>')
     + row('B', 'Hoặc tải file "Bảng kê hoá đơn đã sử dụng" từ MISA' + (mi ? ' ' + tag('Đã có', 'ok') : ''), esc(st2), '<span class="row" style="gap:6px"><label class="btn sm" style="cursor:pointer">' + ic('upload', 's') + (mi ? 'Tải lại' : 'Chọn file') + '<input type="file" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '"></label>' + (mi ? '<button class="btn sm ghost" data-a="att-rm" data-id="' + s.id + '" data-v="misa">Bỏ</button>' : '') + '</span>')
-    + '</div><span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : 'Chưa đối chiếu. Làm A hoặc B; làm cả hai thì máy gộp kết quả.') + '</span>';
+    + '</div><span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : (busy ? 'Đang tự đối chiếu…' : 'Chưa có kết quả đối chiếu (trang chưa kết nối được Beautiful MCP). Có thể tải file B thay thế.')) + '</span>';
 }
 /* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
 async function saveEdits(sid, mut, what) {
@@ -3761,7 +3769,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-28';
+const PACK_VERSION = '2027-03-01';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
