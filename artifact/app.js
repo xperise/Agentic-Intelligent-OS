@@ -1380,13 +1380,13 @@ function ceoCard(s, X) {
   /* P&L tự tính một lần mỗi phiên, không cần bấm */
   if (plCan() && !P.rows && !P.err && !S.busy['pl' + key]) { S.plAuto = S.plAuto || {}; if (!S.plAuto[key]) { S.plAuto[key] = 1; setTimeout(() => A['pl-run']({ k: key, id: s.id }), 0); } }
   const busy = S.busy['pl' + key]; const PT = P.rows ? plTot(P.rows) : null; const G = P.rows ? plSum(P.rows, 'dich_vu') : [];
-  const kp = (l, v, sub, tone) => '<div class="kpi"><span>' + l + '</span><b' + (tone ? ' style="color:var(--color-text-' + tone + ')"' : '') + '>' + v + '</b><span>' + (sub || '&nbsp;') + '</span></div>';
+  const kp = (l, v, sub, tone, go) => '<div class="kpi' + (go ? ' click' : '') + '"' + (go ? ' role="button" tabindex="0" data-a="ceo-pl" data-id="' + s.id + '" title="Xem P&L chi tiết" style="cursor:pointer"' : '') + '><span>' + l + (go ? ' <span class="muted">›</span>' : '') + '</span><b' + (tone ? ' style="color:var(--color-text-' + tone + ')"' : '') + '>' + v + '</b><span>' + (sub || '&nbsp;') + '</span></div>';
   const pct = (m) => (m == null ? '–' : String(m).replace('.', ',') + '%');
   const plv = (f) => (!plCan() ? '–' : busy ? '…' : P.err ? '–' : PT ? f(PT) : '…');
   const kpis = '<div class="g4">' + kp('Tổng tiền bảng kê', vnd(T.total) + ' đ', (T.flightN || 0) + ' vé · ' + (T.hotelN || 0) + ' khách sạn')
-    + kp('Doanh thu', plv((t) => vnd(t.rev) + ' đ'), PT ? 'gồm phí dịch vụ, trừ chiết khấu' : (busy ? 'đang tính từ Beautiful' : ''))
-    + kp('Lãi', plv((t) => (t.profit == null ? '–' : vnd(t.profit) + ' đ')), PT ? 'giá vốn ' + vnd(PT.cost) + ' đ' : '', PT && PT.profit < 0 ? 'negative' : '')
-    + kp('Biên lãi', plv((t) => pct(t.margin)), PT && PT.noCost ? PT.noCost + ' dòng chưa có giá vốn' : '', PT && PT.margin != null && PT.margin < 0 ? 'negative' : '') + '</div>';
+    + kp('Doanh thu', plv((t) => vnd(t.rev) + ' đ'), PT ? 'gồm phí dịch vụ, trừ chiết khấu' : (busy ? 'đang tính từ Beautiful' : ''), '', !!PT)
+    + kp('Lãi', plv((t) => (t.profit == null ? '–' : vnd(t.profit) + ' đ')), PT ? 'giá vốn ' + vnd(PT.cost) + ' đ' : '', PT && PT.profit < 0 ? 'negative' : '', !!PT)
+    + kp('Biên lãi', plv((t) => pct(t.margin)), PT && PT.noCost ? PT.noCost + ' dòng chưa có giá vốn' : '', PT && PT.margin != null && PT.margin < 0 ? 'negative' : '', !!PT) + '</div>';
   const svc = G.length ? '<div class="row small" style="gap:18px;flex-wrap:wrap">' + G.map((g) => '<span><b>' + esc(g.label) + ':</b> doanh thu ' + vnd(g.rev) + ' đ · lãi <b' + (g.profit < 0 ? ' style="color:var(--color-text-negative)"' : '') + '>' + (g.profit == null ? '–' : vnd(g.profit) + ' đ') + '</b> · biên ' + pct(g.margin) + '</span>').join('') + '</div>' : (P.err ? '<span class="small muted">Chưa tính được P&L: ' + esc(P.err) + ' <button class="lnk" data-a="pl-run" data-k="' + key + '" data-id="' + s.id + '">Thử lại</button></span>' : '');
   const neg = P.rows ? plSum(P.rows, 'booking').filter((g) => g.profit != null && g.profit < 0) : [];
   const rv = (s.reviews || {}).ceo; const sum = rv && rv.summary ? String(rv.summary).split(/ Đã hỏi /)[0].replace(/`[^`]*`/g, '').trim() : '';
@@ -2024,6 +2024,7 @@ async function misaScan(sid, quiet) {
   finally { S.busy['misa' + sid] = 0; render(); }
 }
 A['misa-scan'] = (d) => misaScan(d.id);
+A['ceo-pl'] = (d) => { S.draft['ceo-more-' + d.id] = true; if (!/^#st-[^-]+(-kiemtra)?$/.test(location.hash)) location.hash = '#st-' + d.id; render(); setTimeout(() => { const el = document.getElementById('pl-st-' + d.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80); };
 A['ceo-more'] = (d) => { S.draft['ceo-more-' + d.id] = !S.draft['ceo-more-' + d.id]; render(); };
 A['misa-adj-off'] = async (d) => { const s = stOf(d.id); await save('statements/' + d.id, { misaAdjOff: !s.misaAdjOff, ktChangedAt: nowISO() }, true); logEv(s.wf, s.misaAdjOff ? 'bật lại chỉnh theo hoá đơn MISA' : 'tắt chỉnh theo hoá đơn MISA', stLabel(s), d.id); };
 /* tự đối chiếu: mở bảng kê (đã dựng, đang ở Kế toán) mà chưa đối chiếu hoặc kết quả cũ hơn 6 giờ thì máy tự chạy, mỗi phiên một lần */
@@ -2583,7 +2584,7 @@ async function plFromSt(st) { const X = stState(st); const L = X.L || {}; const 
   if (need) { const c = await utsCorp(ct); const ad = (d0, n) => new Date(Date.parse(d0) + n * 86400000).toISOString().slice(0, 10); const raw = await plFetch({ corpId: c.id, from: ad(st.from, -45), to: ad(st.to, 45) }); cF = {}; cH = {};
     /* vé: ghép từng dòng một (cùng số vé có dòng mua, dòng hoàn, dòng đổi: lấy dòng cùng số tiền, mỗi dòng raw dùng một lần), không cộng dồn cả số vé. Khách sạn: giá vốn cả booking ghi ở dòng đầu */
     raw.forEach((x) => { if (x.cost == null) return; if (x.t === 'flight') { const k = nk(x.tk || x.bk); (cF[k] = cF[k] || []).push({ cost: x.cost, rev: x.rev, u: 0 }); } else { const k = nk(x.bk); cH[k] = (cH[k] || 0) + x.cost; } }); }
-  const used = {}; const costOf = (o, t) => { if (o['Giá vốn'] !== undefined) return o['Giá vốn'] == null ? null : C.num(o['Giá vốn']); const M = t === 'flight' ? cF : cH; const k = nk(t === 'flight' ? (o['Số vé'] || o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch']) : o['Mã giao dịch']); if (!M || !(k in M)) return null; if (t === 'hotel') { if (used[k]) return 0; used[k] = 1; return M[k]; }
+  const used = {}; const costOf = (o, t) => { if (t === 'hotel' && (o['Giá vốn'] == null || o['Giá vốn'] === '') && !C.num(o['Tổng thành tiền']) && !C.num(o['Thành tiền (đã VAT)'])) return 0; /* khách thứ hai ở chung phòng: tiền và giá vốn của phòng ghi ở dòng đầu */ if (o['Giá vốn'] !== undefined) return o['Giá vốn'] == null ? null : C.num(o['Giá vốn']); const M = t === 'flight' ? cF : cH; const k = nk(t === 'flight' ? (o['Số vé'] || o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch']) : o['Mã giao dịch']); if (!M || !(k in M)) return null; if (t === 'hotel') { if (used[k]) return 0; used[k] = 1; return M[k]; }
     const rv = C.num(o['Tổng sau chiết khấu'] != null && o['Tổng sau chiết khấu'] !== '' ? o['Tổng sau chiết khấu'] : o['Tổng thành tiền']) + (C.num(o['Cá nhân thanh toán']) || 0); const list = M[k]; const hit = list.find((y) => !y.u && Math.abs(y.rev - rv) < 1) || list.find((y) => !y.u); if (!hit) return null; hit.u = 1; return hit.cost; };
   const row = (o, t) => { const tot = C.num(o['Tổng thành tiền bảng kê'] != null ? o['Tổng thành tiền bảng kê'] : o['Tổng thành tiền']) || 0; const rate = (RB[t === 'flight' ? 'vmb' : 'ks'] || {}).rate || 0; const reb = Math.round(tot * rate);
     const fee = t === 'flight' && FRs ? (o['Phí dịch vụ bảng kê'] || 0) : C.num(o['Tổng phí dịch vụ']) || 0; const pers = C.num(o['Cá nhân thanh toán']) || 0; const cost = costOf(o, t); const rev = tot - reb + pers;
@@ -3833,7 +3834,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-06';
+const PACK_VERSION = '2027-03-07';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -4392,7 +4393,7 @@ function plPanel(key, st) { S.pl = S.pl || {}; const P = S.pl[key] || {};
   const T = plTot(P.rows); const kpi = (l, v, sub, tone) => '<div class="card flat" style="padding:10px 12px;gap:2px"><span class="small muted">' + l + '</span><b style="font-size:20px' + (tone ? ';color:var(--color-text-' + tone + ')' : '') + '">' + v + '</b>' + (sub ? '<span class="small muted">' + sub + '</span>' : '') + '</div>';
   const G = plSum(P.rows, by).sort((a, b) => (by === 'booking' ? (a.profit == null ? 1e15 : a.profit) - (b.profit == null ? 1e15 : b.profit) : b.rev - a.rev)); const lim = P.all ? G.length : 30; const neg = G.filter((g) => g.profit < 0).length;
   const tr = (g) => '<tr><td>' + esc(g.label) + (by === 'booking' && g.date ? '<div class="small muted">' + esc(g.corp) + ' · ' + esc(g.date) + '</div>' : '') + '</td><td class="num">' + g.n + '</td><td class="num">' + vnd(g.sale) + '</td><td class="num">' + vnd(g.fee) + '</td><td class="num">' + (g.reb ? '−' + vnd(g.reb) : '0') + '</td><td class="num"><b>' + vnd(g.rev) + '</b></td><td class="num">' + vnd(g.cost) + (g.noCost ? '<div class="small muted">' + g.noCost + ' dòng chưa có giá vốn</div>' : '') + '</td><td class="num"><b' + (g.profit < 0 ? ' style="color:var(--color-text-negative)"' : '') + '>' + (g.profit == null ? '–' : vnd(g.profit)) + '</b></td><td class="num">' + (g.margin == null ? '' : String(g.margin).replace('.', ',') + '%') + '</td></tr>';
-  return '<section class="card" style="gap:10px">' + head + '<div class="small muted">' + esc(P.scope || '') + ' · ' + P.rows.length + ' dòng · tính lúc ' + tshow(P.at) + '</div>'
+  return '<section class="card" id="pl-' + key + '" style="gap:10px">' + head + '<div class="small muted">' + esc(P.scope || '') + ' · ' + P.rows.length + ' dòng · tính lúc ' + tshow(P.at) + '</div>'
     + '<div class="g4">' + kpi('Doanh thu', vnd(T.rev) + ' đ', 'giá bán ' + vnd(T.sale) + ' + phí ' + vnd(T.fee) + ' − CK ' + vnd(T.reb)) + kpi('Giá vốn', vnd(T.cost) + ' đ', T.noCost ? T.noCost + ' dòng chưa có giá vốn' : '') + kpi('Lãi', T.profit == null ? '–' : vnd(T.profit) + ' đ', T.noCost ? 'chỉ tính dòng có giá vốn' : '', T.profit < 0 ? 'negative' : '') + kpi('Biên lãi', T.margin == null ? '–' : String(T.margin).replace('.', ',') + '%', by === 'booking' && neg ? neg + ' booking lỗ' : '') + '</div>'
     + '<div class="row" style="gap:6px">' + opts + '</div>'
     + '<div class="tw"><table><thead><tr><th>' + (by === 'booking' ? 'Booking (lỗ / lãi thấp trước)' : by === 'khach' ? 'Khách' : by === 'thang' ? 'Tháng' : 'Dịch vụ') + '</th><th>Dòng</th><th>Giá bán</th><th>Phí DV</th><th>Chiết khấu</th><th>Doanh thu</th><th>Giá vốn</th><th>Lãi</th><th>Biên</th></tr></thead><tbody>' + G.slice(0, lim).map(tr).join('') + '</tbody></table></div>'
