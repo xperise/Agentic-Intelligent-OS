@@ -1572,6 +1572,7 @@ function ktExcelBox(s, X) {
 function stActions(s, X, needCeo) {
   const wf = X.wf; const H = (wf.rules || {}).hard || {}; const out = [];
   if (['draft', 'returned'].includes(s.status) && !acts(wf, 'ketoan') && canAct(wf, 'ketoan')) out.push('<div class="alert"><div class="row" style="gap:10px;flex-wrap:nowrap;align-items:center"><span style="flex:1">Bảng kê ' + (s.status === 'returned' ? 'bị trả về, ' : '') + 'đang chờ <b>Kế toán</b> rà, sửa và nộp. Kế toán xác nhận điểm máy kiểm và sửa bằng file Excel (tải về, sửa, tải lên) trong khung Nộp của vai Kế toán.</span><button class="btn pri sm" style="flex:none" data-a="as-kt">Làm với vai Kế toán</button></div></div>');
+  if (s.manualFile && s.manualFile.assetId) out.push('<div class="alert ok small"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">' + ic('file', 's') + '<span style="flex:1">Bảng kê dùng <b>bản Excel kế toán đã sửa</b> ' + esc(s.manualFile.name) + ' (' + esc(pname(s.manualFile.by)) + ', ' + tshow(s.manualFile.at) + ', khác bản hệ thống ' + (s.manualFile.n || 0) + ' ô). Tải về và gửi khách đều lấy file này; bảng trên trang là bản hệ thống trước khi sửa.</span><button class="btn sm" data-a="export" data-id="' + s.id + '">' + ic('down', 's') + 'Tải bản đã sửa</button></div></div>');
   if ((s.skips || []).length) out.push('<div class="alert warn small">' + ic('info', 's') + ' <b>Đã bỏ qua để chuyển tiếp:</b> ' + s.skips.map((k) => esc(RNAME[k.role] || k.role) + ' (' + esc(pname(k.by)) + ', ' + tshow(k.at) + '): ' + esc(k.items.join(', ')) + ' · Lý do: ' + esc(k.reason)).join(' | ') + '</div>');
   const tabLink = (t, l) => '<a class="btn sm ghost" href="#st-' + s.id + '-' + t + '">' + l + '</a>';
   if (acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status)) {
@@ -1922,7 +1923,7 @@ A.lp = (d) => { S.draft['lp-' + d.k] = +d.v; render(); };
 async function saveEdits(sid, mut, what) {
   const s = stOf(sid); const E = JSON.parse(JSON.stringify(s.edits || {})); E.rows = E.rows || {}; E.restore = E.restore || {}; mut(E);
   const X = stState(Object.assign({}, s, { edits: E })); const up = { edits: E, totals: X.T || s.totals, ktChangedAt: nowISO() };
-  if (s.manualFile) { up.manualFile = null; toast('Đã bỏ bản Excel tải lên vì bạn vừa sửa trên giao diện; tải lại bản Excel nếu vẫn muốn dùng'); }
+  if (s.manualFile) { if (!(await ask('Bỏ bản Excel đã sửa?', 'Bảng kê đang dùng bản Excel kế toán tải lên (' + s.manualFile.name + '). Sửa trên giao diện sẽ bỏ bản Excel đó và quay về bản hệ thống. Ghi chú (không bắt buộc)', { btn: 'Bỏ bản Excel và sửa', optional: true })) == null) return; up.manualFile = null; toast('Đã bỏ bản Excel tải lên; tải lại bản Excel nếu vẫn muốn dùng'); }
   await save('statements/' + sid, up, true); logEv(s.wf, what, '', sid);
 }
 A['row-restore'] = async (d) => { const n = await ask('Đưa dòng này lại vào bảng kê', 'Vì sao không đồng ý agent loại dòng này?', { btn: 'Đưa lại' }); if (!n) return; await saveEdits(d.id, (E) => { E.restore[d.x] = { note: n, by: S.me.id, at: nowISO() }; }, 'đưa lại dòng agent đã loại'); toast('Đã đưa dòng vào bảng kê, tổng tính lại'); };
@@ -2566,6 +2567,10 @@ function attPanel(s, id) {
 A['att-rm'] = async (d) => { const s = stOf(d.id); await save('statements/' + d.id, d.v === 'misa' ? { misa: null } : { alloc: null }, true); s[d.v] = null; logEv(s.wf, 'bỏ file kèm', d.v === 'misa' ? 'hoá đơn MISA' : 'file phân bổ', d.id); render(); };
 async function onRaw(sid, files) {
   const s = stOf(sid); if (!files || !files.length) return;
+  /* kế toán chọn nhầm bảng kê đã sửa (file máy xuất: có sheet CẢNH BÁO / cột "Kiểm tra (nội bộ)" / đúng tên sheet của mẫu) vào ô file bảng kê raw: lưu làm bản Excel đã sửa, không dựng lại từ đầu */
+  if (files.length === 1 && s.build) { try { const wb0 = XLSX.read(await files[0].arrayBuffer(), { type: 'array', sheetRows: 40 }); const tpS = (((s.plan || {}).template || {}).sheets || []).map((x) => x.sheet).filter(Boolean);
+    const mine = wb0.SheetNames.some((n) => (((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS).includes(n)) || (tpS.length && tpS.every((n) => wb0.SheetNames.includes(n))) || wb0.SheetNames.some((n) => JSON.stringify(XLSX.utils.sheet_to_json(wb0.Sheets[n], { header: 1, defval: null }).slice(0, 40)).includes('Kiểm tra (nội bộ)'));
+    if (mine) { toast('File này là bảng kê đã sửa, máy lưu làm bản Excel kế toán sửa (file sẽ gửi cấp duyệt và khách)'); return onManualFile(sid, files[0]); } } catch (e) { /* đọc như file raw */ } }
   S.busy['raw' + sid] = 'Đang đọc ' + files.length + ' tệp…'; render();
   let allocOnly = false; let attachOnly = false;
   try {
@@ -2776,7 +2781,7 @@ async function agentBuild(sid) {
     const T = C.totals(st, pnum(ct).vat || 8, {});
     const ver = (s.builds || 0) + 1;
     const planSave = Object.assign({}, j.plan); if (planSave.template && planSave.template.file) { const ref = tmpls.find((r) => r.path === planSave.template.file); planSave.template = Object.assign({}, planSave.template, { fileRef: ref ? { path: ref.path, src: ref.src, assetId: ref.assetId } : null }); }
-    await save('statements/' + sid, { plan: planSave, build: { at: nowISO(), by: S.me.id, agentId: AG ? AG.id : null, agentName: AG ? AG.name : 'agent kế toán', model: m.name, skills: SK.used, note: String(j.note || ''), questions: (j.questions || []).map(String).slice(0, 10), summary: run.summary, steps, n: ver, fromPrev: prev ? prev.id : null }, builds: ver, notes: { flightRaw: run.summary.flight.inPeriod, hotelRaw: run.summary.hotel.inPeriod, excluded: run.summary.flight.excluded.concat(run.summary.hotel.excluded) }, totals: T, rowNotes: {}, acks: {}, reviews: {}, builtAt: nowISO() }, true);
+    await save('statements/' + sid, { plan: planSave, build: { at: nowISO(), by: S.me.id, agentId: AG ? AG.id : null, agentName: AG ? AG.name : 'agent kế toán', model: m.name, skills: SK.used, note: String(j.note || ''), questions: (j.questions || []).map(String).slice(0, 10), summary: run.summary, steps, n: ver, fromPrev: prev ? prev.id : null }, builds: ver, notes: { flightRaw: run.summary.flight.inPeriod, hotelRaw: run.summary.hotel.inPeriod, excluded: run.summary.flight.excluded.concat(run.summary.hotel.excluded) }, totals: T, rowNotes: {}, acks: {}, reviews: {}, builtAt: nowISO(), manualFile: null }, true);
     delete S.lines[sid]; loadLines(sid);
     logEv(s.wf, 'agent dựng bảng kê', st.flights.length + ' vé, ' + st.hotels.length + ' phòng · ' + vnd(T.total) + ' đ · ' + steps + ' lượt công cụ', sid);
   } catch (e) { toast(e.message || 'Agent dựng chưa được'); await save('statements/' + sid, { buildError: { at: nowISO(), msg: String(e.message || e) } }, true).catch(() => {}); }
@@ -3674,7 +3679,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-23';
+const PACK_VERSION = '2027-02-24';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
