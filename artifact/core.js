@@ -277,7 +277,7 @@
     { id: 'dup', label: 'Dòng trùng (cùng số vé/mã giao dịch, cùng khách, cùng số tiền)', sev: 'error' },
     { id: 'vat', label: 'Số tiền bằng 0 trên dòng không phải đổi vé, không phải khách ở chung phòng', sev: 'error' },
     { id: 'no_invoice', label: 'Dòng chưa có số hoá đơn', sev: 'warn' },
-    { id: 'no_cc', label: 'Dòng thiếu phòng ban hoặc cost center', sev: 'warn' },
+    { id: 'no_cc', label: 'Dòng thiếu thông tin nhân viên (mã NV, cấp bậc, phòng ban, cost center)', sev: 'warn' },
     { id: 'hotel_over', label: 'Giá phòng (gồm VAT, mỗi phòng mỗi đêm) vượt định mức theo chức danh', sev: 'warn' },
     { id: 'share_room', label: 'Có thể phải ghép phòng (cùng chuyến, cùng khách sạn, cùng ngày, cùng giới tính)', sev: 'warn' },
     { id: 'class', label: 'Hạng ghế không phải phổ thông', sev: 'warn' },
@@ -298,6 +298,11 @@
     const out = {}; C.CHECKS.forEach((c) => (out[c.id] = []));
     const F = C.FI, H = C.HI;
     const seen = {};
+    /* thiếu thông tin nhân viên: phòng ban, cost center luôn kiểm; mã NV, cấp bậc chỉ kiểm khi khách có dùng (đa số dòng trong kỳ có) */
+    const allR = st.flights.map((r) => [r, F]).concat(st.hotels.map((r) => [r, H])); const has = (r, M, k) => !!String(r[M[k]] == null ? '' : r[M[k]]).trim();
+    const used = (k) => allR.length && allR.filter(([r, M]) => has(r, M, k)).length * 2 >= allR.length;
+    const empF = [['Mã cán bộ', 'mã NV'], ['Chức danh hành khách', 'cấp bậc']].filter(([k]) => used(k)).concat([['Phòng ban', 'phòng ban'], ['Cost center', 'cost center']]);
+    const missEmp = (r, M) => { const m = empF.filter(([k]) => !has(r, M, k)).map(([, l]) => l); return m.length ? 'thiếu ' + m.join(', ') + (has(r, M, 'Cost center') ? ' · cost center: ' + r[M['Cost center']] : '') : ''; };
     st.flights.forEach((r, i) => {
       const id = 'f' + i, amt = C.num(r[F['Tổng thành tiền']]), note = String(r[F['Ghi chú']] || '');
       /* trùng thật: cùng vé, khách, số tiền, ghi chú VÀ cùng mã giao dịch, ngày giao dịch, hành trình (hoàn / đổi từng chiều trên cùng số vé là dòng riêng, không trùng) */
@@ -306,7 +311,7 @@
       /* số âm là dòng hoàn / huỷ: hợp lệ, không báo; chỉ báo dòng 0 đ không phải đổi vé */
       if (amt === 0 && !isAdj(note)) out.vat.push({ id, why: 'Số tiền 0 đ' });
       if (!String(r[F['Số hóa đơn']] || '').trim()) out.no_invoice.push({ id, why: 'Vé ' + r[F['Số vé']] });
-      if (!String(r[F['Phòng ban']] || '').trim() || !String(r[F['Cost center']] || '').trim()) out.no_cc.push({ id, why: (r[F['Phòng ban']] || 'thiếu phòng ban') + ' · ' + (r[F['Cost center']] || 'thiếu cost center') });
+      { const w = missEmp(r, F); if (w) out.no_cc.push({ id, why: w }); }
       const cls = norm(r[F['Hạng ghế chuyến đi']]) + ' ' + norm(r[F['Hạng ghế chuyến về']]);
       if (/business|first|premium/.test(cls) && !isLeader(r[F['Chức danh hành khách']])) out.class.push({ id, why: (r[F['Họ và tên Khách']] || '') + ' · ' + (r[F['Chức danh hành khách']] || '') + ' · ' + cls.trim() });
       if (/ca nhan thanh toan|tu thanh toan/.test(norm(note))) out.personal.push({ id, why: note.slice(0, 120) });
@@ -321,7 +326,7 @@
       /* 0 đ: khách ở chung phòng (tiền gộp vào dòng khách đầu, ô tiền merge) là đúng; số âm là hoàn / huỷ */
       if (amt === 0 && !isAdj(r[H['Ghi chú']]) && !st.hotels.some((o, j) => j !== i && String(o[H['Mã giao dịch']] || '') === String(r[H['Mã giao dịch']] || '') && C.num(o[H['Tổng thành tiền']]) !== 0)) out.vat.push({ id, why: 'Số tiền 0 đ, không có dòng nào cùng mã giao dịch mang tiền' });
       if (!String(r[H['Số hóa đơn']] || '').trim()) out.no_invoice.push({ id, why: 'Mã giao dịch ' + r[H['Mã giao dịch']] });
-      if (!String(r[H['Phòng ban']] || '').trim() || !String(r[H['Cost center']] || '').trim()) out.no_cc.push({ id, why: (r[H['Phòng ban']] || 'thiếu phòng ban') + ' · ' + (r[H['Cost center']] || 'thiếu cost center') });
+      { const w = missEmp(r, H); if (w) out.no_cc.push({ id, why: w }); }
       const rate = amt / rooms / nights, cap = leaderRate(r[H['Chức danh hành khách']], p);
       if (cap && rate > cap + 1) out.hotel_over.push({ id, why: (r[H['Họ và tên Khách']] || '') + ' (' + (r[H['Chức danh hành khách']] || 'không rõ chức danh') + '): ' + C.vnd(rate) + ' đ/đêm, định mức ' + C.vnd(cap) + ' đ' });
       const gk = [r[H['Trip ID']], norm(r[H['Tên khách sạn']]), r[H['Ngày checkin/Ngày đi']], r[H['Ngày checkout/Ngày về']], norm(r[H['Giới tính']])].join('|');
