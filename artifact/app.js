@@ -1215,6 +1215,25 @@ function rowFromRaw(o, kind, plan) {
   if (kind === 'f') { const col = sel.amountColumn; const v = o['Tổng thành tiền']; if ((col && col !== 'Tổng thành tiền') || v == null || v === '' || C.num(v) === 0) o2 = Object.assign({}, o, { 'Tổng thành tiền': C.amountOf(o, col && col !== 'Tổng thành tiền' ? col : 'Thành tiền (đã VAT)') }); }
   return (kind === 'f' ? C.FLIGHT_COLS : C.HOTEL_COLS).map((k) => { const v = o2[k]; return v == null ? '' : v; });
 }
+/* chỉnh theo hoá đơn MISA (cách kế toán làm tay: cộng / trừ vài đồng cho bằng hoá đơn): booking lệch hoá đơn 1–10 đ do làm tròn trên MISA thì đổi thành tiền (gồm VAT) của dòng mang tiền cho bằng số trên hoá đơn, tính lại tiền chưa VAT, VAT, tổng thành tiền. Lệch > 10 đ không tự chỉnh, để kế toán xử lý. Ghi danh sách vào L.misaAdj để hiện ở thẻ Đối chiếu file bảng kê raw */
+function applyMisaAdj(L, s) {
+  const M = s.misaChk; if (!M || !(M.lines || []).length || !L || !L.fullF || s.misaAdjOff) return L;
+  const lines = M.lines; const byCode = {}; lines.forEach((l) => { const c = String(l.c || '').trim().toUpperCase(); if (!c) return; (l.p === 'flight' ? c.split('_') : [c]).forEach((k) => { if (k) { const kk = (l.p === 'flight' ? 'f:' : 'h:') + k; (byCode[kk] = byCode[kk] || []).push(l); } }); });
+  const ex = {}; Object.entries(s.rowNotes || {}).forEach(([k, v]) => { if (v.act === 'exclude') ex[k] = 1; });
+  const groups = {}; [['f', L.fullF], ['h', L.fullH]].forEach(([pre, list]) => (list || []).forEach((o, i) => { if (!o || ex[pre + i]) return; const hit = misaCodes(o, pre).map((c) => pre + ':' + c).find((c) => byCode[c]); if (!hit) return; const key = pre + ':' + String(byCode[hit][0].c).toUpperCase(); (groups[key] = groups[key] || []).push(i); }));
+  const adj = [];
+  Object.entries(groups).forEach(([key, idx]) => { const pre = key[0]; const list = pre === 'f' ? L.fullF : L.fullH; const ls = lines.filter((l) => (l.p === 'flight' ? 'f:' : 'h:') + String(l.c || '').toUpperCase() === key); if (!ls.length || ls.some((l) => l.st === 'amount_mismatch')) return;
+    const sumL = ls.reduce((a, l) => a + C.num(l.amt), 0); const sumR = idx.reduce((a, i) => a + misaAmtNoFee(list[i]), 0); const d = Math.round(sumL - sumR); if (!d || Math.abs(d) > 10) return;
+    const i = idx.slice().sort((a, b) => misaAmtNoFee(list[b]) - misaAmtNoFee(list[a]))[0]; adj.push({ pre, i, d, key: key.slice(2), no: [...new Set(ls.map((l) => l.no).filter((x) => x && !/chưa/i.test(x)))].join(', '), inv: sumL, was: sumR }); });
+  if (!adj.length) return L;
+  const L2 = Object.assign({}, L, { flights: L.flights.map((r) => r.slice()), hotels: L.hotels.map((r) => r.slice()), fullF: L.fullF.map((o) => Object.assign({}, o)), fullH: (L.fullH || []).map((o) => Object.assign({}, o)), misaAdj: [] });
+  adj.forEach((a) => { const full = a.pre === 'f' ? L2.fullF : L2.fullH; const arr = a.pre === 'f' ? L2.flights : L2.hotels; const I = a.pre === 'f' ? C.FI : C.HI; const o = full[a.i]; if (!o) return;
+    const zk = a.pre === 'h' && o['Thành tiền (đã VAT)'] != null && o['Thành tiền (đã VAT)'] !== '' ? 'Thành tiền (đã VAT)' : 'Thành tiền'; const z0 = C.num(o[zk]); const x0 = C.num(o['Thành tiền chưa VAT']); const r = x0 ? (z0 - x0) / x0 : 0.08; const z1 = z0 + a.d; const x1 = Math.round(z1 / (1 + r)); const set = (f, v) => { o[f] = v; if (I[f] != null && arr[a.i]) arr[a.i][I[f]] = v; };
+    set(zk, z1); set('Thành tiền chưa VAT', x1); set('VAT', z1 - x1); set('Tổng thành tiền', C.num(o['Tổng thành tiền']) + a.d); if (o['Tổng sau chiết khấu'] != null && o['Tổng sau chiết khấu'] !== '') set('Tổng sau chiết khấu', C.num(o['Tổng sau chiết khấu']) + a.d);
+    const note = 'Chỉnh theo hoá đơn MISA ' + (a.no || '') + ': ' + (a.d > 0 ? '+' : '') + a.d + ' đ (làm tròn)'; o['Ghi chú'] = o['Ghi chú'] ? o['Ghi chú'] + ' · ' + note : note; if (I['Ghi chú'] != null && arr[a.i]) arr[a.i][I['Ghi chú']] = o['Ghi chú'];
+    L2.misaAdj.push({ id: a.pre + a.i, kind: a.pre === 'f' ? 'flight' : 'hotel', code: a.key, no: a.no, who: o['Họ và tên Khách'] || '', what: o['Tên khách sạn'] || o['Tên dịch vụ (Hành trình)'] || '', was: a.was, inv: a.inv, d: a.d }); });
+  return L2;
+}
 function applyEdits(L, s) {
   const E = s.edits || {}; const rows = E.rows || {}; const rs = E.restore || {};
   if (!Object.keys(rows).length && !Object.keys(rs).length) return L;
@@ -1227,7 +1246,7 @@ function applyEdits(L, s) {
 function stState(s) {
   const L0 = S.lines[s.id]; const ct = ctOf(s.contract) || {}; const wf = wfOf(s.wf) || {};
   if (!L0 || L0.loading || L0.error || (!L0.flights.length && !L0.hotels.length)) return { L: L0, ct, wf, empty: true };
-  const L = applyEdits(L0, s);
+  const L = applyMisaAdj(applyEdits(L0, s), s);
   const p = pnum(ct); const rn = s.rowNotes || {}; const ex = {}; Object.keys(rn).forEach((k) => { if (rn[k].act === 'exclude') ex[k] = 1; });
   const PRC = stPricing(s, ct); if (PRC) { p.bieuPhiChietKhau = pricingTxt(Object.assign({}, ct, { pricing: PRC })); p.phiChietKhauKyNay = prcCalcTxt(pricingCalc(PRC, L, ex)); }
   const other = S.sts.filter((x) => x.contract === s.contract && x.id !== s.id && x.status !== 'superseded' && String(x.from).slice(0, 7) === String(s.from).slice(0, 7)).reduce((a, x) => a + ((x.totals || {}).total || 0), 0);
@@ -1369,7 +1388,8 @@ function reconCard(s, X) {
     const finN = rows.length - man.length; const finAmt = Math.round(rows.reduce((a, r, i) => a + (ex[pre + i] ? 0 : am(full[i], r)), 0));
     const exN = (x.excluded || []).reduce((a, e) => a + e.n, 0); const exAmt = (x.excluded || []).reduce((a, e) => a + (e.amount || 0), 0);
     const calcN = x.inPeriod - exN - man.length; const calcAmt = Math.round(x.amountInPeriod - exAmt - manAmt);
-    const good = calcN === finN && Math.abs(calcAmt - finAmt) < 1; if (!good) ok = false;
+    const MA = (L.misaAdj || []).filter((a) => a.kind === k); const maAmt = MA.reduce((a, x) => a + x.d, 0);
+    const good = calcN === finN && Math.abs(calcAmt + maAmt - finAmt) < 1; if (!good) ok = false;
     const tr = (t, n, a, cls, extra) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + t + '</td><td class="num">' + n + '</td><td class="num">' + a + '</td><td>' + (extra || '') + '</td></tr>';
     /* vé chặng Âu, Úc, Mỹ, Canada: bảng kê cộng phần phí Beautiful chưa tính (ví dụ TPB 150.000 so với 70.000/chiều) */
     const AD = k === 'flight' ? addFeeZone(full.filter((o, i) => o && !ex[pre + i]), stPricing(s, X.ct), feeRatesOf(s.plan)).filter((o) => o['Phí chênh cộng thêm']) : []; const adAmt = AD.reduce((a, o) => a + o['Phí chênh cộng thêm'], 0); const rfAmt = k === 'flight' && feeRatesOf(s.plan) ? Math.round(full.reduce((a, o, i) => a + (o && !ex[pre + i] ? C.num(o['Tổng phí dịch vụ']) || 0 : 0), 0)) : 0;
@@ -1379,7 +1399,8 @@ function reconCard(s, X) {
       + tr('File bảng kê raw: dòng của khách trong kỳ' + (x.companyRows > x.inPeriod ? ' <span class="small muted">(ngoài kỳ ' + (x.companyRows - x.inPeriod) + ' dòng, không tính)</span>' : ''), x.inPeriod, vnd(x.amountInPeriod))
       + (x.excluded || []).map((e) => tr('− ' + esc(e.reason) + ((e.sample || []).length ? '<div class="small muted">ví dụ ' + esc(e.sample.join(', ')) + '</div>' : ''), '−' + e.n, e.amount ? '−' + vnd(e.amount) : '0', '', ask('Bảng kê ' + stLabel(s) + ': vì sao loại nhóm "' + e.reason + '" (' + e.n + ' dòng, ' + vnd(e.amount) + ' đ) khỏi ' + lab.toLowerCase() + '? Quy tắc nào trong hợp đồng hoặc hồ sơ khách? Liệt kê các dòng.'))).join('')
       + (man.length ? tr('− Người loại tay (tab ' + lab + ')', '−' + man.length, '−' + vnd(manAmt)) : '')
-      + rfRow + adRow + tr('<b>= Bảng kê final</b>', '<b>' + finN + '</b>', '<b>' + vnd(finAmt + adAmt - rfAmt) + '</b>', '', good ? tag('Khớp', 'ok') : tag('Lệch ' + vnd(calcAmt - finAmt) + ' đ / ' + (calcN - finN) + ' dòng', 'err') + ' ' + ask('Bảng kê ' + stLabel(s) + ': raw trong kỳ trừ các dòng loại không ra đúng bảng kê final phần ' + lab.toLowerCase() + ' (lệch ' + vnd(calcAmt - finAmt) + ' đ, ' + (calcN - finN) + ' dòng). Tìm dòng gây lệch.'))
+      + (MA.length ? tr((maAmt >= 0 ? '+' : '−') + ' Chỉnh theo hoá đơn MISA (lệch làm tròn 1–10 đ, như kế toán cộng / trừ tay)<div class="small muted">' + MA.slice(0, 6).map((x) => esc(x.code + ' · ' + x.who + ': ' + vnd(x.was) + ' → ' + vnd(x.inv) + ' (HĐ ' + (x.no || 'chưa cấp số') + ', ' + (x.d > 0 ? '+' : '') + x.d + ' đ)')).join('<br>') + (MA.length > 6 ? '<br>… và ' + (MA.length - 6) + ' booking khác (ghi ở cột Ghi chú từng dòng)' : '') + '</div>', MA.length + ' dòng', (maAmt >= 0 ? '+' : '−') + vnd(Math.abs(maAmt)), '', '<button class="btn ghost sm" data-a="misa-adj-off" data-id="' + s.id + '">' + (s.misaAdjOff ? 'Bật lại' : 'Không chỉnh') + '</button>') : '')
+      + rfRow + adRow + tr('<b>= Bảng kê final</b>', '<b>' + finN + '</b>', '<b>' + vnd(finAmt + adAmt - rfAmt) + '</b>', '', good ? tag('Khớp', 'ok') : tag('Lệch ' + vnd(calcAmt + maAmt - finAmt) + ' đ / ' + (calcN - finN) + ' dòng', 'err') + ' ' + ask('Bảng kê ' + stLabel(s) + ': raw trong kỳ trừ các dòng loại không ra đúng bảng kê final phần ' + lab.toLowerCase() + ' (lệch ' + vnd(calcAmt - finAmt) + ' đ, ' + (calcN - finN) + ' dòng). Tìm dòng gây lệch.'))
       + '</tbody></table></div></div>';
   }).join('');
   const P = stPricing(s, X.ct); const R = pricingCalc(P, L, ex);
@@ -1974,6 +1995,7 @@ async function misaScan(sid, quiet) {
   finally { S.busy['misa' + sid] = 0; render(); }
 }
 A['misa-scan'] = (d) => misaScan(d.id);
+A['misa-adj-off'] = async (d) => { const s = stOf(d.id); await save('statements/' + d.id, { misaAdjOff: !s.misaAdjOff, ktChangedAt: nowISO() }, true); logEv(s.wf, s.misaAdjOff ? 'bật lại chỉnh theo hoá đơn MISA' : 'tắt chỉnh theo hoá đơn MISA', stLabel(s), d.id); };
 /* tự đối chiếu: mở bảng kê (đã dựng, đang ở Kế toán) mà chưa đối chiếu hoặc kết quả cũ hơn 6 giờ thì máy tự chạy, mỗi phiên một lần */
 function misaAuto(s) {
   if (!s || !s.build || !['draft', 'returned'].includes(s.status) || S.busy['misa' + s.id]) return; S.misaTried = S.misaTried || {}; if (S.misaTried[s.id]) return;
@@ -1990,7 +2012,7 @@ function misaBox(s, X) {
   return '<div class="col fixbox" style="gap:0;border:1px solid var(--color-border-secondary);border-radius:10px">'
     + row('A', 'Tự đối chiếu với MISA qua Beautiful' + (M ? ' ' + tag('Tự động', 'ok') : ''), esc(busy || st1), busy ? '' : '<button class="btn sm ghost" data-a="misa-scan" data-id="' + s.id + '" title="Máy đã tự chạy; bấm nếu MISA vừa có hoá đơn mới">Chạy lại</button>')
     + row('B', 'Hoặc tải file "Bảng kê hoá đơn đã sử dụng" từ MISA' + (mi ? ' ' + tag('Đã có', 'ok') : ''), esc(st2), '<span class="row" style="gap:6px"><label class="btn sm" style="cursor:pointer">' + ic('upload', 's') + (mi ? 'Tải lại' : 'Chọn file') + '<input type="file" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '"></label>' + (mi ? '<button class="btn sm ghost" data-a="att-rm" data-id="' + s.id + '" data-v="misa">Bỏ</button>' : '') + '</span>')
-    + '</div><span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : (busy ? 'Đang tự đối chiếu…' : ((S.misaErr || {})[s.id] || 'Chưa có kết quả đối chiếu (trang chưa kết nối được Beautiful MCP). Có thể tải file B thay thế.'))) + '</span>';
+    + '</div>' + ((X.L && (X.L.misaAdj || []).length) ? '<span class="small" style="margin-top:6px">Máy đã chỉnh ' + X.L.misaAdj.length + ' dòng lệch làm tròn 1–10 đ cho bằng hoá đơn (như kế toán cộng / trừ tay), tổng ' + vnd(X.L.misaAdj.reduce((a, x) => a + x.d, 0)) + ' đ; chi tiết ở thẻ Đối chiếu file bảng kê raw.</span>' : '') + (s.misaAdjOff ? '<span class="small" style="margin-top:6px">Đã tắt tự chỉnh theo hoá đơn. <button class="lnk" data-a="misa-adj-off" data-id="' + s.id + '">Bật lại</button></span>' : '') + '<span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : (busy ? 'Đang tự đối chiếu…' : ((S.misaErr || {})[s.id] || 'Chưa có kết quả đối chiếu (trang chưa kết nối được Beautiful MCP). Có thể tải file B thay thế.'))) + '</span>';
 }
 /* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
 async function saveEdits(sid, mut, what) {
@@ -3769,7 +3791,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-02';
+const PACK_VERSION = '2027-03-03';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
