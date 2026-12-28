@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-28 — **Sửa NAB báo "Không tìm thấy doanh nghiệp trên back-office"** (bộ skill 2027-02-20): `utsCorp` dùng `utsCorpFind` thử nhiều tên (cfg.code, tên hợp đồng, params.ten; TMCP ↔ THƯƠNG MẠI CỔ PHẦN; bỏ NGÂN HÀNG / CÔNG TY / BANK…), nhiều kết quả thì chọn tên khớp nhất. NAB: "NAM Á BANK" / "NGÂN HÀNG TMCP NAM Á" → "NGÂN HÀNG THƯƠNG MẠI CỔ PHẦN NAM Á".
 - 2026-12-28 — **VCB: sửa Link Tờ Trình và Bypass** (bộ skill 2027-02-19): KS AK "Link Tờ Trình" = tờ trình đổi/hoàn phòng (approval_file_urls, trường mới `Tờ trình đổi/hoàn phòng` trên dòng khách sạn), không phải tờ trình chuyến đi; VMB thêm AK "Link Tờ Trình" = `Tờ trình đổi/hoàn vé`. KS AL "Bypass" = Có/Không qua `bypassOf(r)` (đọc trường bypass của Beautiful khi có, chưa có thì trống; không ra file raw tải về). Quy tắc chung: hai loại tờ trình; thêm cột mới thì giữ nguyên cột cũ.
 - 2026-12-28 — **VCB sheet khách sạn: thêm 3 cột cuối** (bộ skill 2027-02-18): `vcb-mau.json` sheet VCB-KS-TRIP ID thêm AJ "Định Mức khách sạn theo địa bàn" (policy_amount), AK "Link Tờ Trình" (trip_passed_files), AL "Bypass" (passed_approver_fullnames); tiêu đề nền vàng chữ đỏ (keepRed cho 3 ô tiêu đề).
 - 2026-12-28 — **Bảng kê theo khách: cột PIC** (bộ skill 2027-02-17): `stPic` = người nộp gần nhất (approvals role ketoan, act "nộp…"), chưa nộp thì `createdBy`; nạp hồ sơ người tạo để hiện tên.

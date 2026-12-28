@@ -2411,9 +2411,20 @@ async function utsCall(tool, input) {
 }
 const utsAvail = async () => { try { const m = window.claude && window.claude.use ? await window.claude.use('mcp') : null; return !!m; } catch (e) { return false; } };
 async function utsAll(tool, input) { const out = []; let off = 0; for (let i = 0; i < 40; i++) { const r = await utsCall(tool, Object.assign({}, input, { limit: 500, offset: off })); out.push(...((r && r.rows) || [])); if (!r || r.next_offset == null || !r.truncated) break; off = r.next_offset; } return out; }
+/* Tìm doanh nghiệp trên Beautiful theo nhiều cách gọi tên: tên trong file bảng kê raw, tên trên hợp đồng; đổi viết tắt (TMCP ↔ THƯƠNG MẠI CỔ PHẦN, TNHH, CP), bỏ "NGÂN HÀNG / CÔNG TY / BANK" để lấy phần tên riêng (ví dụ "NAM Á BANK" → "NAM Á"). Nhiều kết quả thì chọn tên khớp nhất */
+const corpNz = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const corpCands = (names) => { const out = []; const add = (x) => { x = String(x || '').replace(/\s+/g, ' ').trim(); if (x.length >= 2 && !out.some((y) => corpNz(y) === corpNz(x))) out.push(x); };
+  names.filter(Boolean).forEach((n) => { add(n); add(String(n).replace(/\bTMCP\b/gi, 'THƯƠNG MẠI CỔ PHẦN').replace(/\bTNHH\b/gi, 'TRÁCH NHIỆM HỮU HẠN')); add(String(n).replace(/THƯƠNG MẠI CỔ PHẦN/gi, 'TMCP'));
+    const core = String(n).replace(/\b(NGÂN HÀNG|NGAN HANG|CÔNG TY|CONG TY|TẬP ĐOÀN|THƯƠNG MẠI CỔ PHẦN|TMCP|CỔ PHẦN|TNHH|MTV|TRÁCH NHIỆM HỮU HẠN|BANK|JSC|CORPORATION|CORP|CO\.?,? ?LTD|LTD|VIỆT NAM|VIET NAM)\b/gi, ' ').replace(/[-–,.]/g, ' ').replace(/\s+/g, ' ').trim(); add(core); });
+  return out; };
+async function utsCorpFind(names) { const cands = corpCands(names); const want = cands.map(corpNz);
+  for (const q of cands) { const r = await utsCall('corporate_terms', { corporate_name: q }); const rows = (r && r.rows) || []; if (!rows.length) continue;
+    const score = (x) => { const n = corpNz(x.corporateName); return want.includes(n) ? 3 : want.some((w) => w && n.endsWith(' ' + w)) ? 2 : 1; };
+    return rows.slice().sort((a, b) => score(b) - score(a))[0]; }
+  return null; }
 async function utsCorp(ct) {
   const c = ct.cfg || {}; if (c.utsCorpId) return { id: c.utsCorpId, name: c.utsCorpName || '' };
-  const q = c.code || ctName(ct); const r = await utsCall('corporate_terms', { corporate_name: q }); const row = ((r && r.rows) || [])[0];
+  const q = c.code || ctName(ct); const row = await utsCorpFind([c.code, ctName(ct), (ct.params || {}).ten, c.buyer]);
   if (!row) throw new Error('Không tìm thấy doanh nghiệp "' + q + '" trên back-office. Điền "Tên công ty trong file bảng kê raw" ở hợp đồng cho đúng tên.');
   await save('contracts/' + ct.id, { cfg: Object.assign({}, c, { utsCorpId: row.corporateId, utsCorpName: row.corporateName, utsTerms: { cycle: row.statementCycle, day: row.statementDay, hotelBasis: row.hotelDateBasis, flightBasis: row.flightDateBasis } }) }, true).catch(() => {});
   return { id: row.corporateId, name: row.corporateName, terms: row };
@@ -3663,7 +3674,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-19';
+const PACK_VERSION = '2027-02-20';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
