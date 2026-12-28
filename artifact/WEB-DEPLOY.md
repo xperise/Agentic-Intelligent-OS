@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-28 — **Cảnh báo "Dòng thiếu thông tin nhân viên"** (bộ skill 2027-02-22): core.js `no_cc` đổi nhãn, ghi rõ thiếu mã NV, cấp bậc, phòng ban, cost center; mã NV và cấp bậc chỉ kiểm khi ≥ 50% dòng trong kỳ có (khách không dùng thì không báo). Ví dụ NAB T12: Nguyễn Việt Tùng, Hồ Đình Đức báo "thiếu mã NV, cấp bậc, phòng ban · cost center: 25 - Phòng Thẩm định Tài sản".
 - 2026-12-28 — **Sửa bảng kê NAB mở bằng Excel trắng trơn ("Repaired")**: ExcelJS ghi `<pageSetUpPr>` trước `<outlinePr>` trong `<sheetPr>` (sai thứ tự chuẩn); mẫu NAB có cả "vừa trang khi in" và thiết lập nhóm dòng nên Excel sửa file và bỏ trắng sheet. Bỏ thiết lập nhóm dòng trong `nab-mau.json`; tmpl.js và `xlsxOut` tự bỏ `outlineProperties` khi sheet có `fitToPage`. Kiểm bằng lược đồ chuẩn SpreadsheetML (sml.xsd): NAB, VCB, TPB hợp lệ.
 - 2026-12-28 — **Email khách nhận bảng kê tự lưu khi gửi** (bộ skill 2027-02-21): gửi qua Gmail, "Soạn email" hoặc tự gửi rồi đánh dấu thì danh sách To/CC vừa gửi thành email mặc định của hợp đồng (lưu cả thêm và bớt; `mailDiff`, `saveMailContacts` thay danh sách); bỏ ô tích "Lưu email mới", thay bằng dòng giải thích và nút Lưu ngay khi có thay đổi. Lịch sử hợp đồng ghi thêm / bỏ email nào.
 - 2026-12-28 — **VCB vé máy bay: thêm cột AL "Bypass"** (Có / Không), như sheet khách sạn.
