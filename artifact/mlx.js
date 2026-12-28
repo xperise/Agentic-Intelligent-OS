@@ -4,7 +4,7 @@
    Rule đọc file, khớp khách, chiết khấu, dựng Excel nằm ở mlx-core.js (sinh từ repo Reconciliation, không sửa tay). Kiểu dáng: mlx.css.
    app.js gọi vào qua window.MLX (init, start, keep, view, card, tasks, wf).
    Dữ liệu: mlxwf/main (thiết lập, người dùng) · mlxkh/<nhóm> (khách, mỗi trường là một khách) · mlxalias/main (tên trên file → khách)
-            mlxad/<nhóm> (công ty trên admin: ID, tên) · mlxck/<nhóm> (bảng phân loại chiết khấu) · mlxls/<lần>-<n> (lịch sử: trường _ là thông tin lần xuất, mỗi trường còn lại là một bảng kê)
+            mlxad/<nhóm> (công ty trên admin: ID, tên) · mlxck/<nhóm> (bảng phân loại chiết khấu) · mlxthe/<nhóm> (danh mục thẻ CMS) · mlxls/<lần>-<n> (lịch sử: trường _ là thông tin lần xuất, mỗi trường còn lại là một bảng kê)
             dòng giao dịch của mỗi lần xuất: 1 tệp JSON trong assets, file Excel dựng lại từ đó.
    KHÔNG đồng bộ master data từ Admin hay Mobility. */
 (function () {
@@ -20,7 +20,7 @@ const COTV = COT.filter((f) => f[0] !== 'pic'); COTV.splice(COTV.findIndex((f) =
 const KH_DOC = 200, CK_DOC = 500, AD_DOC = 800, IT_DOC = 100, SHOW_MAX = 200;
 
 /* ---------- kho dữ liệu: thật (db) hoặc thử (trong bộ nhớ, không lưu, không gửi email thật) ---------- */
-const blank = () => ({ khDocs: {}, alias: {}, pics: {}, ck: [], ad: [], ls: {}, blobs: {}, v: 1 });
+const blank = () => ({ khDocs: {}, alias: {}, pics: {}, ck: [], ad: [], the: [], ls: {}, blobs: {}, v: 1 });
 const R = blank(); let D = null, wfReal = null, heavy = 0; const loaded = {};
 const st = () => D || R; const caps = () => X.caps();
 const W = { v: 1 }; const fresh = () => Object.assign(W, { items: [], chuaThe: [], per: null, busy: '', msg: null, v: W.v + 1, nk: null, tab: 'moi', hist: { ky: '', q: '', nhom: '', gui: '', sel: new Set(), msg: null }, mail: { sel: new Set(), err: {}, busy: '', dang: '', msg: null, grp: '' }, stop: 0 });
@@ -83,12 +83,12 @@ const recs = () => cached('recs', sk(), () => Object.entries(st().ls).flatMap(([
 const ngDong = (s, x) => (s === 'XPAY' && /^\s*\d{3}\s*-\s*[A-Z]{2,4}\s*-/i.test(x.donViPhatSinh || '') && /^\s*\d{0,9}\s*$/.test(x.soGiaoDich == null ? '' : x.soGiaoDich) ? 'CMS' : s);
 const ngFile = (f) => (f.rows && f.rows.length ? [...new Set(f.rows.map((x) => ngDong(f.source, x)))] : [f.source]);
 const nhanNg = (p) => { const L = ngFile(p); if (L.length === 1) p.source = L[0]; return p; };
-const TT_NG = ['XPAY', 'CMS', 'BE', 'MCC'], NG = new Map(); let ngBan = 0;
+const TT_NG = ['XPAY', 'CMS', 'BE', 'MCC'], NG = new Map(), NQ = new Map(); let ngBan = 0;
 const ngOf = (r) => { const f = NG.get(r.blob), L = r.ng && (r.nv || !r.ng.includes('XPAY')) ? r.ng : f ? (r.fi || []).flatMap((i) => f[i] || []) : f === null ? r.ng : null; // bản ghi cũ ghi XPAY thì xem lại theo từng giao dịch
   return L ? TT_NG.filter((x) => L.includes(x)) : f === null ? [] : null; };
-async function docNg(L) {
-  if (ngBan) return; const q = [...new Set(L.filter((r) => !(r.ng && (r.nv || !r.ng.includes('XPAY'))) && r.blob && !NG.has(r.blob)).map((r) => r.blob))]; if (!q.length) return; ngBan = 1;
-  await Promise.all([0, 1, 2].map(async () => { while (q.length) { const b = q.shift(), c = st().blobs[b]; try { let F = c; if (!F) { const res = await fetch('/_blob/' + b); if (!res.ok) throw new Error(res.status); F = await res.json(); } NG.set(b, F.files.map(ngFile)); } catch (err) { NG.set(b, null); } } })); ngBan = 0; if (host()) paint();
+async function docNg(L, het) {
+  if (ngBan) return; const q = [...new Set(L.filter((r) => (het || !(r.ng && (r.nv || !r.ng.includes('XPAY')))) && r.blob && !NG.has(r.blob)).map((r) => r.blob))]; if (!q.length) return; ngBan = 1;
+  await Promise.all([0, 1, 2].map(async () => { while (q.length) { const b = q.shift(), c = st().blobs[b]; try { let F = c; if (!F) { const res = await fetch('/_blob/' + b); if (!res.ok) throw new Error(res.status); F = await res.json(); } NG.set(b, F.files.map(ngFile)); NQ.set(b, F.files.map((f) => f.rows.filter((x) => theHong(x.soThe) && ngDong(f.source, x) !== 'XPAY').map((x) => x.soThe))); } catch (err) { NG.set(b, null); } } })); ngBan = 0; if (host()) paint();
 }
 const chipNg = (x) => '<span class="m-chip ' + (x === 'CMS' ? 'm-srcCms' : x === 'BE' ? 'm-srcBe' : x === 'MCC' ? 'm-srcMcc' : 'm-srcXpay') + '">' + (x === 'BE' ? 'Be' : x) + '</span>';
 const ngTd = (r) => { const L = ngOf(r); return '<td><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:64px">' + (L ? L.map(chipNg).join('') || '—' : '<span class="m-note">…</span>') + '</div></td>'; };
@@ -202,7 +202,7 @@ async function addFiles(files) {
     const it = nw[i]; let add;
     try {
       const buf = await list[i].arrayBuffer(); const hash = await sha(buf); const p = await K.parseRawFile(EJ, list[i].name, buf); nhanNg(p); if (p.parts) p.parts.forEach(nhanNg);
-      if (p.source === 'MCC') { // file nhập tay của kế toán: mỗi công ty một phần, thẻ chưa có trong danh mục để riêng
+      if (p.the) await putThe(p.the).catch(() => {}); if (p.source === 'MCC') { // file nhập tay của kế toán: mỗi công ty một phần, thẻ chưa có trong danh mục để riêng
         add = p.parts.map((q, k) => ({ uid: it.uid + 'x' + k, fileName: q.fileName, status: 'ready', parsed: q, hash: hash + '#' + q.codeFromFile + K.companyKey(q.companyFromFile), ...autoMatch(q), period: q.periodFromFile }));
         if (p.chuaThe && !W.chuaThe.some((x) => x.hash === hash)) W.chuaThe = W.chuaThe.concat([Object.assign({ uid: it.uid, hash, fileName: list[i].name, period: p.periodFromFile }, p.chuaThe)]);
         W.msg = ['ok', 'File MCC "' + list[i].name + '", sheet ' + p.sheet + ': ' + N(p.rows.length) + ' giao dịch, ' + N(p.total) + '. Khớp theo ' + p.parts.length + ' công ty: ' + N(p.parts.reduce((n, q) => n + q.total, 0)) + (p.chuaThe ? '. Thẻ chưa có trong danh mục: ' + N(p.chuaThe.total) + ', để file riêng' : '') + '.'];
@@ -229,7 +229,36 @@ async function loadBlob(id) {
   const s = st(); if (s.blobs[id]) return s.blobs[id]; const res = await fetch('/_blob/' + id); if (!res.ok) throw new Error('không mở được dữ liệu giao dịch (' + res.status + ')');
   const b = await res.json(); b.files.forEach((f) => f.rows.forEach(dec)); s.blobs[id] = b; return b;
 }
-const buildOne = async (o) => K.buildStatement(await X.loadExcelJS(), o);
+const buildOne = async (o) => K.buildStatement(await X.loadExcelJS(), Object.assign({}, o, { rows: o.rows.map((x, i) => (o.sources[i] === 'XPAY' ? x : dienThe(x, o.customer))) }));
+
+/* ---------- danh mục thẻ CMS (sheet DM_THE trong file nhập của kế toán) ----------
+   Số thẻ CMS đi qua file trung gian bị che và mất số cuối ("**** 004?"): tìm trong các thẻ của đúng khách đó. Chỉ điền khi còn đúng một thẻ khớp, không đoán. */
+const theIx = () => cached('theix', sk(), () => { const ma = new Map(), ten = new Map(), du = new Map(), add = (m, k, v) => { if (k) (m.get(k) || m.set(k, []).get(k)).push(...v); }; st().the.forEach((x) => { add(ma, K.companyKey(x.m), x.k); add(ten, K.nameKey(x.t), x.k); (x.f || []).forEach((s) => du.set(s.slice(0, 6) + s.slice(-6), s)); }); return { ma, ten, du }; });
+const theHong = (s) => /[?*]/.test(String(s || ''));
+function timThe(s, kh) {
+  const m = /(\d{3})\s*\?\s*$|(\d{4})\s*$/.exec(String(s)); if (!m || !kh) return ''; const ix = theIx(), L = ix.ma.get(K.companyKey(kh.ma_hop_dong)) || ix.ten.get(K.nameKey(kh.ten_cong_ty)) || [];
+  const hit = [...new Set(L.filter((k) => (m[1] ? k.slice(-4, -1) === m[1] : k.slice(-4) === m[2])))]; if (hit.length !== 1) return ''; const k = hit[0];
+  return ix.du.get(k) || k.slice(0, 4) + ' ' + k.slice(4, 6) + '** **' + k.slice(6, 8) + ' ' + k.slice(8);
+}
+const dienThe = (x, kh) => { const s = theHong(x.soThe) && timThe(x.soThe, kh); return s ? Object.assign({}, x, { soThe: s }) : x; };
+const THE_DOC = 400;
+async function putThe(the) { // gộp với danh mục đã có, thẻ mới đè thẻ cũ
+  if (!the || !(the.the.length || the.du.length)) return 0; const by = new Map(), du = new Map(); st().the.forEach((x) => { x.k.forEach((k) => by.set(k, { ma: x.m, ten: x.t })); (x.f || []).forEach((s) => du.set(s.slice(0, 6) + s.slice(-6), s)); });
+  the.the.forEach((x) => by.set(x.k, x)); the.du.forEach((s) => du.set(s.slice(0, 6) + s.slice(-6), s)); const g = new Map();
+  [...by].sort((a, b) => (a[0] < b[0] ? -1 : 1)).forEach(([k, x]) => { const o = g.get(x.ma) || { m: x.ma, t: x.ten, k: [] }; g.set(x.ma, o); o.k.push(k); if (du.has(k)) (o.f = o.f || []).push(du.get(k)); }); const rows = [...g.values()].sort((a, b) => (a.m < b.m ? -1 : 1));
+  if (JSON.stringify(rows) !== JSON.stringify(st().the.map((x) => Object.assign({ m: x.m, t: x.t, k: x.k }, x.f ? { f: x.f } : null)))) {
+    if (!D && loaded.mlxthe !== 1) throw new Error('danh mục thẻ đang tải, thử lại sau vài giây');
+    if (!D) { const n = Math.ceil(rows.length / THE_DOC), pn = (i) => 'mlxthe/p' + String(i).padStart(3, '0'); for (let i = 0; i < n; i++) await X.save(pn(i), { rows: rows.slice(i * THE_DOC, (i + 1) * THE_DOC) }); for (let i = n; i < (R.nThe || 0); i++) await caps().db.doc(pn(i)).delete(); R.nThe = n; }
+    st().the = rows; touch();
+  } return by.size;
+}
+async function impThe(file) {
+  W.mail.msg = null; W.theBusy = 1; paint();
+  try { const p = await K.parseRawFile(await X.loadExcelJS(), file.name, await file.arrayBuffer()); if (!p.the || !p.the.the.length) throw new Error('file này không có sheet DM_THE'); const n = await putThe(p.the), c = choGui().filter((r) => theThieu(r)).length; W.mail.msg = ['ok', 'Đã nạp ' + N(n) + ' thẻ. ' + (c ? 'Còn ' + N(c) + ' bảng kê có thẻ chưa tìm ra số.' : 'Số thẻ trong các bảng kê chờ gửi đã đủ.')]; }
+  catch (err) { W.mail.msg = ['err', 'Chưa nạp được danh mục thẻ: ' + ((err && err.message) || 'lỗi')]; } W.theBusy = 0; paint();
+}
+/* số giao dịch CMS của một bảng kê còn thiếu số thẻ */
+const theThieu = (r) => { const f = NQ.get(r.blob), kh = khMap().get(r.c); return f ? (r.fi || []).flatMap((i) => f[i] || []).filter((s) => !timThe(s, kh)).length : 0; };
 async function buildRec(r) { const b = await loadBlob(r.blob); const fs = r.fi.map((i) => b.files[i]); const rows = fs.flatMap((f) => f.rows); return buildOne({ customer: b.kh[r.c], period: K.inputToPeriod(r.ky), rows, sources: fs.flatMap((f) => f.rows.map((x) => ngDong(f.source, x))), discount: K.computeDiscount(rows.map((x) => x.soTien || 0), r.raw ? K.parseRule(r.raw) : null, 0) }); }
 let zipP = null; const loadZip = () => zipP || (zipP = new Promise((res, rej) => { if (window.JSZip) return res(window.JSZip); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = () => res(window.JSZip); s.onerror = () => { zipP = null; rej(new Error('không tải được thư viện nén ZIP')); }; document.head.appendChild(s); }));
 async function saveFile(name, data) { const d = caps().downloads; if (!d) throw new Error('trang này chưa được phép tải file'); try { await d.save({ filename: name, data }); return true; } catch (err) { if (err && err.code === 'declined') return false; throw new Error((err && (err.message || err.code)) || 'bị từ chối'); } }
@@ -341,12 +370,13 @@ const oLoc = (x, F, L, dis) => { const dem = (k, v) => N(L.filter(locR(Object.as
 const guiL = () => choGui().filter((r) => guiDuoc(r) === (W.mail.grp === 'ad')).filter(locR(W.mail)), guiSel = () => guiL().filter((r) => W.mail.sel.has(r.id));
 function mailCard() {
   if (W.tab !== 'moi') return ''; goiApi(); const M = W.mail, L0 = choGui(), co = { ad: L0.filter(guiDuoc), rieng: L0.filter((r) => !guiDuoc(r)) }; if (!M.grp || (!co[M.grp].length && !M.busy)) M.grp = co.ad.length ? 'ad' : co.rieng.length ? 'rieng' : 'ad';
-  docNg(L0); const LG = co[M.grp], L = LG.filter(locR(M)), ad = M.grp === 'ad', san = !ad || D || W.api, ch = L.filter((r) => M.sel.has(r.id)), n = ch.length, dis = M.busy ? ' disabled' : '', cn = n ? ' (' + N(n) + ')' : '';
+  docNg(L0, 1); const tt = L0.filter((r) => theThieu(r)).length, LG = co[M.grp], L = LG.filter(locR(M)), ad = M.grp === 'ad', san = !ad || D || W.api, ch = L.filter((r) => M.sel.has(r.id)), n = ch.length, dis = M.busy ? ' disabled' : '', cn = n ? ' (' + N(n) + ')' : '';
   return '<div class="m-card m-mail" id="m-mailcard"><div class="m-cardHead m-guiHead"><div><div class="m-eyebrow">Bước 3</div><h2 class="m-title">Chờ gửi' + (L0.length ? ' (' + N(L0.length) + ')' : '') + '</h2><div class="m-note">Bảng kê chưa gửi khách, gồm cả kỳ trước còn sót. Gửi xong thì chuyển sang <a href="#mlx-lichsu">Lịch sử bảng kê</a>.</div></div>'
     + (L0.length ? '<div class="m-guiNut">' + (M.busy ? '<button class="m-btn" data-a="mlx-stop">Dừng</button>' : !ad ? '<button class="m-btn" data-a="mlx-taichon"' + (n && !W.busy ? '' : ' disabled') + '>' + (W.busy || 'Tải file') + '</button>' : '') + '<button class="m-btn m-btnPrimary" data-a="' + (ad ? 'mlx-send' : 'mlx-dachon') + '"' + (n && san && !M.busy ? '' : ' disabled') + '>' + (M.busy || (ad ? 'Gửi đã chọn' : 'Đã gửi riêng') + cn) + '</button></div>' : '') + '</div>'
     + (M.msg ? '<div class="m-banner ' + (M.msg[0] === 'ok' ? 'm-bannerOk' : 'm-bannerErr') + '" style="margin-bottom:12px">' + e(M.msg[1]) + '</div>' : '')
     + (!L0.length ? '<div class="m-empty">' + (recs().length ? 'Đã gửi hết, không còn bảng kê nào chờ gửi.' : 'Chưa có bảng kê nào. Xác nhận ở Bước 2 xong thì bảng kê hiện ở đây.') + '</div></div>'
       : (ad && !D && W.api === false ? '<div class="m-tin"><div>Chưa gắn API gửi email nên nút gửi đang khoá. Bảng kê vẫn nằm ở đây, gắn xong thì gửi tiếp.</div></div>' : '')
+    + (tt ? '<div class="m-tin"><div>' + N(tt) + ' bảng kê có số thẻ CMS bị mất số cuối (dấu ?).' + (st().the.length ? ' Danh mục thẻ đang có chưa tìm ra, nạp bản mới hơn.' : ' Nạp file nhập của kế toán (có sheet DM_THE) một lần, số thẻ sẽ tự điền đúng.') + '</div><label class="m-btn m-nho">' + (W.theBusy ? 'Đang nạp…' : 'Nạp danh mục thẻ') + '<input type="file" accept=".xlsx" data-x="thef" hidden' + (W.theBusy ? ' disabled' : '') + '></label></div>' : '')
     + (co.ad.length && co.rieng.length ? '<div class="m-periodChips" style="margin-bottom:12px">' + ['ad', 'rieng'].map((g) => '<button class="m-periodChip' + (g === M.grp ? ' m-periodChipActive' : '') + '" data-a="mlx-mgrp" data-v="' + g + '"' + dis + '><span>' + NHOM[g] + '</span><span class="m-periodCount">' + N(co[g].length) + ' khách</span></button>').join('') + '</div>' : '')
     + (!ad ? '<div class="m-note" style="margin-bottom:10px">Khách chưa có trên admin nên hệ thống không gửi tự động được. Tải file, tự gửi cho khách, rồi bấm Đã gửi riêng.' + (D ? '' : '<br>Vừa tạo công ty trên admin? <button class="m-linkBtn" data-a="mlx-adload2"' + (G.adBusy ? ' disabled' : '') + '>' + (G.adBusy ? 'Đang lấy…' : 'Cập nhật từ admin') + '</button> để gửi được ngay tại đây.') + '</div>' : '')
     + '<div class="m-row" style="margin-bottom:12px">' + oLoc('m', M, LG, dis) + (M.pic || M.ng ? '<span class="m-note">' + N(L.length) + ' / ' + N(LG.length) + ' khách</span><button class="m-linkBtn" data-a="mlx-mclr"' + dis + '>Xoá lọc</button>' : '') + '</div>'
@@ -797,7 +827,7 @@ function acts(A) {
   P('nguon', () => { G.nguon = !G.nguon; }); P('tinx', () => { G.msg = G.up = G.kyMsg = G.adMsg = G.mail = G.miss = null; G.ckMsg = G.ckErr = ''; }); P('loc', (d) => { const on = G[d.k] === d.v; G.q = G.ck = G.data = G.pic = ''; if (!on) G[d.k] = d.v; });
   A['mlx-gmerge'] = (d) => gMerge(d.id); P('gweak', (d) => { weakOk.push(d.id); try { localStorage.setItem('mlx_dup_ok', JSON.stringify(weakOk)); } catch (err) { /* bỏ qua */ } }); P('gdup', () => { G.data = 'dup'; G.q = ''; }); P('gnone', () => { G.ck = 'NONE'; }); P('gsort', () => { G.sort = G.sort === 0 ? 1 : G.sort === 1 ? -1 : 0; }); P('ggy', (d) => { const r = G.rows.find((x) => x.id === d.id); if (r) { r.loai_ck = goiY(r); gEdit(); } }); P('gdel', (d) => { G.rows = G.rows.filter((x) => x.id !== d.id); if (!G.rows.length) G.rows = [newRow()]; gEdit(); });
 }
-const files = { raw: (f) => addFiles(f), khf: (f) => impKh(f[0]), kyf: (f) => impKy(f[0]), ckf: (f) => impCk(f[0]), mlf: (f) => impMail(f[0]) };
+const files = { raw: (f) => addFiles(f), khf: (f) => impKh(f[0]), kyf: (f) => impKy(f[0]), ckf: (f) => impCk(f[0]), thef: (f) => impThe(f[0]), mlf: (f) => impMail(f[0]) };
 const run = (k, f) => { if (f.length) Promise.resolve(files[k](f)).catch((err) => { console.error(err); X.toast((err && err.message) || 'Không đọc được file'); }); };
 function listen() {
   const inH = (ev) => ev.target && ev.target.closest && ev.target.closest('#mlxr'); const gr = (t) => G.rows.find((r) => r.id === t.dataset.id);
@@ -818,6 +848,7 @@ function subHeavy() { // khách, lịch sử: chỉ tải khi mở workflow
   const db = caps().db; if (heavy || !db) return; heavy = 1; const er = (k) => () => { loaded[k] = 'err'; X.schedule(); };
   const on = (c, f) => db.collection(c).onSnapshot((s) => { f(s.docs.map((d) => [d.id, d.data()])); loaded[c] = 1; R.v++; if (!D && (c === 'mlxkh' || c === 'mlxad')) rematch(); X.schedule(); }, er(c));
   on('mlxkh', (L) => { R.khDocs = Object.fromEntries(L); }); on('mlxls', (L) => { R.ls = Object.fromEntries(L); X.needProfiles(L.map((x) => (x[1]._ || {}).by)); }); on('mlxck', (L) => { L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); R.nCk = L.length; R.ck = L.flatMap((x) => x[1].rows || []); });
+  on('mlxthe', (L) => { L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); R.nThe = L.length; R.the = L.flatMap((x) => x[1].rows || []); });
   on('mlxad', (L) => { L.sort((a, b) => (a[0] < b[0] ? -1 : 1)); R.nAd = L.length; R.ad = L.flatMap((x) => x[1].rows || []); R.adAt = (L[0] || [0, {}])[1].at || ''; });
   db.doc('mlxalias/main').onSnapshot((s) => { R.alias = s.exists ? Object.assign({}, s.data()) : {}; R.aliasDoc = !!s.exists; R.v++; if (!D) rematch(); X.schedule(); }, er('alias'));
 }

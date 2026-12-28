@@ -31,6 +31,14 @@ function ngayTay(v) {
     const d = new Date(Date.UTC(a[0], a[1] - 1, a[2], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)));
     return d.getUTCMonth() === a[1] - 1 && d.getUTCDate() === a[2] && a[0] >= 2000 && a[0] <= 2100 ? d : s;
 }
+/** Danh mục thẻ (sheet DM_THE: khóa 6 số đầu + 6 số cuối, mã KH, tên công ty), kèm số thẻ đủ 16 số thấy trong các giao dịch. */
+function docDmThe(wb, giaoDich) {
+    const chu = (v) => asText(v).replace(/\s+/g, ' ').trim(), chuan = (v) => (0, normalize_1.normalizeText)(chu(v)), the = [], du = new Set();
+    const ws = wb && wb.worksheets.find((w) => chuan(w.getRow(1).getCell(1).value).startsWith('khoa the') && chuan(w.getRow(1).getCell(2).value) === 'ma kh');
+    if (ws) for (let r = 2; r <= ws.rowCount; r++) { const o = ws.getRow(r), k = chu(o.getCell(1).value).replace(/\D/g, ''), ma = chu(o.getCell(2).value); if (k.length === 12 && ma) the.push({ k, ma, ten: chu(o.getCell(3).value) }); }
+    giaoDich.forEach((x) => { const s = String(x.soThe).replace(/\s/g, ''); if (/^\d{16}$/.test(s)) du.add(s); });
+    return { the, du: [...du] };
+}
 function docMcc(fileName, { ws, dong, cot }) {
     const nhom = new Map(), chua = [], dem = new Map(); let zero = 0, tatCa = [];
     for (let r = dong + 1; r <= ws.rowCount; r++) {
@@ -58,6 +66,7 @@ function docMcc(fileName, { ws, dong, cot }) {
     return {
         fileName, source: 'MCC', companyFromFile: '', codeFromFile: '', mstFromFile: '', periodFromFile: ky, rows: tatCa, zeroRows: zero, total: tong(tatCa), sheet: ws.name,
         parts: [...nhom.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((g) => Object.assign({ fileName: fileName + ' › ' + g.name, source: 'MCC', companyFromFile: g.name, codeFromFile: g.ma, mstFromFile: '', periodFromFile: ky, zeroRows: 0 }, chung(g.L))),
+        the: docDmThe(ws.workbook, tatCa),
         chuaThe: chua.length ? Object.assign(chung(chua), { phu: chua.map((d) => ({ stt: d.stt, maTay: d.maTay })) }) : null,
     };
 }
