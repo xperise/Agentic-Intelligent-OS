@@ -14,7 +14,7 @@ const dshow = (s) => { const d = typeof s === 'string' && s.length > 10 ? new Da
 const tshow = (s) => { const d = new Date(s); return isNaN(d) ? '' : C.dstr(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-const S = { ready: false, org: null, wfs: [], cts: [], sts: [], evs: [], skills: [], agents: [], me: null, owner: false, prof: {}, acting: null, draft: {}, lines: {}, raw: {}, pdf: {}, pdfBufs: {}, busy: {}, loadNote: '' };
+const S = { skrefs: {}, ready: false, org: null, wfs: [], cts: [], sts: [], evs: [], skills: [], agents: [], me: null, owner: false, prof: {}, acting: null, draft: {}, lines: {}, raw: {}, pdf: {}, pdfBufs: {}, busy: {}, loadNote: '' };
 let db = null, user = null, sample = null, assets = null, downloads = null;
 
 const TEMPLATES = [
@@ -120,6 +120,7 @@ const needProfiles = async (ids) => {
 const ref = (p) => db.doc(p);
 const save = async (p, data, merge) => {
   if (!db) { toast('Không lưu được: trang chưa kết nối kho dữ liệu'); throw new Error('nodb'); }
+  if (/^skills\/[^/]+$/.test(p) && data && Array.isArray(data.versions)) data = await skOffload(p.slice(7), data);
   try { if (merge) await ref(p).update(data); else await ref(p).set(data); }
   catch (e) { toast(e && e.code === 'quota_exceeded' ? 'Kho dữ liệu đã đầy, cần xoá bớt bản cũ' : 'Không lưu được (' + ((e && e.code) || 'lỗi') + ')'); throw e; }
 };
@@ -175,6 +176,7 @@ async function start() {
   db.collection('contracts').onSnapshot((q) => { S._cts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); visApply(); fin('c', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
   db.collection('statements').onSnapshot((q) => { S._sts = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); visApply(); needProfiles(S.sts.flatMap((s) => (s.approvals || []).map((a) => a.uid).concat(s.createdBy ? [s.createdBy] : []))); fin('s', q); setTimeout(() => { try { gateTick(); } catch (e) { console.error(e); } }, 1500); }, err);
   if (window.MLX) window.MLX.start();
+  db.collection('skillrefs').onSnapshot((q) => { q.docs.forEach((d) => { S.skrefs[d.id] = d.data(); }); schedule(); }, () => {});
   db.collection('skills').onSnapshot((q) => { S.skills = q.docs.map((d) => normSkill(Object.assign({ id: d.id }, d.data()))); S.skLoaded = 1; schedule(); }, () => {});
   db.collection('agents').onSnapshot((q) => { S.agents = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.agLoaded = 1; needProfiles(S.agents.map((a) => a.owner)); schedule(); setTimeout(ensurePersonalAgent, 1500); }, () => {});
   db.collection('threads').onSnapshot((q) => { S.ths = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.thLoaded = 1; schedule(); setTimeout(() => { try { ensureWfGroups(); } catch (e) { console.error(e); } }, 1200); }, () => {});
@@ -2211,7 +2213,7 @@ A['rp-apply'] = async (d) => { const o = rpDoc(d.k, d.id); const P = o && o.rule
   const k = S.skills.find((y) => y.id === P.skillId); let msg = 'Đã lưu quy tắc'; const cust = d.k === 'ct' ? ctName(o) : (ctName(ctOf(o.contract)) || o.customerName || '');
   if (k) { const block = '\n\n## Không trả về với lý do này (kế toán xác nhận ' + dshow(isoDay(today())) + (P.scope === 'khach' && cust ? ', khách ' + cust : '') + ')\n' + txt + '\n- Lý do từng bị trả về: "' + String(P.reason || '').slice(0, 200) + '"\n';
     if (canSkill(k)) { const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: String(cv.instructions || '').trimEnd() + block, examples: cv.examples || [], ref: cv.ref || '', refsFrom: cv.v, note: 'Quy tắc không trả về: ' + (P.desc || txt.slice(0, 120)), at: nowISO(), by: S.me.id };
-      const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length > 240000) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); msg = 'Đã cập nhật skill ' + k.name + ' v' + n; }
+      const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (skBig(doc)) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); msg = 'Đã cập nhật skill ' + k.name + ' v' + n; }
     else { notify([k.owner].filter(Boolean), { kind: 'skill_nhap', t: pname(S.me.id) + ' đề xuất thêm quy tắc vào skill ' + k.name + ' (để không trả về cùng lý do): ' + txt.slice(0, 300), href: '#skill-' + k.id }); msg = 'Đã gửi người phụ trách skill ' + k.name + ' (' + pname(k.owner) + ')'; } }
   await save(rpPath(d.k, d.id), { ruleProp: Object.assign({}, P, { status: 'applied', rule: txt, by2: S.me.id, at2: nowISO() }) }, true); logEv(o.wf, 'thêm quy tắc không trả về', (k ? k.name + ': ' : '') + (P.desc || txt.slice(0, 160)), d.id); delete S.draft['rp-t-' + d.id]; toast(msg); };
 A['rp-drop'] = async (d) => { const o = rpDoc(d.k, d.id); if (!o || !o.ruleProp) return; await save(rpPath(d.k, d.id), { ruleProp: Object.assign({}, o.ruleProp, { status: 'dropped' }) }, true); };
@@ -2858,7 +2860,7 @@ A['ckr-apply'] = async (d) => {
     const base = cs.r || { path: 'khach-hang/' + slug + '.md', group: tpl.group, match: [ctName(ct), s.code].filter(Boolean), content: '# ' + (ctName(ct) || s.customerName) + '\n' };
     const nr = Object.assign({}, base, { content: String(base.content || '') + line });
     if (canSkill(cs.k)) { const k = cs.k; const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: cv.instructions, examples: cv.examples || [], ref: cv.ref || '', refsFrom: cv.v, refsPatch: [nr], note: 'Quy tắc máy kiểm cho ' + (ctName(ct) || '') + ': ' + P.desc, at: nowISO(), by: S.me.id };
-      const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length <= 240000) { await save('skills/' + k.id, doc); msg += ' và cập nhật skill ' + k.name + ' v' + n; } }
+      const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (!skBig(doc)) { await save('skills/' + k.id, doc); msg += ' và cập nhật skill ' + k.name + ' v' + n; } }
     else { notify([cs.k.owner].filter(Boolean), { kind: 'skill_nhap', t: pname(S.me.id) + ' thêm quy tắc máy kiểm cho ' + (ctName(ct) || '') + ', nhờ ghi vào hồ sơ khách trong skill ' + cs.k.name + ': ' + P.desc, href: '#skill-' + cs.k.id + '-hoso' }); msg += '; đã báo người phụ trách skill ' + cs.k.name + ' ghi vào hồ sơ khách'; } }
   delete S.ckrProp[key]; delete S.draft['ckr-open-' + d.c]; delete S.draft['ckr-kw-' + d.c]; toast(msg); render();
 };
@@ -3150,7 +3152,23 @@ const curV = (sk) => (sk.versions || []).find((v) => v.v === sk.current) || (sk.
 /* tài liệu kèm skill: lưu đầy đủ ở phiên bản đổi tài liệu, các phiên bản sau trỏ về bằng refsFrom để không phình dữ liệu */
 /* phiên bản thêm từ ngoài trang nằm ở vmore (map) để không phải ghi lại cả mảng versions */
 function normSkill(k) { const more = Object.values(k.vmore || {}).filter((x) => x && x.v); if (!more.length) return k; const have = new Set((k.versions || []).map((x) => x.v)); return Object.assign({}, k, { versions: (k.versions || []).concat(more.filter((x) => !have.has(x.v))).sort((a, b) => a.v - b.v) }); }
-const refsOf = (sk, v) => { if (!v) return []; if (v.refsDropped && !v.refs) { const keep = (sk.versions || []).filter((x) => x.refs && !x.refsDropped).sort((a, b) => b.v - a.v)[0]; return keep ? keep.refs : []; } let base = v.refs; if (!base) { const src = v.refsFrom ? (sk.versions || []).find((x) => x.v === v.refsFrom) : null; base = (src && src !== v) ? refsOf(sk, src) : []; } if (!v.refsPatch || v.refs) return base; const out = base.slice(); (v.refsPatch || []).forEach((r) => { const i = out.findIndex((x) => x.path === r.path); if (r.remove) { if (i >= 0) out.splice(i, 1); } else if (i >= 0) out[i] = r; else out.push(r); }); return out; };
+/* tài liệu kèm của skill lớn (bộ mẫu bảng kê nhiều khách) vượt giới hạn một bản ghi: nội dung từng tài liệu > 800 ký tự lưu riêng ở collection skillrefs (khoá theo nội dung), skill chỉ giữ chỉ mục {path, ext}; đọc lại bằng refsOf */
+const skHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length.toString(36); };
+const skStub = (sid, r) => (r && typeof r.content === 'string' && r.content.length > 800) ? Object.assign({}, r, { content: '', ext: sid + '~' + skHash(r.content), len: r.content.length }) : r;
+const skBig = (doc) => JSON.stringify(Object.assign({}, doc, { versions: (doc.versions || []).map((v) => Object.assign({}, v, v.refs ? { refs: v.refs.map((r) => skStub('x', r)) } : {}, v.refsPatch ? { refsPatch: v.refsPatch.map((r) => skStub('x', r)) } : {})) })).length > 240000;
+async function skOffload(sid, data) {
+  const puts = {}; const stub = (r) => { const o = skStub(sid, r); if (o !== r) puts[o.ext] = { skill: sid, path: r.path, content: r.content, at: nowISO() }; return o; };
+  const versions = data.versions.map((v) => Object.assign({}, v, v.refs ? { refs: v.refs.map(stub) } : {}, v.refsPatch ? { refsPatch: v.refsPatch.map(stub) } : {}));
+  if (!Object.keys(puts).length) return data;
+  for (const [k, d] of Object.entries(puts)) { if (!(S.skrefs[k] && S.skrefs[k].content === d.content)) { await ref('skillrefs/' + k).set(d); S.skrefs[k] = d; } }
+  /* còn quá lớn: bỏ nội dung của các phiên bản cũ nhất (giữ số phiên bản, ghi chú, ngày) */
+  let out = Object.assign({}, data, { versions });
+  for (let i = 0; i < out.versions.length && JSON.stringify(out).length > 240000; i++) { const v = out.versions[i]; if (v.v === out.current) continue; out.versions[i] = { v: v.v, note: v.note, at: v.at, by: v.by, trimmed: true, instructions: '', refsDropped: true }; }
+  return out;
+}
+const refsFill = (r) => (r && r.ext && !r.content && S.skrefs[r.ext]) ? Object.assign({}, r, { content: S.skrefs[r.ext].content }) : r;
+const refsOf = (sk, v) => refsOf0(sk, v).map(refsFill);
+const refsOf0 = (sk, v) => { if (!v) return []; if (v.refsDropped && !v.refs) { const keep = (sk.versions || []).filter((x) => x.refs && !x.refsDropped).sort((a, b) => b.v - a.v)[0]; return keep ? keep.refs : []; } let base = v.refs; if (!base) { const src = v.refsFrom ? (sk.versions || []).find((x) => x.v === v.refsFrom) : null; base = (src && src !== v) ? refsOf(sk, src) : []; } if (!v.refsPatch || v.refs) return base; const out = base.slice(); (v.refsPatch || []).forEach((r) => { const i = out.findIndex((x) => x.path === r.path); if (r.remove) { if (i >= 0) out.splice(i, 1); } else if (i >= 0) out[i] = r; else out.push(r); }); return out; };
 const keyTxt = (x) => ' ' + C.norm(x || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim() + ' ';
 const refHit = (r, ctx) => { const t = keyTxt(ctx); return t.trim() !== '' && (r.match || []).some((m) => { const k = keyTxt(m); return k.trim() !== '' && t.includes(k); }); };
 /* chọn tài liệu theo khách: tài liệu không thuộc nhóm luôn dùng; mỗi nhóm (hồ sơ khách, mẫu bảng kê) lấy tệp khớp tên khách, không khớp thì lấy tệp mặc định của nhóm */
@@ -3563,7 +3581,7 @@ A['sk-save'] = async (d) => {
   if (!v.refs) v.refs = refsOf(k, cv); delete v.refsFrom;
   const versions = (k.versions || []).concat([Object.assign(v, { v: n, note: ($('#sk-note-' + d.id) || {}).value || '', at: nowISO(), by: S.me.id })]);
   const docNew = skillDoc(k, versions, n, { name: $('#sk-name-' + d.id).value.trim() || k.name, kind: $('#sk-kind-' + d.id).value, desc: $('#sk-desc-' + d.id).value.trim() });
-  if (JSON.stringify(docNew).length > 240000) return toast('Tài liệu kèm của skill quá lớn (tối đa khoảng 230 KB). Bỏ bớt tài liệu hoặc tách sang skill khác');
+  if (skBig(docNew)) return toast('Tài liệu kèm của skill quá lớn (tối đa khoảng 230 KB). Bỏ bớt tài liệu hoặc tách sang skill khác');
   await save('skills/' + d.id, docNew);
   clearDrafts(['sk-refs-' + d.id, 'sk-rc-' + d.id + '-', 'sk-rm-' + d.id + '-', 'sk-ctx-' + d.id, 'sk-ins-' + d.id, 'sk-ex-' + d.id, 'sk-ref-' + d.id, 'sk-note-' + d.id, 'sk-name-' + d.id, 'sk-kind-' + d.id, 'sk-desc-' + d.id, 'sk-v-' + d.id]);
   logEv('', 'lưu skill phiên bản ' + n, k.name); toast('Đã lưu v' + n + '. Agent dùng skill này áp dụng từ lượt chạy sau.');
@@ -3679,7 +3697,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-24';
+const PACK_VERSION = '2027-02-25';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -4302,10 +4320,10 @@ A['ga-skip'] = (d) => gaMark(d, 'Bạn bỏ qua đề xuất này');
 A['ga-do'] = async (d) => {
   const x = gaGet(d); if (!x || x.done) return;
   if (x.t === 'sk2') { const k = S.skills.find((y) => y.id === x.id); if (!k) return toast('Skill không còn');
-    if (canSkill(k)) { const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: x.instructions, examples: cv.examples || [], ref: cv.ref || '', refs: refsOf(k, cv), note: 'Từ chat: ' + x.note, at: nowISO(), by: S.me.id }; const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length > 240000) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); logEv('', 'cập nhật skill từ chat v' + n, k.name + ' · ' + x.note); toast('Đã lưu ' + k.name + ' v' + n); return gaMark(d, 'Đã áp dụng thành v' + n + ' · ' + tshow(nowISO())); }
+    if (canSkill(k)) { const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: x.instructions, examples: cv.examples || [], ref: cv.ref || '', refs: refsOf(k, cv), note: 'Từ chat: ' + x.note, at: nowISO(), by: S.me.id }; const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (skBig(doc)) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); logEv('', 'cập nhật skill từ chat v' + n, k.name + ' · ' + x.note); toast('Đã lưu ' + k.name + ' v' + n); return gaMark(d, 'Đã áp dụng thành v' + n + ' · ' + tshow(nowISO())); }
     const p = { id: rid(), at: nowISO(), by: S.me.id, agentId: null, agentName: 'chat', base: k.current, instructions: x.instructions, note: x.note, status: 'pending' }; await save('skills/' + k.id, { proposals: (k.proposals || []).filter((q) => q.status === 'pending').slice(-9).concat([p]) }, true); notify([k.owner], { kind: 'skill_nhap', t: pname(S.me.id) + ' đề xuất cập nhật skill ' + k.name, href: '#skill-' + k.id }); return gaMark(d, 'Đã gửi ' + pname(k.owner) + ' duyệt'); }
   if (x.t === 'skref') { const k = S.skills.find((y) => y.id === x.id); if (!k) return toast('Skill không còn'); const cv = curV(k); const old = refsOf(k, cv).find((y) => y.path === x.path); const nr = Object.assign({}, old || { path: x.path, group: /^khach-hang\//.test(x.path) ? (refsOf(k, cv).find((y) => /^khach-hang\//.test(y.path)) || {}).group : undefined }, { content: x.content });
-    if (canSkill(k)) { const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: cv.instructions, examples: cv.examples || [], ref: cv.ref || '', refsFrom: cv.v, refsPatch: [nr], note: 'Từ chat: ' + x.path + ' · ' + x.note, at: nowISO(), by: S.me.id }; const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (JSON.stringify(doc).length > 240000) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); logEv('', 'cập nhật tệp skill từ chat', k.name + ' · ' + x.path + ': ' + x.note); return gaMark(d, 'Đã cập nhật skill ' + k.name + ' v' + n + ' (' + x.path + ')'); }
+    if (canSkill(k)) { const n = Math.max(0, ...(k.versions || []).map((y) => y.v)) + 1; const v = { v: n, instructions: cv.instructions, examples: cv.examples || [], ref: cv.ref || '', refsFrom: cv.v, refsPatch: [nr], note: 'Từ chat: ' + x.path + ' · ' + x.note, at: nowISO(), by: S.me.id }; const doc = skillDoc(k, (k.versions || []).concat([v]), n, {}); if (skBig(doc)) return toast('Skill quá lớn để thêm phiên bản'); await save('skills/' + k.id, doc); logEv('', 'cập nhật tệp skill từ chat', k.name + ' · ' + x.path + ': ' + x.note); return gaMark(d, 'Đã cập nhật skill ' + k.name + ' v' + n + ' (' + x.path + ')'); }
     notify([k.owner].filter(Boolean), { kind: 'skill_nhap', t: pname(S.me.id) + ' đề xuất cập nhật ' + x.path + ' trong skill ' + k.name + ': ' + x.note, href: '#skill-' + k.id + '-hoso' }); return gaMark(d, 'Đã gửi người phụ trách skill ' + k.name + ' (' + pname(k.owner) + ')'); }
   if (x.t === 'ctedit') { const ct = ctOf(x.id); if (!ct) return toast('Không thấy hợp đồng'); if (!ctCanEdit(ct)) return toast('Bạn không có quyền sửa hợp đồng ở trạng thái này');
     const P = Object.assign({}, ct.params || {}); x.items.forEach((i) => { if (i.prev && Object.keys(i.prev).length) P[i.id] = i.prev; else delete P[i.id]; });
@@ -4417,7 +4435,7 @@ function skProposals(k) {
 A['skp-ok'] = async (d) => { const k = S.skills.find((x) => x.id === d.id); const p = (k.proposals || []).find((x) => x.id === d.p); if (!p) return; const cv = curV(k); const n = Math.max(0, ...(k.versions || []).map((x) => x.v)) + 1;
   const v = { v: n, instructions: p.instructions, examples: cv.examples || [], ref: cv.ref || '', refs: refsOf(k, cv), note: 'Agent ' + p.agentName + ' soạn: ' + p.note, at: nowISO(), by: S.me.id };
   const doc = skillDoc(k, (k.versions || []).concat([v]), n, { proposals: (k.proposals || []).map((x) => x.id === d.p ? Object.assign({}, x, { status: 'applied', doneAt: nowISO(), doneBy: S.me.id }) : x) });
-  if (JSON.stringify(doc).length > 240000) return toast('Skill quá lớn để thêm phiên bản');
+  if (skBig(doc)) return toast('Skill quá lớn để thêm phiên bản');
   await save('skills/' + k.id, doc); logEv('', 'áp dụng bản nháp skill v' + n, k.name + ' · agent ' + p.agentName); toast('Đã áp dụng v' + n); };
 A['skp-no'] = async (d) => { const k = S.skills.find((x) => x.id === d.id); const n = await ask('Bỏ bản nháp', 'Lý do (không bắt buộc)', { btn: 'Bỏ', optional: true }); if (n == null) return; await save('skills/' + k.id, { proposals: (k.proposals || []).map((x) => x.id === d.p ? Object.assign({}, x, { status: 'rejected', doneAt: nowISO(), doneBy: S.me.id, note2: n }) : x) }, true); logEv('', 'bỏ bản nháp skill', k.name); };
 
