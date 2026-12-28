@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-28 — **VCB: sửa Link Tờ Trình và Bypass** (bộ skill 2027-02-19): KS AK "Link Tờ Trình" = tờ trình đổi/hoàn phòng (approval_file_urls, trường mới `Tờ trình đổi/hoàn phòng` trên dòng khách sạn), không phải tờ trình chuyến đi; VMB thêm AK "Link Tờ Trình" = `Tờ trình đổi/hoàn vé`. KS AL "Bypass" = Có/Không qua `bypassOf(r)` (đọc trường bypass của Beautiful khi có, chưa có thì trống; không ra file raw tải về). Quy tắc chung: hai loại tờ trình; thêm cột mới thì giữ nguyên cột cũ.
 - 2026-12-28 — **VCB sheet khách sạn: thêm 3 cột cuối** (bộ skill 2027-02-18): `vcb-mau.json` sheet VCB-KS-TRIP ID thêm AJ "Định Mức khách sạn theo địa bàn" (policy_amount), AK "Link Tờ Trình" (trip_passed_files), AL "Bypass" (passed_approver_fullnames); tiêu đề nền vàng chữ đỏ (keepRed cho 3 ô tiêu đề).
 - 2026-12-28 — **Bảng kê theo khách: cột PIC** (bộ skill 2027-02-17): `stPic` = người nộp gần nhất (approvals role ketoan, act "nộp…"), chưa nộp thì `createdBy`; nạp hồ sơ người tạo để hiện tên.
 - 2026-12-28 — **Sửa file NAB tải về không thấy dữ liệu**: mẫu `nab-mau.json` còn tên vùng `_FilterDatabase` trỏ sheet ẩn đã xoá và autofilter 2 dòng (Excel báo lỗi, sửa file mất nội dung): bỏ cả hai. tmpl.js tự bỏ mọi definedName trỏ sheet không còn trong file trước khi ghi.
