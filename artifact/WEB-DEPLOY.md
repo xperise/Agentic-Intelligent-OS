@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-28 — **Bảng kê theo khách: cột PIC** (bộ skill 2027-02-17): `stPic` = người nộp gần nhất (approvals role ketoan, act "nộp…"), chưa nộp thì `createdBy`; nạp hồ sơ người tạo để hiện tên.
 - 2026-12-28 — **Sửa file NAB tải về không thấy dữ liệu**: mẫu `nab-mau.json` còn tên vùng `_FilterDatabase` trỏ sheet ẩn đã xoá và autofilter 2 dòng (Excel báo lỗi, sửa file mất nội dung): bỏ cả hai. tmpl.js tự bỏ mọi definedName trỏ sheet không còn trong file trước khi ghi.
 - 2026-12-28 — **NAB: bù Pháp nhân / Phòng ban từ Cost center** (bộ skill 2027-02-16): tmpl.js thêm `legalFromCostCenter` (cost center dạng "<mã> - <phòng ban>": dòng thiếu Pháp nhân / Phòng ban lấy từ đó; Pháp nhân người đặt lấy như Pháp nhân khi người đặt là người đi). Bật trong mẫu NAB. Nguyên nhân: tài khoản đặt bằng số điện thoại (email trống) chưa liên kết hồ sơ nhân sự nên Beautiful trả trống mã NV, hạng, phòng ban, pháp nhân (Hồ Đình Đức, Nguyễn Việt Tùng T12).
 - 2026-12-28 — Mẫu NAB: dòng tiêu đề A–AJ một màu xanh đen (FF1F3864), chữ trắng; bỏ màu xanh lá / vàng / xanh nhạt; dòng dữ liệu không tô màu (bộ skill 2027-02-15).
