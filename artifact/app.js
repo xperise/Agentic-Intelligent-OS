@@ -1594,7 +1594,7 @@ function stActions(s, X, needCeo) {
     if (!ckOff && X.checks.length) { const nE = X.checks.filter((c) => c.sev === 'error').length, nW = X.checks.length - nE; const left = X.openErr || X.openWarn;
       items.push(gateItem(!left, left ? 'Xem ' + (nE ? nE + ' nhóm lỗi' : '') + (nE && nW ? ', ' : '') + (nW ? nW + ' nhóm cảnh báo' : '') + ' của máy kiểm' : 'Đã xem và xác nhận các nhóm lỗi, cảnh báo', '<div class="col" style="gap:6px"><div class="row" style="gap:8px"><span class="small muted" style="flex:1">Máy kiểm (quy tắc tự động, không dùng AI) soát từng dòng. Xem dòng; cần sửa thì sửa trong file Excel ở mục ngay dưới. Lỗi bấm <b>Đã xử lý</b> kèm cách xử lý, cảnh báo bấm <b>Đã xem</b>.</span>' + (left ? '<button class="btn sm" data-a="ack-all" data-id="' + s.id + '">Xác nhận tất cả</button>' : '') + '</div>' + ckList(s, X, null, true) + ckSkipLine(s, X, true) + '</div>', !!left)); }
     else if (!ckOff && (X.ckSkip || []).length) items.push(gateItem(true, 'Máy kiểm không còn lỗi hay cảnh báo', ckSkipLine(s, X, true), true));
-    items.push(gateItem(!!s.misaChk, 'Hoá đơn khớp booking (đối chiếu MISA)', misaBox(s, X), true));
+    items.push(gateItem(!!(s.misaChk || ((s.misa || {}).rows || []).length), 'Hoá đơn khớp booking (đối chiếu MISA)', misaBox(s, X), true));
     items.push(gateItem(true, s.manualFile ? 'Đã sửa bằng Excel' : 'Sửa trong file Excel (nếu cần)', ktExcelBox(s, X), true));
     const rvKOk = !!rvK && rvKFresh(s);
     if (needK) items.push(gateItem(rvKOk, rvKOk ? 'Agent kế toán đã rà soát' : rvK ? 'Bảng kê đã thay đổi sau lần agent rà (tải lên Excel đã sửa): cho agent rà lại' : 'Cho agent kế toán rà soát', agentLine(s, 'ketoan', rvK, mK, rvK ? 'Cho agent rà lại' : 'Cho agent rà soát')));
@@ -1974,9 +1974,15 @@ async function misaScan(sid, quiet) {
 }
 A['misa-scan'] = (d) => misaScan(d.id);
 function misaBox(s, X) {
-  const M = s.misaChk; const busy = S.busy['misa' + s.id]; const cs = (X.checks || []).filter((c) => /^inv_mis_/.test(c.id));
-  const st = M ? ('Đã đối chiếu ' + (M.lines || []).length + ' dòng hoá đơn MISA, ngày xuất ' + dshow(M.from) + '–' + dshow(M.to) + ' · ' + tshow(M.at) + ' · ' + (cs.length ? cs.reduce((a, c) => a + c.rows.length, 0) + ' điểm cần xem ở nhóm "Hoá đơn khớp booking" phía trên' : 'tất cả booking khớp hoá đơn')) : 'Chưa đối chiếu. Máy lấy hoá đơn MISA của khách từ Beautiful theo ngày xuất hoá đơn (đầu kỳ đến cuối kỳ + 15 ngày), so số tiền và số hoá đơn từng booking.';
-  return '<div class="row" style="gap:8px;flex-wrap:wrap"><span class="small ' + (M ? '' : 'muted') + '" style="flex:1">' + esc(busy || st) + '</span><button class="btn sm" data-a="misa-scan" data-id="' + s.id + '"' + (busy ? ' disabled' : '') + '>' + ic('check', 's') + (M ? 'Đối chiếu lại' : 'Đối chiếu ngay') + '</button></div>';
+  const M = s.misaChk; const busy = S.busy['misa' + s.id]; const cs = (X.checks || []).filter((c) => /^inv_(mis_|missing|unused|amount)/.test(c.id)); const nPt = cs.reduce((a, c) => a + c.rows.length, 0);
+  const mi = s.misa && (s.misa.rows || []).length ? s.misa : null;
+  const st1 = M ? 'Đã đối chiếu ' + (M.lines || []).length + ' dòng hoá đơn, ngày xuất ' + dshow(M.from) + '–' + dshow(M.to) + ' · ' + tshow(M.at) : 'Lấy hoá đơn MISA của khách từ Beautiful theo ngày xuất (đầu kỳ đến cuối kỳ + 15 ngày), so số tiền và số hoá đơn từng booking. Tự chạy khi dựng bảng kê.';
+  const st2 = mi ? mi.rows.length + ' hoá đơn · ' + (mi.files || []).join(', ') + (mi.at ? ' · ' + tshow(mi.at) : '') : 'Không bắt buộc. Dùng khi cần đối chiếu theo đúng file kế toán xuất từ MISA (thêm kiểm hoá đơn không có dòng nào trong bảng kê).';
+  const row = (n, t, body, btn) => '<div class="row fixrow" style="gap:10px;flex-wrap:wrap;align-items:flex-start"><span class="badge" style="flex:none">' + n + '</span><div class="col" style="gap:2px;flex:1;min-width:220px"><b class="small">' + t + '</b><span class="small muted">' + body + '</span></div>' + btn + '</div>';
+  return '<div class="col fixbox" style="gap:0;border:1px solid var(--color-border-secondary);border-radius:10px">'
+    + row('A', 'Tự đối chiếu với MISA qua Beautiful' + (M ? ' ' + tag('Đã chạy', 'ok') : ''), esc(busy || st1), '<button class="btn sm' + (M ? '' : ' pri') + '" data-a="misa-scan" data-id="' + s.id + '"' + (busy ? ' disabled' : '') + '>' + ic('check', 's') + (M ? 'Đối chiếu lại' : 'Đối chiếu ngay') + '</button>')
+    + row('B', 'Hoặc tải file "Bảng kê hoá đơn đã sử dụng" từ MISA' + (mi ? ' ' + tag('Đã có', 'ok') : ''), esc(st2), '<span class="row" style="gap:6px"><label class="btn sm" style="cursor:pointer">' + ic('upload', 's') + (mi ? 'Tải lại' : 'Chọn file') + '<input type="file" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '"></label>' + (mi ? '<button class="btn sm ghost" data-a="att-rm" data-id="' + s.id + '" data-v="misa">Bỏ</button>' : '') + '</span>')
+    + '</div><span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : 'Chưa đối chiếu. Làm A hoặc B; làm cả hai thì máy gộp kết quả.') + '</span>';
 }
 /* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
 async function saveEdits(sid, mut, what) {
@@ -2631,7 +2637,7 @@ async function onRaw(sid, files) {
     const mine = wb0.SheetNames.some((n) => (((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS).includes(n)) || (tpS.length && tpS.every((n) => wb0.SheetNames.includes(n))) || wb0.SheetNames.some((n) => JSON.stringify(XLSX.utils.sheet_to_json(wb0.Sheets[n], { header: 1, defval: null }).slice(0, 40)).includes('Kiểm tra (nội bộ)'));
     if (mine) { toast('File này là bảng kê đã sửa, máy lưu làm bản Excel kế toán sửa (file sẽ gửi cấp duyệt và khách)'); return onManualFile(sid, files[0]); } } catch (e) { /* đọc như file raw */ } }
   S.busy['raw' + sid] = 'Đang đọc ' + files.length + ' tệp…'; render();
-  let allocOnly = false; let attachOnly = false;
+  let allocOnly = false; let attachOnly = false; let gotAl = 0;
   try {
     /* cùng một lần chọn: file bảng kê raw vé, khách sạn và file hoá đơn MISA ("Bảng kê hoá đơn đã sử dụng"), máy tự nhận loại */
     const raw = { flight: [], hotel: [] }; const names = {}; const inv = {}; const invNames = []; const al = []; const alNames = [];
@@ -2645,7 +2651,7 @@ async function onRaw(sid, files) {
     if (!hasRaw && !nInv && !nAl) throw new Error('Không thấy cột của file bảng kê raw vé máy bay, khách sạn, file hoá đơn MISA hay file phân bổ (cột Xuất hd / Charge to)');
     if (hasRaw && s.build && Object.keys(s.rowNotes || {}).length && !(await ask('Tải lên lại file bảng kê raw sẽ dựng lại bảng kê và xoá các xử lý dòng hiện có', 'Lý do tải lại', { btn: 'Tải lại' }))) { S.busy['raw' + sid] = 0; render(); return; }
     /* chỉ tải file phân bổ cho bảng kê đã dựng: không dựng lại, máy ghép khi kiểm và khi xuất file */
-    allocOnly = !hasRaw && !nInv && nAl && !!s.build;
+    allocOnly = !hasRaw && (nAl || nInv) && !!s.build; gotAl = nAl;
     if (!hasRaw && !S.raw[sid] && s.rawSource === 'uts') { S.busy['raw' + sid] = 'Đang lấy lại file bảng kê raw từ Beautiful…'; render(); try { const c2 = await utsCorp(ctOf(s.contract) || {}); void c2; } catch (e) { /* báo ở dưới */ } }
     /* chưa có dữ liệu vé + khách sạn: chỉ lưu file kèm (hoá đơn MISA, file phân bổ), chờ kế toán lấy file bảng kê raw từ Beautiful rồi agent gộp lại khi dựng */
     if (!hasRaw && !S.raw[sid] && s.rawSource !== 'uts' && !allocOnly) attachOnly = true;
@@ -2658,6 +2664,7 @@ async function onRaw(sid, files) {
   } catch (e) { toast(e.message); S.busy['raw' + sid] = 0; render(); return; }
   S.busy['raw' + sid] = 0;
   if (attachOnly) { toast('Đã lưu file kèm. Bước tiếp: lấy file bảng kê raw từ Beautiful (hoặc tải tay), agent gộp cả lại khi dựng.'); render(); return; }
+  if (allocOnly && !gotAl) { const s2 = stOf(sid); toast('Đã tải hoá đơn MISA: ' + (((s2.misa || {}).rows || []).length) + ' hoá đơn. Máy đối chiếu ngay ở mục Hoá đơn khớp booking'); render(); return; }
   if (allocOnly) { const m = allocOf(stOf(sid)); toast('Đã tải file phân bổ: ' + (m ? m.n.matched + '/' + m.n.alloc + ' dòng khớp raw' + (m.warn.length ? ', ' + m.warn.length + ' chênh lệch (xem mục kiểm)' : ', không chênh lệch') : 'chưa có dòng khách sạn để ghép')); render(); return; }
   if (!S.raw[sid] && s.rawSource === 'uts') { await utsFetchRaw(sid); return; }
   await agentBuild(sid);
@@ -3754,7 +3761,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-27';
+const PACK_VERSION = '2027-02-28';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
