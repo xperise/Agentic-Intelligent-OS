@@ -2546,8 +2546,10 @@ async function plFromSt(st) { const X = stState(st); const L = X.L || {}; const 
   const FRs = feeRatesOf(plan); const data = { flight: addFeeZone(F0, pr, FRs), hotel: H }; const RB = rebRates(data, pr);
   const need = data.flight.concat(H).some((o) => o['Giá vốn'] === undefined); let cF = null, cH = null; const nk = (x) => C.norm(String(x == null ? '' : x)).replace(/\s+/g, '');
   if (need) { const c = await utsCorp(ct); const ad = (d0, n) => new Date(Date.parse(d0) + n * 86400000).toISOString().slice(0, 10); const raw = await plFetch({ corpId: c.id, from: ad(st.from, -45), to: ad(st.to, 45) }); cF = {}; cH = {};
-    raw.forEach((x) => { if (x.cost == null) return; const k = x.t === 'flight' ? x.tk || x.bk : x.bk; const M = x.t === 'flight' ? cF : cH; M[nk(k)] = (M[nk(k)] || 0) + x.cost; }); }
-  const used = {}; const costOf = (o, t) => { if (o['Giá vốn'] !== undefined) return o['Giá vốn'] == null ? null : C.num(o['Giá vốn']); const M = t === 'flight' ? cF : cH; const k = nk(t === 'flight' ? (o['Số vé'] || o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch']) : o['Mã giao dịch']); if (!M || !(k in M)) return null; if (t === 'hotel') { if (used[k]) return 0; used[k] = 1; } return M[k]; };
+    /* vé: ghép từng dòng một (cùng số vé có dòng mua, dòng hoàn, dòng đổi: lấy dòng cùng số tiền, mỗi dòng raw dùng một lần), không cộng dồn cả số vé. Khách sạn: giá vốn cả booking ghi ở dòng đầu */
+    raw.forEach((x) => { if (x.cost == null) return; if (x.t === 'flight') { const k = nk(x.tk || x.bk); (cF[k] = cF[k] || []).push({ cost: x.cost, rev: x.rev, u: 0 }); } else { const k = nk(x.bk); cH[k] = (cH[k] || 0) + x.cost; } }); }
+  const used = {}; const costOf = (o, t) => { if (o['Giá vốn'] !== undefined) return o['Giá vốn'] == null ? null : C.num(o['Giá vốn']); const M = t === 'flight' ? cF : cH; const k = nk(t === 'flight' ? (o['Số vé'] || o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch']) : o['Mã giao dịch']); if (!M || !(k in M)) return null; if (t === 'hotel') { if (used[k]) return 0; used[k] = 1; return M[k]; }
+    const rv = C.num(o['Tổng sau chiết khấu'] != null && o['Tổng sau chiết khấu'] !== '' ? o['Tổng sau chiết khấu'] : o['Tổng thành tiền']) + (C.num(o['Cá nhân thanh toán']) || 0); const list = M[k]; const hit = list.find((y) => !y.u && Math.abs(y.rev - rv) < 1) || list.find((y) => !y.u); if (!hit) return null; hit.u = 1; return hit.cost; };
   const row = (o, t) => { const tot = C.num(o['Tổng thành tiền bảng kê'] != null ? o['Tổng thành tiền bảng kê'] : o['Tổng thành tiền']) || 0; const rate = (RB[t === 'flight' ? 'vmb' : 'ks'] || {}).rate || 0; const reb = Math.round(tot * rate);
     const fee = t === 'flight' && FRs ? (o['Phí dịch vụ bảng kê'] || 0) : C.num(o['Tổng phí dịch vụ']) || 0; const pers = C.num(o['Cá nhân thanh toán']) || 0; const cost = costOf(o, t); const rev = tot - reb + pers;
     const bk = t === 'hotel' ? (o['Mã giao dịch'] || '') : (o['Mã giao dịch (Chiều đi)'] || o['Số vé'] || o['Mã giao dịch'] || '');
@@ -3796,7 +3798,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-04';
+const PACK_VERSION = '2027-03-05';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
