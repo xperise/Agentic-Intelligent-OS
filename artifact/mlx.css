@@ -148,6 +148,8 @@ main:has(#mlxr){padding:0}
 .mlxr .m-lc.on{background: var(--accent-soft); border-color: var(--accent); color: var(--accent-deep);}
 .mlxr .m-gbar{display: grid; grid-template-columns: minmax(200px, 1fr) repeat(3, minmax(0, 180px)); gap: 8px; margin-bottom: 12px;}
 .mlxr .m-tin{display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--ink-2); background: var(--surface-2); border-radius: var(--r-sm); padding: 6px 6px 6px 12px; line-height: 1.7; margin-bottom: 10px;}
+.mlxr .m-tin > div{flex: 1; min-width: 0;}
+.mlxr .m-tin > .m-btn{flex: none; white-space: nowrap;}
 .mlxr .m-dup{border: 1px solid var(--line); border-radius: var(--r-sm); margin-bottom: 12px; max-height: 260px; overflow: auto;}
 .mlxr .m-dupR{display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--line-soft);}
 .mlxr .m-dupR select{flex: 1; min-width: 0; max-width: 620px;}
