@@ -1970,7 +1970,7 @@ async function misaScan(sid, quiet) {
     await save('statements/' + sid, { misaChk: { at: nowISO(), by: S.me.id, from: isoDay(d0), to: isoDay(d1), days, corp: corp.id, lines: ls, extra: Object.values(extra) } }, true);
     if (!quiet) toast('Đã đối chiếu ' + ls.length + ' dòng hoá đơn MISA của khách (' + days + ' ngày)');
     else setTimeout(() => { try { const X2 = stState(stOf(sid)); const n = (X2.checks || []).filter((c) => /^inv_mis_/.test(c.id)).reduce((a, c) => a + c.rows.length, 0); if (n) toast('Máy tự đối chiếu hoá đơn MISA: ' + n + ' điểm lệch, xem nhóm "Hoá đơn khớp booking" trong máy kiểm'); } catch (e) { /* bỏ qua */ } }, 1500);
-  } catch (e) { if (!quiet) toast('Chưa đối chiếu được hoá đơn MISA: ' + (e.message || e)); else console.warn(e); }
+  } catch (e) { const m = String((e && e.message) || e); const blocked = /không được phép: misa_daily_check|chưa hỗ trợ.*misa_daily_check/i.test(m); S.misaErr = S.misaErr || {}; S.misaErr[sid] = blocked ? 'Bản web chưa mở công cụ đối chiếu hoá đơn MISA của Beautiful (misa_daily_check). Người phụ trách máy chủ web cần thêm công cụ này vào danh sách được phép. Trong lúc chờ, tải file B.' : 'Chưa đối chiếu được: ' + m; if (!quiet) toast(S.misaErr[sid]); else console.warn(e); }
   finally { S.busy['misa' + sid] = 0; render(); }
 }
 A['misa-scan'] = (d) => misaScan(d.id);
@@ -1990,7 +1990,7 @@ function misaBox(s, X) {
   return '<div class="col fixbox" style="gap:0;border:1px solid var(--color-border-secondary);border-radius:10px">'
     + row('A', 'Tự đối chiếu với MISA qua Beautiful' + (M ? ' ' + tag('Tự động', 'ok') : ''), esc(busy || st1), busy ? '' : '<button class="btn sm ghost" data-a="misa-scan" data-id="' + s.id + '" title="Máy đã tự chạy; bấm nếu MISA vừa có hoá đơn mới">Chạy lại</button>')
     + row('B', 'Hoặc tải file "Bảng kê hoá đơn đã sử dụng" từ MISA' + (mi ? ' ' + tag('Đã có', 'ok') : ''), esc(st2), '<span class="row" style="gap:6px"><label class="btn sm" style="cursor:pointer">' + ic('upload', 's') + (mi ? 'Tải lại' : 'Chọn file') + '<input type="file" multiple accept=".xlsx,.xls" hidden data-raw="' + s.id + '"></label>' + (mi ? '<button class="btn sm ghost" data-a="att-rm" data-id="' + s.id + '" data-v="misa">Bỏ</button>' : '') + '</span>')
-    + '</div><span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : (busy ? 'Đang tự đối chiếu…' : 'Chưa có kết quả đối chiếu (trang chưa kết nối được Beautiful MCP). Có thể tải file B thay thế.')) + '</span>';
+    + '</div><span class="small ' + (nPt ? '' : 'muted') + '" style="margin-top:6px">' + (M || mi ? (nPt ? nPt + ' điểm cần xem, nằm trong các nhóm "Hoá đơn…" của máy kiểm phía trên (có cả trong sheet CẢNH BÁO).' : 'Tất cả booking khớp hoá đơn.') + ' Phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so.' : (busy ? 'Đang tự đối chiếu…' : ((S.misaErr || {})[s.id] || 'Chưa có kết quả đối chiếu (trang chưa kết nối được Beautiful MCP). Có thể tải file B thay thế.'))) + '</span>';
 }
 /* lưu sửa của kế toán; tính lại tổng; bản Excel tải lên (nếu có) không còn khớp nên bỏ */
 async function saveEdits(sid, mut, what) {
@@ -2474,13 +2474,13 @@ A['sys-push'] = async (d) => { const ct = ctOf(d.id); if (!ct) return; const id 
 
 /* ===== Uts MCP: lấy dữ liệu vé máy bay, khách sạn và kỳ của khách thẳng từ back-office (thay cho tải file bảng kê raw); file hoá đơn MISA vẫn tải tay =====
    Connector của claude.ai (window.claude.use('mcp')); tên server thử lần lượt. Cột MCP đổi sang đúng tên cột file bảng kê raw để agent dựng như cũ. */
-const UTS_NAMES = ['Beautiful MCP', 'Beautiful_MCP', 'Uts MCP', 'Uts_MCP', 'UTS MCP', 'uts', 'Uts', 'Beautiful'];
+const UTS_NAMES = ['Uts MCP', 'Uts_MCP', 'UTS MCP', 'uts', 'Uts', 'Beautiful MCP', 'Beautiful_MCP', 'Beautiful'];
 let utsName = null;
 async function utsCall(tool, input) {
   let mcp = null; try { mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null; } catch (e) { mcp = null; }
   if (!mcp) throw new Error('Trang này chưa lấy được file bảng kê raw từ Beautiful (cần kết nối Uts MCP trên claude.ai). Tải tay file bảng kê raw từ Beautiful thay thế.');
   const names = utsName ? [utsName] : UTS_NAMES; let last = null;
-  for (const n of names) { try { const r = await mcp.callTool(n, tool, input); utsName = n; const p = (r && r.payload) || r; return typeof p === 'string' ? JSON.parse(p) : (p && p.content && p.content[0] && p.content[0].text ? JSON.parse(p.content[0].text) : p); } catch (e) { last = e; if (!/not_connected|not.?found|unknown/i.test(String((e && e.code) || (e && e.message) || ''))) throw e; } }
+  for (const n of names) { try { const r = await mcp.callTool(n, tool, input); utsName = n; const p = (r && r.payload) || r; return typeof p === 'string' ? JSON.parse(p) : (p && p.content && p.content[0] && p.content[0].text ? JSON.parse(p.content[0].text) : p); } catch (e) { last = e; if (!/not_connected|not.?found|unknown|unsupported_tool.*(gmail|beautiful)|Bản web chưa hỗ trợ/i.test(String((e && e.code) || '') + ' ' + String((e && e.message) || ''))) throw e; } }
   throw new Error('Chưa lấy được file bảng kê raw từ Beautiful: chưa kết nối Uts MCP trên claude.ai (' + ((last && (last.code || last.message)) || 'không thấy server') + ')');
 }
 const utsAvail = async () => { try { const m = window.claude && window.claude.use ? await window.claude.use('mcp') : null; return !!m; } catch (e) { return false; } };
@@ -3769,7 +3769,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-01';
+const PACK_VERSION = '2027-03-02';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');

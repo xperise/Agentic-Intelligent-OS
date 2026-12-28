@@ -799,7 +799,7 @@
         return { payload: j };
       }
       /* Uts MCP: gọi qua máy chủ (/api/uts), máy chủ giữ địa chỉ và khoá */
-      if (/uts/i.test(String(server))) {
+      if (/uts|beautiful/i.test(String(server))) {
         const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;
         let r; try { r = await window.fetch('/api/uts', { method: 'POST', headers, body: JSON.stringify({ tool, input: input || {} }) }); } catch (e) { throw err('network', 'Không kết nối được máy chủ để gọi Uts.'); }
         const j = await r.json().catch(() => ({})); if (!r.ok) throw err(j.code || 'uts_error', j.error || ('Lỗi gọi Uts (' + r.status + ')'));
