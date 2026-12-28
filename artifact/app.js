@@ -1926,7 +1926,7 @@ A['ck-open'] = (d) => { S.draft['ck-open'] = S.draft['ck-open'] === d.v ? '' : d
 A.lp = (d) => { S.draft['lp-' + d.k] = +d.v; render(); };
 /* ===== Hoá đơn khớp booking: đối chiếu bảng kê với hoá đơn MISA qua Beautiful MCP (misa_daily_check, chỉ đọc). Quét các ngày xuất hoá đơn từ đầu kỳ đến cuối kỳ + 15 ngày ===== */
 const invNoNz = (x) => String(x == null ? '' : x).replace(/\D/g, '').replace(/^0+/, '');
-/* hoá đơn MISA có thể ghi tiền phòng / vé chưa gồm phí dịch vụ (phí xuất hoá đơn riêng) hoặc tổng sau chiết khấu: so cả hai, lấy cách khớp hơn */
+/* hoá đơn booking trên MISA ghi thành tiền gồm VAT; phí dịch vụ và chiết khấu xuất hoá đơn riêng nên không so */
 const misaAmt = (o) => C.num(o['Tổng sau chiết khấu'] != null && o['Tổng sau chiết khấu'] !== '' ? o['Tổng sau chiết khấu'] : o['Tổng thành tiền']);
 const misaAmtNoFee = (o) => { const v = o['Thành tiền (đã VAT)'] != null && o['Thành tiền (đã VAT)'] !== '' ? o['Thành tiền (đã VAT)'] : o['Thành tiền']; return v == null || v === '' ? misaAmt(o) : C.num(v); };
 const misaCodes = (o, kind) => (kind === 'f' ? [o['Mã giao dịch (Chiều đi)'], o['Mã giao dịch (Chiều về)'], String(o['Số vé'] || '').split('-')[0]] : [o['Mã giao dịch']]).map((x) => String(x || '').trim().toUpperCase()).filter(Boolean);
@@ -1939,7 +1939,7 @@ function misaChecks(s, L, ex) {
   const linesOf = (key) => lines.filter((l) => (l.p === 'flight' ? 'f:' : 'h:') + String(l.c || '').toUpperCase() === key);
   const amt = [], no = [], st = [], rnd = [];
   Object.entries(rowsOf).forEach(([key, rs]) => {
-    const ls = linesOf(key); if (!ls.length) return; const sumL = ls.reduce((a, l) => a + C.num(l.amt), 0); const sumA = rs.reduce((a, r) => a + misaAmt(r.o), 0), sumB = rs.reduce((a, r) => a + misaAmtNoFee(r.o), 0); const useB = Math.abs(sumB - sumL) < Math.abs(sumA - sumL); const sumR = useB ? sumB : sumA; const base = useB && Math.abs(sumA - sumB) > 1 ? ' (thành tiền chưa gồm phí dịch vụ)' : '';
+    const ls = linesOf(key); if (!ls.length) return; const sumL = ls.reduce((a, l) => a + C.num(l.amt), 0); /* phí dịch vụ và chiết khấu xuất hoá đơn riêng: hoá đơn booking so với thành tiền gồm VAT (chưa phí, chưa chiết khấu) */ const sumR = rs.reduce((a, r) => a + misaAmtNoFee(r.o), 0); const base = '';
     const nos = [...new Set(ls.map((l) => l.no).filter((x) => x && !/chưa/i.test(x)))]; const who = (rs[0].o['Họ và tên Khách'] || '') + ' · ' + (rs[0].o['Tên khách sạn'] || rs[0].o['Tên dịch vụ (Hành trình)'] || '');
     const dlt = Math.round((sumR - sumL) * 100) / 100; if (Math.abs(dlt) > 1 && Math.abs(dlt) <= 10 && !ls.some((l) => l.st === 'amount_mismatch')) rnd.push({ id: rs[0].id, why: key.slice(2) + ' · ' + who + ': hoá đơn ' + (nos.join(', ') || 'chưa cấp số') + ' ' + vnd(sumL) + ' đ, bảng kê ' + vnd(sumR) + ' đ' + base + ', lệch ' + dlt.toLocaleString('vi-VN') + ' đ (làm tròn trên hoá đơn)' });
     else if (Math.abs(dlt) > 10 || ls.some((l) => l.st === 'amount_mismatch')) rs.forEach((r) => amt.push({ id: r.id, why: key.slice(2) + ' · ' + who + ': hoá đơn ' + (nos.join(', ') || 'chưa cấp số') + ' ' + vnd(sumL) + ' đ, bảng kê ' + vnd(sumR) + ' đ' + base + (rs.length > 1 ? ' (' + rs.length + ' dòng)' : '') + ', lệch ' + vnd(sumR - sumL) + ' đ' + (ls.some((l) => l.st === 'amount_mismatch') ? ' · MISA báo lệch tiền' : '') }));
@@ -3754,7 +3754,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-26';
+const PACK_VERSION = '2027-02-27';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
