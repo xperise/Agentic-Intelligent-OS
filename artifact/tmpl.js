@@ -172,6 +172,11 @@
     })));
     const getRows = (blk, kindData, filterG) => {
       const src = blk.source; let rows = (kindData[src] || []).slice();
+      /* source 'both': khách sạn và vé chung một bảng (mẫu NAB). Mỗi dòng có __k (hotel|flight), __trip (Trip ID), __kr (0 khách sạn trước, 1 vé sau),
+         __sk (khách sạn: mã booking giữ thứ tự khách cùng phòng; vé: tên khách bỏ dấu + ngày đi), __amt (tiền gồm VAT của dòng, trống ở khách thứ 2 cùng phòng) */
+      if (src === 'both') { const nz = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim(); const dk = (t) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(t || '').trim()); return m ? m[3] + m[2].padStart(2, '0') + m[1].padStart(2, '0') : String(t || ''); };
+        rows = (kindData.hotel || []).map((o, i) => Object.assign({}, o, { __k: 'hotel', __trip: String(o['Trip ID'] == null ? '' : o['Trip ID']), __kr: 0, __sk: nz(o['Mã giao dịch']) + '|' + String(i).padStart(6, '0'), __amt: o['Thành tiền (đã VAT)'] }))
+          .concat((kindData.flight || []).map((o, i) => Object.assign({}, o, { __k: 'flight', __trip: String(o['Trip ID'] == null ? '' : o['Trip ID']), __kr: 1, __sk: nz(o['Họ và tên Khách']) + '|' + (o.__depTs ? String(o.__depTs).padStart(12, '0') : dk(o['Ngày checkin/Ngày đi'] || o['Ngày checkout/Ngày về'])) + '|' + String(i).padStart(6, '0'), __amt: o['Thành tiền'] }))); }
       if (filterG) rows = rows.filter((o) => gval(o, filterG.col[src]) === filterG.g);
       if (blk.where && C) rows = rows.filter((o) => blk.where.every((c) => C.cond(o, c)));
       /* sortBy [{column, desc}]: xếp dòng của khối (ví dụ INVOICE VMB theo số hoá đơn) */
@@ -244,7 +249,7 @@
         const r = start + i; const row = ws.getRow(r); const sm = blk.source === 'summary' ? samples[x.k] : samples.one; const smp = sm.s;
         if (smp.h) row.height = smp.h;
         for (let c = 1; c <= maxCol; c++) {
-          const L = colL(c); const sp = cols[L]; const cell = row.getCell(c); cell.style = cloneStyle(smp.c[c] && smp.c[c].style);
+          const L = colL(c); const sp0 = cols[L]; const sp = sp0 && sp0.byKind && x.o ? (sp0.byKind[x.o.__k] || null) : sp0; const cell = row.getCell(c); cell.style = cloneStyle(smp.c[c] && smp.c[c].style);
           let v = null;
           if (lst && lstCols.has(L)) { if (i < lstVals.length) { if (L === lst.at) v = lstVals[i]; else if (smp.c[c] && smp.c[c].f) v = { formula: mapRefs(smp.c[c].f, (sn, n, abs) => ((!sn && !abs && n === sm.r) ? r : n)) }; } cell.value = v == null ? null : v; continue; }
           if (sp && sp.seq && sp.by) { const kv = x.o ? gval2(x.o, sp.by, blk) : ''; if (kv !== seqPrev) { seqN++; seqPrev = kv; v = seqN; } }
@@ -258,7 +263,10 @@
           /* join [cột raw…] + sep: ghép nhiều trường raw thành một ô, ví dụ "Tên khách sạn_Mã giao dịch"; trường trống bỏ qua */
           else if (sp && Array.isArray(sp.join) && x.o) { const ps = sp.join.map((k) => x.o[k]).filter((y) => y != null && String(y).trim() !== '').map((y) => String(y).trim()); v = ps.length ? ps.join(sp.sep == null ? ' ' : sp.sep) : null; }
           /* prefix: chữ cố định ghép trước giá trị raw, ví dụ "Phòng khách sạn " + Tên khách sạn (mẫu Bảo Việt) */
+          else if (sp && Array.isArray(sp.column) && x.o) { const k = sp.column.find((cc) => x.o[cc] != null && x.o[cc] !== ''); const sp2 = Object.assign({}, sp, { column: k || sp.column[0] }); const t = x.o[sp2.column]; v = t == null || t === '' ? null : (sp2.type === 'number' ? toNum(t) : t); }
           else if (sp && sp.column && sp.prefix != null && x.o) { const t = x.o[sp.column]; v = t == null || String(t).trim() === '' ? null : sp.prefix + String(t).trim(); }
+          /* re + to: thay chữ trong giá trị raw, ví dụ bỏ "Vé máy bay " khỏi hành trình */
+          else if (sp && sp.column && sp.re != null && x.o) { const t = x.o[sp.column]; v = t == null ? null : (String(t).replace(new RegExp(sp.re, 'i'), sp.to || '').trim() || null); }
           else if (sp && sp.column) { let raw = x.o ? x.o[sp.column] : null;
             /* orDiv [a, b]: raw không có cột (file xuất cũ) thì lấy a / b, không làm tròn; chỉ trên dòng có số a */
             if ((raw == null || raw === '') && Array.isArray(sp.orDiv) && x.o && toNum(x.o[sp.orDiv[0]]) && toNum(x.o[sp.orDiv[1]])) raw = toNum(x.o[sp.orDiv[0]]) / toNum(x.o[sp.orDiv[1]]); if (sp.map && raw != null && Object.prototype.hasOwnProperty.call(sp.map, String(raw).trim())) raw = sp.map[String(raw).trim()]; if (sp.blankIf && raw != null && new RegExp(sp.blankIf, 'i').test(String(raw))) raw = null; if ((raw == null || raw === '' || (sp.type === 'number' && sp.default != null && !toNum(raw))) && sp.default != null) v = sp.default; else if (raw == null || raw === '') v = null; else if (sp.type === 'number') v = toNum(raw); else if (sp.type === 'date' || /^Ngày/i.test(sp.column)) v = C ? C.dstr(C.parseDate(raw)) || String(raw) : String(raw); else if (sp.type === 'text') v = String(raw); else v = typeof raw === 'number' ? raw : String(raw); }
