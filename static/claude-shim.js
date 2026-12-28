@@ -172,12 +172,20 @@
   function accountButtons() {
     const wrap = document.createElement('div'); wrap.id = 'hdbk-acct';
     const st = 'padding:6px 12px;border:1px solid #e3e5e8;border-radius:999px;background:#fff;font:500 12px Inter,system-ui,sans-serif;color:#5d6470;cursor:pointer';
-    const pw = document.createElement('button'); pw.textContent = 'Đổi mật khẩu'; pw.style.cssText = st;
+    const pw = document.createElement('button'); pw.textContent = 'Đổi mật khẩu'; pw.style.cssText = st; pw.className = 'hdbk-pw'; pw.title = 'Đổi mật khẩu'; pw.setAttribute('aria-label', 'Đổi mật khẩu');
     pw.onclick = () => passwordDialog({ title: 'Đổi mật khẩu', intro: 'Nhập mật khẩu mới cho ' + esc(session && session.user ? session.user.email : '') + '.' });
-    const out = document.createElement('button'); out.textContent = 'Đăng xuất'; out.style.cssText = st;
+    const out = document.createElement('button'); out.textContent = 'Đăng xuất'; out.style.cssText = st; out.className = 'hdbk-out'; out.setAttribute('aria-label', 'Đăng xuất');
     out.title = session && session.user ? session.user.email : '';
     out.onclick = async () => { await sb.auth.signOut(); location.hash = ''; location.reload(); };
     wrap.append(pw, out);
+    /* thanh bên gập (#app.mini): hai nút thành biểu tượng xếp dọc, rê chuột thấy tên */
+    if (!document.getElementById('hdbk-acct-css')) { const css = document.createElement('style'); css.id = 'hdbk-acct-css';
+      const ico = (d) => "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6470' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + d + "</svg>\")";
+      css.textContent = '#app.mini #hdbk-acct{flex-direction:column!important;align-items:center!important;padding:0!important;gap:8px!important}'
+        + '#app.mini #hdbk-acct button{width:36px!important;height:36px!important;padding:0!important;font-size:0!important;color:transparent!important;border-radius:10px!important;background-repeat:no-repeat!important;background-position:center!important;background-size:18px 18px!important}'
+        + '#app.mini #hdbk-acct .hdbk-pw{background-image:' + ico("<circle cx='8' cy='15' r='4'/><path d='M10.8 12.2 20 3M17 6l3 3M15 8l2 2'/>") + '!important}'
+        + '#app.mini #hdbk-acct .hdbk-out{background-image:' + ico("<path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'/>") + '!important}';
+      document.head.appendChild(css); }
     ACCT = wrap; placeAccount();
   }
   function placeAccount() {
@@ -799,7 +807,7 @@
         return { payload: j };
       }
       /* Uts MCP: gọi qua máy chủ (/api/uts), máy chủ giữ địa chỉ và khoá */
-      if (/uts/i.test(String(server))) {
+      if (/uts|beautiful/i.test(String(server))) {
         const headers = { 'content-type': 'application/json' }; const { data } = await sb.auth.getSession(); if (data.session) headers.authorization = 'Bearer ' + data.session.access_token;
         let r; try { r = await window.fetch('/api/uts', { method: 'POST', headers, body: JSON.stringify({ tool, input: input || {} }) }); } catch (e) { throw err('network', 'Không kết nối được máy chủ để gọi Uts.'); }
         const j = await r.json().catch(() => ({})); if (!r.ok) throw err(j.code || 'uts_error', j.error || ('Lỗi gọi Uts (' + r.status + ')'));
