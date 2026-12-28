@@ -657,7 +657,7 @@ function contactsBox(ct, can, compact) {
     + '</div>' + (can ? '<div class="row" style="gap:6px"><input type="text" id="cadd-' + k + '-' + id + '" placeholder="email@khach.vn, có thể dán nhiều email cách nhau dấu phẩy" value="' + esc(dv('cadd-' + k + '-' + id, '')) + '" style="flex:1"><button class="btn sm" data-a="ct-cadd" data-id="' + id + '" data-k="' + k + '">Thêm</button></div>' : '') + '</div>';
   return '<section class="card"' + (c.to.length || compact ? '' : ' style="border-color:var(--color-border-warning,#e8a600)"') + '><div class="row"><h2' + (compact ? ' style="font-size:15px"' : '') + '>' + (compact ? esc(ctName(ct)) : 'Email khách nhận bảng kê') + '</h2>' + (c.to.length ? tag(c.to.length + ' người nhận' + (c.cc.length ? ' · ' + c.cc.length + ' CC' : ''), 'ok') : tag('Cần nhập trước khi nộp hợp đồng', 'warn')) + (ct.contactsAt ? '<span class="sp small muted">Sửa ' + tshow(ct.contactsAt) + ' · ' + esc(pname(ct.contactsBy)) + '</span>' : '') + '</div>'
     + '<div class="g2">' + line('to', 'Gửi tới (To)', 'người nhận bảng kê, có thể nhiều email') + line('cc', 'CC', 'người nhận bản sao') + '</div>'
-    + (compact ? '' : '<span class="small muted">Lưu trong Dataroom của khách. Mỗi lần gửi bảng kê, email sẽ điền sẵn những địa chỉ này; đổi ở đây là đổi cho các lần gửi sau.</span>') + '</section>';
+    + (compact ? '' : '<span class="small muted">Lưu trong Dataroom của khách. Mỗi lần gửi bảng kê, email điền sẵn những địa chỉ này. Kế toán hoặc người thiết lập sửa ở đây, hoặc sửa, thêm, bớt ngay lúc gửi bảng kê: danh sách đã gửi tự lưu lại cho các lần gửi sau.</span>') + '</section>';
 }
 async function setContacts(id, fn, what) {
   const ct = ctOf(id); const c = ctContacts(ct); fn(c);
@@ -3027,7 +3027,7 @@ function ckMarks(s, X) {
 }
 /* thêm sheet nội bộ liệt kê dòng máy kiểm báo vào bản tải về (mẫu đã có sheet "CẢNH BÁO" riêng thì đặt tên "CẢNH BÁO MÁY KIỂM") */
 /* ghi lại file Excel bằng ExcelJS: giữ cờ tính lại công thức khi mở (ExcelJS đọc file không giữ cờ này; thiếu thì có trình xem hiện ô công thức trống) */
-const xlsxOut = (wb) => { try { wb.calcProperties = Object.assign({}, wb.calcProperties || {}, { fullCalcOnLoad: true }); } catch (e) { /* bỏ qua */ } return wb.xlsx.writeBuffer(); };
+const xlsxOut = (wb) => { try { wb.worksheets.forEach((w) => { const pr = w.properties || {}; if (pr.outlineProperties && w.pageSetup && w.pageSetup.fitToPage) delete pr.outlineProperties; }); } catch (e) { /* bỏ qua */ } try { wb.calcProperties = Object.assign({}, wb.calcProperties || {}, { fullCalcOnLoad: true }); } catch (e) { /* bỏ qua */ } return wb.xlsx.writeBuffer(); };
 /* mẫu bảng kê mới nhất trong skill (cùng file mẫu với bản lưu trên bảng kê): công thức, cột sửa trong skill áp ngay khi tải, không cần dựng lại; bản lưu thiếu sheets cũng được bù */
 /* bộ skill đi kèm app (skills-pack.json): mẫu bảng kê mới nhất kể cả khi skill trên hệ thống đã có người sửa nên lần nhập tự động bỏ qua */
 let PACK = null; let packP = null;
@@ -3104,7 +3104,7 @@ A.email = (d) => {
   const body = mailPlain(s); const html = mailHtml(s); const body0 = 'Kính gửi Quý khách,\n\n' + (S.org && S.org.name ? S.org.name : 'Chúng tôi') + ' gửi bảng kê dịch vụ từ ngày ' + dshow(s.from) + ' đến ngày ' + dshow(s.to) + ' theo hợp đồng ' + (s.contractNo || '') + ':\n- Vé máy bay: ' + (X.T ? X.T.flightN : 0) + ' dòng, ' + vnd(X.T && X.T.flight) + ' đ\n- Khách sạn: ' + (X.T ? X.T.hotelN : 0) + ' dòng, ' + vnd(X.T && X.T.hotel) + ' đ\n- Tổng cộng (gồm VAT): ' + vnd(X.T && X.T.total) + ' đ\n\nĐề nghị Quý khách điền cột "Tình trạng sử dụng" và phản hồi trước ngày ' + C.dstr(due) + ' (' + (p.phanhoi || 10) + ' ngày làm việc). Quá thời hạn trên, bảng kê được hiểu là đã được chấp nhận theo hợp đồng.\n\nTrân trọng.';
   const cts = ctContacts(X.ct);
   modal('<h2>Email gửi khách</h2>' + (cts.to.length ? '' : '<div class="alert warn small">Hợp đồng của khách chưa có email nhận. Nhập ở đây cho lần này, hoặc thêm vào hợp đồng (Dataroom) để lần sau tự điền.</div>')
-    + '<label class="f">Gửi tới<input type="text" id="em-to" value="' + esc(cts.to.join(', ')) + '"></label><label class="f">CC<input type="text" id="em-cc" value="' + esc(cts.cc.join(', ')) + '"></label>' + (X.ct ? '<label class="chk"><input type="checkbox" id="em-save" checked><span>Lưu email mới vào hợp đồng (Dataroom) để lần sau tự điền</span></label>' : '')
+    + '<label class="f">Gửi tới<input type="text" id="em-to" value="' + esc(cts.to.join(', ')) + '"></label><label class="f">CC<input type="text" id="em-cc" value="' + esc(cts.cc.join(', ')) + '"></label>' + (X.ct ? '<span class="small muted">Sửa, thêm, bớt email ở đây thì danh sách này tự lưu vào hợp đồng (Dataroom) cho lần gửi sau.</span>' : '')
     + '<label class="f">Tiêu đề<input type="text" id="em-subj" value="' + esc(subj) + '"></label><label class="f">Nội dung<span class="small muted">Theo mẫu thư gửi bảng kê của Tuân thủ (tplBangKe)</span><iframe title="Xem trước email" style="width:100%;height:440px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(html) + '"></iframe></label><textarea id="em-body" hidden>' + esc(body) + '</textarea>'
     + '<div class="row small muted">' + ic('file', 's') + '<span>Đính kèm: <b>' + esc(fileName(s)) + '</b> (file bảng kê theo mẫu của khách)</span></div>'
     + '<span class="small muted">"Tải email kèm file" tạo thư nháp .eml: mở bằng Outlook là thư sẵn người nhận, CC, nội dung và file đính kèm, bấm Gửi.</span>'
@@ -3115,14 +3115,14 @@ A.email = (d) => {
       const bad = to.concat(cc).filter((e) => !EMAIL_RE.test(e)); if ((a === 'eml' || a === 'mailto') && bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', '));
       if ((a === 'eml' || a === 'mailto') && !to.length) return toast('Nhập email người nhận');
       S.draft.sendto = to.join(', ');
-      if ((a === 'eml' || a === 'mailto') && X.ct && (m.querySelector('#em-save') || {}).checked) await saveMailContacts(X.ct, to, cc);
+      if ((a === 'eml' || a === 'mailto') && X.ct && X.ct.id) await saveMailContacts(X.ct, to, cc);
       if (a === 'copy') { try { await navigator.clipboard.writeText(sj + '\n\n' + bd); toast('Đã chép'); } catch (e) { toast('Không chép được, hãy bôi đen và chép tay'); } }
       if (a === 'mailto') { let f = null; try { f = await buildFile(s, { forCustomer: true }); if (downloads) await downloads.save({ filename: f.name, data: f.blob }); } catch (e) { toast(e.message); } window.open('mailto:' + to.map(encodeURIComponent).join(',') + '?' + (cc.length ? 'cc=' + cc.map(encodeURIComponent).join(',') + '&' : '') + 'subject=' + encodeURIComponent(sj) + '&body=' + encodeURIComponent(bd + (f ? '\n\n(Đính kèm: ' + f.name + ')' : '')), '_blank'); toast('Đã tải file bảng kê, đính kèm vào thư vừa mở'); }
       if (a === 'eml') { try { const f = await buildFile(s, { forCustomer: true }); const eml = await makeEml(to, cc, sj, bd, f, html); if (!downloads) return toast('Trang này chưa được phép tải file'); await downloads.save({ filename: f.name.replace(/\.xlsx$/i, '') + '.eml', data: new Blob([eml], { type: 'message/rfc822' }) }); logEv(s.wf, 'soạn email gửi khách', stLabel(s) + ' tới ' + to.join(', ') + (cc.length ? ' · CC ' + cc.join(', ') : ''), s.id); toast('Đã tải email kèm file. Mở file .eml bằng Outlook rồi bấm Gửi'); } catch (e) { toast('Chưa tạo được email: ' + e.message); } }
     });
 };
 const notifyChain = (s, kind, t) => { const wf = wfOf(s.wf); notify(['ketoan'].concat(chainOf(wf, s).map((x) => x.role)).flatMap((r) => roleUids(wf, r)), { kind, sid: s.id, wf: s.wf, tab: 'gui', t }); };
-A['mark-sent'] = async (d) => { const s = stOf(d.id); const X = stState(s); const to = String(S.draft.sendto || '').trim(); const due = C.addWorkdays(today(), X.p.phanhoi || 10); await save('statements/' + d.id, { pricingSnap: prcOf(ctOf(s.contract)), status: 'sent', sendTo: to, sent: { at: nowISO(), by: S.me.id, to }, due: isoDay(due), approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'gửi khách', at: nowISO() }]) }, true); logEv(s.wf, 'gửi khách bảng kê', stLabel(s) + (to ? ' tới ' + to : ''), d.id); notifyChain(s, 'gui_khach', pname(S.me.id) + ' đã gửi khách bảng kê ' + stLabel(s)); };
+A['mark-sent'] = async (d) => { const s = stOf(d.id); const X = stState(s); const to = String(S.draft.sendto || '').trim(); { const l = mailList(to); if (l.length && l.every((e) => EMAIL_RE.test(e)) && X.ct && X.ct.id && canContacts(X.wf)) await saveMailContacts(X.ct, l, [], true); } const due = C.addWorkdays(today(), X.p.phanhoi || 10); await save('statements/' + d.id, { pricingSnap: prcOf(ctOf(s.contract)), status: 'sent', sendTo: to, sent: { at: nowISO(), by: S.me.id, to }, due: isoDay(due), approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'gửi khách', at: nowISO() }]) }, true); logEv(s.wf, 'gửi khách bảng kê', stLabel(s) + (to ? ' tới ' + to : ''), d.id); notifyChain(s, 'gui_khach', pname(S.me.id) + ' đã gửi khách bảng kê ' + stLabel(s)); };
 A.resp = async (d) => { const s = stOf(d.id); let note = ''; if (d.v === 'disputed') { note = await ask('Khách báo lệch', 'Nội dung khách phản hồi', { btn: 'Lưu' }); if (!note) return; } await save('statements/' + d.id, { status: d.v, response: { kind: d.v, note, by: S.me.id, at: nowISO() } }, true); logEv(s.wf, 'ghi phản hồi khách', (ST_NAME[d.v] || d.v) + (note ? ': ' + note : ''), d.id); notifyChain(s, 'khach_phan_hoi', 'Khách: ' + (ST_NAME[d.v] || d.v) + ' · ' + stLabel(s) + (note ? ': ' + note.slice(0, 120) : '')); };
 A.adjust = async (d) => {
   const s = stOf(d.id); const L = await loadLines(d.id); if (!L || L.error) return toast('Chưa tải được dòng của bản cũ');
@@ -3674,7 +3674,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-02-20';
+const PACK_VERSION = '2027-02-21';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -4752,11 +4752,14 @@ A['th-addp-t'] = () => { S.draft['th-addp'] = !S.draft['th-addp']; render(); };
 const dmAgents = () => { const m = myAgents(); return m.concat(sharedAgents().filter((a) => a.status === 'active' && !m.some((x) => x.id === a.id))); };
 /* ================= mẫu thư gửi bảng kê: theo tplBangKe + refSubject của Tuân thủ (xperise/Reconciliation, src/lib/email-templates.ts) ================= */
 /* lưu email nhập lúc gửi vào danh bạ của hợp đồng (Dataroom): chỉ thêm email chưa có */
-async function saveMailContacts(ct, to, cc) {
-  const c0 = ctContacts(ct); const have = new Set(c0.to.concat(c0.cc).map((e) => String(e).toLowerCase()));
-  const add = { to: [...new Set(to.map((e) => e.toLowerCase()))].filter((e) => !have.has(e)), cc: [...new Set(cc.map((e) => e.toLowerCase()))].filter((e) => !have.has(e) && !to.map((x) => x.toLowerCase()).includes(e)) };
-  if (!add.to.length && !add.cc.length) return false;
-  try { await setContacts(ct.id, (c) => { add.to.forEach((e) => c.to.push(e)); add.cc.forEach((e) => c.cc.push(e)); }, 'lưu email khi gửi bảng kê: ' + add.to.concat(add.cc).join(', ')); toast('Đã lưu ' + (add.to.length + add.cc.length) + ' email vào hợp đồng'); return true; } catch (e) { return false; }
+/* Email gửi lần này thành email mặc định của hợp đồng (thêm và bớt đều lưu), để lần gửi sau điền sẵn đúng danh sách */
+const mailDiff = (ct, to, cc) => { const c0 = ctContacts(ct); const lo = (a) => [...new Set(a.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+  const t1 = lo(to), c1 = lo(cc).filter((e) => !t1.includes(e)), t0 = lo(c0.to), cc0 = lo(c0.cc); const all0 = t0.concat(cc0), all1 = t1.concat(c1);
+  return { to: t1, cc: c1, added: all1.filter((e) => !all0.includes(e)), removed: all0.filter((e) => !all1.includes(e)), same: t1.join() === t0.join() && c1.join() === cc0.join() }; };
+async function saveMailContacts(ct, to, cc, keepCc) {
+  const d = mailDiff(ct, to, keepCc ? ctContacts(ct).cc : cc); if (d.same || !d.to.length) return false;
+  const what = 'lưu email khi gửi bảng kê' + (d.added.length ? ', thêm ' + d.added.join(', ') : '') + (d.removed.length ? ', bỏ ' + d.removed.join(', ') : '') + (!d.added.length && !d.removed.length ? ', đổi To/CC' : '');
+  try { await setContacts(ct.id, (c) => { c.to = d.to; c.cc = d.cc; }, what); toast('Đã lưu email vào hợp đồng cho lần gửi sau'); return true; } catch (e) { return false; }
 }
 A['mail-prev'] = (d) => {
   const s = stOf(d.id); if (!s) return; const X = stState(s); const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] };
@@ -4852,21 +4855,20 @@ function mailInline(s, X) {
   const id = s.id; const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] };
   const kt = acts(X.wf, 'ketoan'); const edC = canContacts(X.wf); const canSend = (kt || isAdmin(X.wf)) && s.status === 'approved'; const busy = S.busy['send' + id];
   const to = dv('ms-to-' + id, cts.to.join(', ')), cc = dv('ms-cc-' + id, cts.cc.join(', ')), sj = dv('ms-sj-' + id, mailSubj(s));
-  const saveOn = dv('ms-save-' + id, true) !== false;
-  const newOnes = mailList(to).concat(mailList(cc)).filter((e) => !cts.to.concat(cts.cc).map((x) => String(x).toLowerCase()).includes(e.toLowerCase()));
+  const md = X.ct && X.ct.id ? mailDiff(X.ct, mailList(to), mailList(cc)) : { same: true, added: [], removed: [] };
   const sent = s.sent || null;
   const head = '<div class="row"><h2>' + ic('mail', 's') + (canSend ? ' Gửi tự động' : ' Email gửi khách') + '</h2><span class="small muted">' + (canSend ? 'Kiểm người nhận và tiêu đề, xem trước thư, rồi bấm Gửi email ngay' : 'Theo mẫu thư gửi bảng kê của Tuân thủ') + '</span><span class="sp"></span>' + (canSend ? '' : '<button class="btn sm ghost" data-a="mail-copy" data-id="' + id + '">Chép tiêu đề và nội dung</button>') + '</div>';
   const status = sent ? '<div class="alert ok small">' + ic('check', 's') + ' Đã gửi ' + tshow(sent.at) + ' bởi ' + esc(pname(sent.by)) + (sent.via === 'gmail' ? ' qua Gmail' : '') + (sent.to ? ' tới ' + esc(sent.to) : '') + (sent.cc ? ' · CC ' + esc(sent.cc) : '') + '</div>' : (s.status !== 'approved' ? '<div class="alert small">' + ic('info', 's') + ' Xem trước và chuẩn bị người nhận được ngay. Nút gửi mở khi bảng kê đã duyệt đủ chuỗi.</div>' : '');
   const fields = edC ? '<div class="g2"><label class="f">Gửi tới<input type="text" id="ms-to-' + id + '" placeholder="email1@khach.vn, email2@khach.vn" value="' + esc(to) + '"></label><label class="f">CC<input type="text" id="ms-cc-' + id + '" value="' + esc(cc) + '"></label></div>'
       + '<label class="f">Tiêu đề<input type="text" id="ms-sj-' + id + '" value="' + esc(sj) + '"></label>'
-      + '<div class="row small" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" id="ms-save-' + id + '"' + (saveOn ? ' checked' : '') + '><span>Lưu email mới vào hợp đồng (Dataroom)' + (newOnes.length ? ': ' + esc(newOnes.join(', ')) : '') + '</span></label>' + (newOnes.length && X.ct && X.ct.id ? '<button class="btn sm ghost" data-a="mail-save2" data-id="' + id + '">Lưu ngay</button>' : '') + (cts.to.length ? '' : '<span class="muted">Hợp đồng chưa có email nhận</span>') + '</div>'
+      + '<div class="row small" style="gap:12px">' + ic('info', 's') + '<span class="muted">Sửa, thêm, bớt email ở đây thì khi gửi, danh sách này tự lưu vào hợp đồng (Dataroom) cho lần gửi sau' + (md.same ? '' : ': ' + esc([md.added.length ? 'thêm ' + md.added.join(', ') : '', md.removed.length ? 'bỏ ' + md.removed.join(', ') : ''].filter(Boolean).join(' · ') || 'đổi To/CC')) + '</span>' + (!md.same && X.ct && X.ct.id ? '<button class="btn sm ghost" data-a="mail-save2" data-id="' + id + '">Lưu ngay</button>' : '') + (cts.to.length ? '' : '<span class="muted">Hợp đồng chưa có email nhận</span>') + '</div>'
       + '<div class="row small muted">' + ic('file', 's') + '<span>Đính kèm: <b>' + esc(fileName(s)) + '</b></span></div>'
     : '<div class="col" style="gap:6px" class="small"><div class="small"><b>Gửi tới</b> ' + (cts.to.length ? esc(cts.to.join(', ')) : '<span class="muted">chưa có</span>') + '</div><div class="small"><b>CC</b> ' + (cts.cc.length ? esc(cts.cc.join(', ')) : '<span class="muted">không có</span>') + '</div><div class="small"><b>Tiêu đề</b> ' + esc(mailSubj(s)) + '</div><div class="small"><b>Đính kèm</b> ' + esc(fileName(s)) + '</div></div>';
   const send = canSend ? '<div class="row">' + (busy ? '<span class="small" style="color:var(--color-action-accent-primary-hover)">' + esc(busy) + '</span>' : '<span class="small muted" style="flex:1">Gửi từ hộp Gmail của bạn (Gmail đã kết nối với Claude), kèm file bảng kê. Lần đầu Claude sẽ hỏi cho phép. Gửi xong bảng kê tự chuyển sang "Đã gửi, chờ khách".</span>') + '<button class="btn pri" data-a="mail-send" data-id="' + id + '"' + (busy ? ' disabled' : '') + '>' + ic('send', 's') + 'Gửi email ngay</button></div>' : '';
   return '<section class="card">' + head + status + fields + send
     + '<iframe title="Xem trước email gửi khách" style="width:100%;height:min(600px,calc(100vh - 320px));min-height:300px;border:1px solid var(--color-border-secondary);border-radius:8px;background:#f5f5f5" srcdoc="' + esc(mailHtml(s)) + '"></iframe></section>';
 }
-const mailVals = (s) => { const id = s.id; const X = stState(s); const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] }; const g = (k, def) => { const el = $('#ms-' + k + '-' + id); return el ? el.value : dv('ms-' + k + '-' + id, def); }; return { X, to: mailList(g('to', cts.to.join(', '))), cc: mailList(g('cc', cts.cc.join(', '))), sj: String(g('sj', mailSubj(s)) || '').trim() || mailSubj(s), save: dv('ms-save-' + id, true) !== false }; };
+const mailVals = (s) => { const id = s.id; const X = stState(s); const cts = X.ct ? ctContacts(X.ct) : { to: [], cc: [] }; const g = (k, def) => { const el = $('#ms-' + k + '-' + id); return el ? el.value : dv('ms-' + k + '-' + id, def); }; return { X, to: mailList(g('to', cts.to.join(', '))), cc: mailList(g('cc', cts.cc.join(', '))), sj: String(g('sj', mailSubj(s)) || '').trim() || mailSubj(s) }; };
 A['mail-save2'] = async (d) => { const s = stOf(d.id); const v = mailVals(s); const bad = v.to.concat(v.cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!v.X.ct || !v.X.ct.id) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(v.X.ct, v.to, v.cc); };
 A['mail-send'] = async (d) => {
   const s = stOf(d.id); if (!s || s.status !== 'approved') return toast('Chỉ gửi khi bảng kê đã duyệt đủ chuỗi');
@@ -4883,7 +4885,7 @@ A['mail-send'] = async (d) => {
     if (v.cc.length) input.cc = v.cc;
     S.busy['send' + s.id] = 'Đang gửi qua Gmail…'; render();
     const r = await mcp.callTool('Gmail', 'send_message', input); const p = (r && r.payload) || r || {};
-    const X = stState(s); if (v.save && X.ct && X.ct.id) await saveMailContacts(X.ct, v.to, v.cc);
+    const X = stState(s); if (X.ct && X.ct.id) await saveMailContacts(X.ct, v.to, v.cc);
     const due = C.addWorkdays(today(), (X.p || {}).phanhoi || 10);
     await save('statements/' + s.id, { pricingSnap: prcOf(ctOf(s.contract)), status: 'sent', sendTo: v.to.join(', '), sent: { at: nowISO(), by: S.me.id, to: v.to.join(', '), cc: v.cc.join(', '), subject: v.sj, via: 'gmail', messageId: String(p.id || ''), threadId: String(p.threadId || ''), note: ok || '' }, due: isoDay(due), approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'gửi khách', note: ok || '', at: nowISO() }]) }, true);
     logEv(s.wf, 'gửi email bảng kê qua Gmail', stLabel(s) + ' tới ' + v.to.join(', ') + (v.cc.length ? ' · CC ' + v.cc.join(', ') : ''), s.id);
