@@ -2848,8 +2848,15 @@ function planDefaults(plan, raw) {
   const dn = Object.assign({}, t.dropNetZero || {}); if (!dn.hotel) dn.hotel = { amountColumn: hA, keyColumn: 'Mã giao dịch' }; if (!dn.flight) dn.flight = { amountColumn: fA, ticketColumn: 'Số vé', keyColumn: 'Mã giao dịch (Chiều đi)' }; t.dropNetZero = dn;
   const dz = Object.assign({}, t.dropZero || {}); if (!dz.hotel) dz.hotel = { amountColumn: hA, keyColumn: 'Mã giao dịch' }; t.dropZero = dz;
 }
+/* template.legalDefault (SCG): dòng raw trống Pháp nhân thì tính là pháp nhân này trước khi lọc, để không bị loại và vào đúng sheet. Làm trên bản sao, trả danh sách dòng đã điền */
+function fillLegal(raw, def) {
+  const list = []; if (!raw || !def) return { raw, list }; const out = Object.assign({}, raw);
+  ['flight', 'hotel'].forEach((k) => { out[k] = (raw[k] || []).map((o) => { if (String(o['Pháp nhân'] == null ? '' : o['Pháp nhân']).trim()) return o; const c = Object.assign({}, o, { 'Pháp nhân': def }); list.push(c); return c; }); });
+  return { raw: out, list };
+}
 async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
   await ensurePack();
+  const tp1 = (plan || {}).template || {}; const LG = fillLegal(raw, (freshTmpl(tp1) || {}).legalDefault || tp1.legalDefault); raw = LG.raw;
   if (plan) planDefaults(plan, raw);
   /* khách sạn: số tiền luôn lấy cột Tổng thành tiền của raw */
   const selIn = JSON.parse(JSON.stringify((plan || {}).select || {})); if (selIn.hotel) selIn.hotel.amountColumn = 'Tổng thành tiền';
@@ -2868,7 +2875,8 @@ async function planRun(raw, plan, from, to, info, tmpls, inv, alloc) {
     else book = C.renderBook(XLSX, tp, data, info);
   } catch (e) { book.errors.push('Mẫu lỗi: ' + e.message); }
   const k = (x) => ({ used: x.used, companyRows: x.companyRows, dateMin: x.dateMin, dateMax: x.dateMax, dateUnparsed: x.dateUnparsed, dateSample: x.dateSample, inPeriod: x.inPeriod, amountInPeriod: Math.round(x.amountInPeriod || 0), byStatus: x.byStatus, kept: x.rows.length, keptAmount: Math.round(x.amount || 0), excluded: x.excluded.map((e) => ({ reason: e.reason, n: e.n, amount: Math.round(e.amount), sample: e.sample })) });
-  return { sel, data, book, summary: { alloc: am ? Object.assign({}, am.n, { warnings: am.warn.slice(0, 30).map((w) => w['Loại'] + ' · ' + w['Mã giao dịch'] + ' · ' + w['Họ tên khách'] + (w['Raw (bảng kê)'] !== '' || w['File phân bổ'] !== '' ? ' · raw: ' + w['Raw (bảng kê)'] + ' / phân bổ: ' + w['File phân bổ'] : '')) }) : null, invoices: im ? { loaded: inv.length, used: im.invoices.length, unused: im.unused.length, unusedList: im.unused.map((x) => ({ no: x.no, date: x.date, total: x.total, kind: x.kind, why: x.why })), missing: im.missing, mismatch: im.mismatch } : null, errors: sel.errors.concat(book.errors), flight: k(sel.flight), hotel: k(sel.hotel), sheets: book.stats.map((x) => ({ name: x.name, rows: x.rows, sums: Object.fromEntries(Object.entries(x.sums || {}).map(([h, v]) => [h, Math.round(v)])) })) } };
+  const kept = new Set([].concat(sel.flight.rows, sel.hotel.rows)); const legalFilled = LG.list.filter((o) => kept.has(o)).map((o) => (o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch'] || '') + ' · ' + (o['Họ và tên Khách'] || '') + ' → ' + o['Pháp nhân']);
+  return { sel, data, book, summary: { legalFilled, alloc: am ? Object.assign({}, am.n, { warnings: am.warn.slice(0, 30).map((w) => w['Loại'] + ' · ' + w['Mã giao dịch'] + ' · ' + w['Họ tên khách'] + (w['Raw (bảng kê)'] !== '' || w['File phân bổ'] !== '' ? ' · raw: ' + w['Raw (bảng kê)'] + ' / phân bổ: ' + w['File phân bổ'] : '')) }) : null, invoices: im ? { loaded: inv.length, used: im.invoices.length, unused: im.unused.length, unusedList: im.unused.map((x) => ({ no: x.no, date: x.date, total: x.total, kind: x.kind, why: x.why })), missing: im.missing, mismatch: im.mismatch } : null, errors: sel.errors.concat(book.errors), flight: k(sel.flight), hotel: k(sel.hotel), sheets: book.stats.map((x) => ({ name: x.name, rows: x.rows, sums: Object.fromEntries(Object.entries(x.sums || {}).map(([h, v]) => [h, Math.round(v)])) })) } };
 }
 async function agentBuild(sid) {
   const s = stOf(sid); const ct = ctOf(s.contract) || {}; const wf = wfOf(s.wf); const raw = S.raw[sid];
@@ -3839,7 +3847,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-13';
+const PACK_VERSION = '2027-03-14';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
