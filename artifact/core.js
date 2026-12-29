@@ -163,7 +163,7 @@
     ['flight', 'hotel'].forEach((kind) => {
       const k = sel[kind]; const rows = (raw && raw[kind]) || []; const cols = C.rawCols(rows);
       const R = { rows: [], excluded: [], exRows: [], inPeriod: 0, byStatus: {}, amountInPeriod: 0, used: !!k, companyRows: 0, dateUnparsed: 0, dateMin: null, dateMax: null };
-      out[kind] = R; if (!k || !rows.length) return;
+      out[kind] = R; if (!k && rows.length) R.unusedRows = rows.length; if (!k || !rows.length) return;
       const need = [k.dateColumn, k.statusColumn, k.amountColumn].concat((k.exclude || []).flatMap((e) => (e.when || []).map((c) => c.column))).concat((k.sortBy || []).map((x) => x.column)).concat(k.dropZeroGroups ? [k.dropZeroGroups.groupBy] : []).filter(Boolean);
       need.forEach((c) => { if (!cols.includes(c)) out.errors.push(kind + ': không có cột "' + c + '" trong raw'); });
       if (!cols.includes(companyCol) && companies.length) out.errors.push(kind + ': không có cột "' + companyCol + '"');
@@ -173,7 +173,7 @@
       const coOk = (v) => { const n = norm(v); return !companies.length || companies.some((c) => c && (n === c || (c.length >= 3 && (n.includes(c) || (n.length >= 3 && c.includes(n)))))); };
       let dMin = 0, dMax = 0;
       rows.forEach((o) => {
-        if (!coOk(o[companyCol])) return;
+        if (!coOk(o[companyCol])) { R.otherRows = (R.otherRows || 0) + 1; const nm = String(o[companyCol] == null ? '' : o[companyCol]).trim() || '(trống)'; R.otherNames = R.otherNames || []; if (R.otherNames.length < 5 && !R.otherNames.includes(nm)) R.otherNames.push(nm); return; }
         R.companyRows++;
         const d = C.parseDate(o[k.dateColumn]); const dk = C.dkey(d);
         if (!d) { R.dateUnparsed++; if (R.dateUnparsed <= 3) R.dateSample = (R.dateSample || []).concat([String(o[k.dateColumn])]); return; }

@@ -53,7 +53,7 @@
      Dòng khách phụ (cột tiền trống) đi theo dòng có tiền ngay trên nó. */
   T.prepare = (spec, data) => {
     const out = Object.assign({}, data); const dr = spec.drop || {};
-    const dropped = []; const track = (k, before, after, why) => { const keep = new Set(after); before.forEach((o) => { if (!keep.has(o)) dropped.push({ kind: k, o, why: typeof why === 'function' ? why(o) : why }); }); };
+    const dropped = []; /* merged: dòng chỉ gộp vào dòng khác (tiền vẫn còn trong bảng kê), không phải bị loại */ const track = (k, before, after, why, merged) => { const keep = new Set(after); before.forEach((o) => { if (!keep.has(o)) dropped.push({ kind: k, o, why: typeof why === 'function' ? why(o) : why, merged: !!merged }); }); };
     const od = spec.order || {};
     /* mergePersonal {hotel:{}, flight:{}}: dòng khách tự trả (Người thanh toán = Cá nhân, doanh nghiệp 0 đ) cộng "Cá nhân thanh toán" vào dòng doanh nghiệp cùng mã
        (cột Split payment / cá nhân trả của mẫu), rồi bỏ dòng tự trả khỏi bảng kê */
@@ -61,12 +61,12 @@
       const list = (out[k] || []).map((o) => Object.assign({}, o, { __src: o.__src || o })); const isP = (o) => /cá nhân|traveller/i.test(String(o[pc] || '')); const gone = new Set();
       list.forEach((o) => { if (!isP(o)) return; const key = String(o[kc] || '').trim(); const t = key && list.find((x) => x !== o && !isP(x) && !gone.has(x) && String(x[kc] || '').trim() === key && toNum(x[vc]) !== undefined && x[vc] !== null);
         const t2 = t || (key && list.find((x) => x !== o && !isP(x) && String(x[kc] || '').trim() === key)); if (t2) t2[vc] = (toNum(t2[vc]) || 0) + (toNum(o[vc]) || 0); gone.add(o); });
-      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Phần khách tự trả: ghi vào cột cá nhân trả của dòng booking'); out[k] = list.filter((o) => !gone.has(o)); });
+      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Phần khách tự trả: ghi vào cột cá nhân trả của dòng booking', true); out[k] = list.filter((o) => !gone.has(o)); });
     /* joinGuests {hotel: {key, column, sep}}: booking nhiều khách ghi một dòng, tên khách nối bằng sep (" & "); dòng khách không có tiền cùng mã bỏ đi (như Ý Tưởng Việt) */
     ['flight', 'hotel'].forEach((k) => { const jg = (spec.joinGuests || {})[k]; if (!jg) return; const kc = jg.key || 'Mã giao dịch'; const gc = jg.column || 'Họ và tên Khách'; const sep = jg.sep || ' & ';
       const amtC = jg.amountColumn || (k === 'hotel' ? 'Thành tiền (đã VAT)' : 'Thành tiền'); const list = (out[k] || []).map((o) => Object.assign({}, o, { __src: o.__src || o })); const keep = []; let last = null;
       list.forEach((o) => { const empty = o[amtC] == null || o[amtC] === ''; if (empty && last && String(last[kc] || '').trim() && String(last[kc]).trim() === String(o[kc] || '').trim()) { const nm = String(o[gc] || '').trim(); if (nm && !String(last[gc] || '').split(sep).includes(nm)) last[gc] = String(last[gc] || '') + sep + nm; return; } keep.push(o); if (!empty) last = o; });
-      track(k, list, keep, 'Khách cùng booking ghi chung một dòng'); out[k] = keep; });
+      track(k, list, keep, 'Khách cùng booking ghi chung một dòng', true); out[k] = keep; });
     /* netAdjust {hotel: {key, noteColumn, dateColumn, match}}: dòng điều chỉnh (Ghi chú khớp match: thay đổi đêm, đổi phòng, surcharge…) cộng vào dòng gốc
        gần nhất trước nó cùng mã (dòng không ghi chú, có tiền), rồi bỏ dòng điều chỉnh và dòng khách đi kèm: bảng kê chỉ còn số ròng của booking (như Masterise). */
     ['flight', 'hotel'].forEach((k) => { const na = (spec.netAdjust || {})[k]; if (!na) return; const list = (out[k] || []).map((o) => Object.assign({}, o, { __src: o.__src || o })); if (!list.length) return;
@@ -82,7 +82,7 @@
         /* thay đổi đêm lưu trú: số đêm của dòng gốc cộng/trừ số đêm của dòng điều chỉnh theo dấu tiền */
         const nn = na.nights === false ? null : (na.nights || { column: 'Số lượng đêm', match: 'đêm' }); if (nn && new RegExp(nn.match, 'i').test(String(o[nc] || '')) && toNum(o[nn.column])) { const amt = toNum(o[money.find((c) => toNum(o[c]))]); t[nn.column] = (toNum(t[nn.column]) || 0) + (amt < 0 ? -1 : 1) * toNum(o[nn.column]); }
         gone.add(o); merged.add(t); for (let j = i + 1; j < list.length && !has(list[j]) && String(list[j][kc] || '').trim() === key && String(list[j][nc] || '') === String(o[nc] || ''); j++) gone.add(list[j]); });
-      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Dòng điều chỉnh đã cộng vào dòng booking gốc'); out[k] = list.filter((o) => !gone.has(o));
+      if (gone.size) track(k, list, list.filter((o) => !gone.has(o)), 'Dòng điều chỉnh đã cộng vào dòng booking gốc', true); out[k] = list.filter((o) => !gone.has(o));
       /* booking huỷ bù trừ hết (gộp xong bằng 0, không phát sinh phí huỷ): bỏ hẳn dòng và các khách đi kèm; còn phí huỷ (số ròng khác 0) thì giữ. na.keepZero: true để giữ */
       if (!na.keepZero && !spec.keepZero && merged.size) { const tot = (o) => { const c = ['Tổng thành tiền', 'Thành tiền (đã VAT)', 'Thành tiền'].find((x) => o[x] != null && o[x] !== ''); return c ? toNum(o[c]) : null; };
         const cur = out[k]; const z = new Set(); cur.forEach((o, i) => { if (!merged.has(o)) return; const v = tot(o); if (v == null || Math.abs(v) >= 1) return; z.add(o); const key = String(o[kc] || '').trim(); for (let j = i + 1; j < cur.length && !has(cur[j]) && String(cur[j][kc] || '').trim() === key; j++) z.add(cur[j]); });
@@ -125,12 +125,23 @@
     /* legalFromCostCenter: khách ghi cost center dạng "<mã pháp nhân> - <phòng ban>" (NAB): dòng thiếu Pháp nhân / Phòng ban thì lấy từ cost center;
        Pháp nhân người đặt trống mà người đặt cũng là người đi thì lấy như Pháp nhân. Không có mã nhân viên thì vẫn để trống */
     if (spec.legalFromCostCenter) { const nz = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
-      ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const m = /^\s*([A-Za-z0-9.]+)\s*-\s*(.+?)\s*$/.exec(String(o['Cost center'] || '')); if (!m) return o; const c = Object.assign({}, o);
+      ['flight', 'hotel'].forEach((k) => { out[k] = (out[k] || []).map((o) => { const m = /^\s*([A-Za-z0-9.]+)\s*-\s*(.+?)\s*$/.exec(String(o['Cost center'] || '')); if (!m) return o; const c = Object.assign({}, o); Object.defineProperty(c, '__src', { value: o.__src || o, enumerable: false });
         if (c['Pháp nhân'] == null || String(c['Pháp nhân']).trim() === '') c['Pháp nhân'] = m[1]; if (c['Phòng ban'] == null || String(c['Phòng ban']).trim() === '') c['Phòng ban'] = m[2];
         if ((c['Pháp nhân người đặt'] == null || String(c['Pháp nhân người đặt']).trim() === '') && nz(c['Người đặt dịch vụ']) && nz(c['Người đặt dịch vụ']) === nz(c['Họ và tên Khách'])) c['Pháp nhân người đặt'] = c['Pháp nhân'];
         return c; }); }); }
     Object.defineProperty(out, '__dropped', { value: dropped, enumerable: false });
     return out;
+  };
+
+  /* dò trước khi đổ file: dòng nào mẫu bỏ hoặc gộp (dropped, kèm lý do) và dòng nào không khớp điều kiện của sheet nào (out).
+     Dòng rơi ở bước này không có trong file gửi khách, nên app phải cảnh báo và ghi vào thẻ đối chiếu */
+  T.trace = (spec, data) => {
+    const p = T.prepare(spec, { flight: data.flight || [], hotel: data.hotel || [] }); const out = []; const skip = new Set([].concat(spec.removeSheets || [], spec.internalSheets || ['CẢNH BÁO', 'CẢNH BÁO MÁY KIỂM']));
+    ['flight', 'hotel'].forEach((k) => { const bl = []; (spec.sheets || []).forEach((sh) => { if (skip.has(sh.sheet)) return; (sh.blocks && sh.blocks.length ? sh.blocks : [sh]).forEach((b) => { if (b.source === k || b.source === 'both') bl.push(b); }); });
+      const cols = [...new Set([].concat(...bl.map((b) => (b.where || []).map((c) => c.column))))];
+      (p[k] || []).forEach((o) => { if (bl.some((b) => !b.where || !C || b.where.every((c) => C.cond(o, c)))) return;
+        out.push({ kind: k, o, why: bl.length ? 'Không khớp sheet nào của mẫu: ' + cols.map((c) => c + ' ' + (o[c] == null || String(o[c]).trim() === '' ? 'đang trống' : 'là "' + o[c] + '"')).join(', ') : 'Mẫu không có sheet cho dịch vụ này' }); }); });
+    return { dropped: p.__dropped || [], out };
   };
 
   /* Nguồn cho sheet cảnh báo (dùng như mọi nguồn khác: source:'warnMissing' | 'warnUnused' | 'warnNoInvoice' | 'warnNoDept').
@@ -151,7 +162,7 @@
       out.warnMissing = Object.values(g).sort((a, b) => a['Số hóa đơn'].localeCompare(b['Số hóa đơn'])).map((x) => Object.assign(x, { 'Dịch vụ': x['Dịch vụ'].join(', '), 'Tiền trước VAT': Math.round(x['Tiền trước VAT']), VAT: Math.round(x.VAT), 'Tổng': Math.round(x['Tổng']), 'Ghi chú': 'Hoá đơn dự kiến xuất kỳ sau: đối chiếu bù ở kỳ sau' }));
       out.warnUnused = (data.invUnused || []).map((x) => ({ 'Số hóa đơn': x.no, 'Ngày hóa đơn': ds(x.date), 'Tổng': x.total, 'Loại': ({ chiet_khau: 'Chiết khấu thương mại', bu_ky_truoc: 'Bù kỳ trước', truoc_ky: 'Trước kỳ', bi_loai: 'Dòng bị loại', khach_khac: 'Khách khác', khong_ro: 'Chưa rõ' })[x.kind] || x.kind || '', 'Ghi chú': x.why || '' }));
     }
-    const kept = new Set([].concat(data.flight || [], data.hotel || []).map((o) => o.__src || o)); const whyOf = new Map(((data.__dropped) || []).map((x) => [x.o, x.why]));
+    const kept = new Set([].concat(data.flight || [], data.hotel || []).map((o) => o.__src || o)); const whyOf = new Map(((data.__dropped) || []).map((x) => [x.o.__src || x.o, x.why]));
     ['flight', 'hotel'].forEach((k) => (pre[k] || []).forEach((o) => {
       const row = (extra) => Object.assign({ 'Dịch vụ': lab[k], 'Mã code': String(o[w.code[k]] || ''), 'Số vé': String(k === 'flight' ? (o['Số vé'] || '') : (o['Tên khách sạn'] || '')).replace(/^temp_.*/, ''), 'Họ tên khách': o['Họ và tên Khách'] || '', 'Ngày giao dịch': ds(o['Ngày giao dịch']), 'Thành tiền': toNum(o[w.total[k]]), 'Phí dịch vụ': toNum(o['Tổng phí dịch vụ']), 'Trạng thái': o['Trạng thái'] || '' }, extra);
       if (!inv(o[w.invoiceColumn]) && (o[w.total[k]] != null && o[w.total[k]] !== '' || !kept.has(o))) out.warnNoInvoice.push(row({ 'Xử lý': kept.has(o) ? 'Còn trong bảng kê' : 'Đã loại khỏi bảng kê', 'Lý do': kept.has(o) ? 'Chưa có số hoá đơn' : (whyOf.get(o) || 'Đã loại') }));
