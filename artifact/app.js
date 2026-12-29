@@ -1278,7 +1278,7 @@ function rowTrace(s, L, ex) {
     const sel = s.plan.select || {}; const tag = (list, k) => (list || []).map((o, i) => Object.assign({}, o, { __id: k + i })).filter((o) => !ex[o.__id]);
     const LG = legalL(s, L); const data = { flight: tag(LG.fullF, 'f'), hotel: tag(LG.fullH, 'h') }; const G = {};
     const amt = (o, kind) => C.amountOf(o, (sel[kind] || {}).amountColumn || 'Tổng thành tiền') || 0;
-    const add = (type, kind, why, o) => { const g = G[type + kind + why] = G[type + kind + why] || { type, kind, why, n: 0, amount: 0, fee: 0, rows: [] }; const a = amt(o, kind); g.n++; g.amount += a; g.fee += C.num(o['Tổng phí dịch vụ']) || 0;
+    const add = (type, kind, why, o) => { const g = G[type + kind + why] = G[type + kind + why] || { type, kind, why, n: 0, amount: 0, base: 0, fee: 0, rows: [] }; const a = amt(o, kind); g.base += C.num(o['Thành tiền (đã VAT)'] != null && o['Thành tiền (đã VAT)'] !== '' ? o['Thành tiền (đã VAT)'] : o['Thành tiền'] != null && o['Thành tiền'] !== '' ? o['Thành tiền'] : a) || 0; g.n++; g.amount += a; g.fee += C.num(o['Tổng phí dịch vụ']) || 0;
       g.rows.push({ id: o.__id || '', code: String(o['Mã giao dịch (Chiều đi)'] || o['Mã giao dịch'] || o['Số vé'] || ''), who: String(o['Họ và tên Khách'] || ''), a }); };
     const back = new Set(Object.values(L.restoredIds || {}).map((x) => x.x));
     [['flight', 'f', L.exF], ['hotel', 'h', L.exH]].forEach(([kind, k, list]) => (list || []).forEach((o, i) => { if (!back.has('x' + k + i)) add('raw', kind, o.__lyDo || 'Loại theo quy tắc', o); }));
@@ -1296,8 +1296,9 @@ function dropChecks(s, L, ex) {
   const put = (id, soft, label, rows) => { if (rows.length) out.push(Object.assign({ id, sev: 'warn', label, rows }, soft ? { soft: true } : {})); }; const pick = (f, w) => [].concat(...tr.filter(f).map((g) => line(g, w)));
   const gone = (g) => g.type === 'raw' || g.type === 'drop';
   put('tmpl_out', false, 'Dòng đang tính trong tổng nhưng KHÔNG vào sheet nào của file Excel: sửa pháp nhân hoặc loại dòng', pick((g) => g.type === 'out', true));
-  put('row_drop', false, 'Dòng có tiền bị loại khỏi bảng kê: kiểm lý do từng dòng', pick((g) => gone(g) && Math.abs(g.amount) >= 1));
-  put('row_drop0', true, 'Dòng bị loại khỏi bảng kê, cộng lại bằng 0 đ (huỷ bù trừ, dòng 0 đ)', pick((g) => gone(g) && Math.abs(g.amount) < 1));
+  put('row_drop', false, 'Dòng có tiền bị loại khỏi bảng kê: kiểm lý do từng dòng', pick((g) => gone(g) && Math.abs(g.base) >= 1));
+  /* đổi, hoàn, huỷ không phí: tiền vé / phòng cộng lại bằng 0, theo quy tắc không thu phí dịch vụ của các dòng này, nên chỉ nhắc */
+  put('row_drop0', true, 'Dòng đổi, hoàn, huỷ không phí bị loại (tiền vé, phòng cộng lại bằng 0 đ; không thu phí dịch vụ)', pick((g) => gone(g) && Math.abs(g.base) < 1));
   put('legal_def', true, 'Dòng trống Pháp nhân trên Beautiful, máy tính vào pháp nhân mặc định', pick((g) => g.type === 'legal', true).concat(tr.some((g) => g.type === 'legal') ? [] : (sm.legalFilled || []).map((w) => ({ why: w }))));
   const lost = []; ['flight', 'hotel'].forEach((k) => { const x = sm[k] || {}; if (x.dateUnparsed) lost.push({ why: LB[k] + ': ' + x.dateUnparsed + ' dòng không đọc được ngày' + ((x.dateSample || []).length ? ' (ví dụ ' + x.dateSample.join(', ') + ')' : '') }); if (x.unusedRows) lost.push({ why: LB[k] + ': file raw có ' + x.unusedRows + ' dòng nhưng kế hoạch dựng không lấy dịch vụ này' }); if (x.otherRows) lost.push({ why: LB[k] + ': ' + x.otherRows + ' dòng mang tên công ty khác (' + (x.otherNames || []).join(', ') + ')' }); });
   put('raw_lost', false, 'Dòng trong file raw chưa được đưa vào đối chiếu', lost); return out;
@@ -3970,7 +3971,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-14';
+const PACK_VERSION = '2027-03-15';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
