@@ -3839,7 +3839,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-10';
+const PACK_VERSION = '2027-03-11';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -4125,7 +4125,7 @@ const CHAT_SUG = {
   _ap: ['Tóm tắt rủi ro của bảng kê này trước khi mình duyệt', 'Các dòng bị loại có lý do hợp lệ không?', 'Phòng ban nào chi nhiều nhất kỳ này?', 'Có gì khác thường so với hợp đồng không?'],
   _ct: ['Tham số nào độ tin cậy thấp, cần mình đối chiếu trang nào?', 'Kỳ bảng kê thực tế có khớp hợp đồng không?', 'Tóm tắt điều khoản thanh toán và thời hạn phản hồi', 'Định mức phòng theo chức danh là bao nhiêu?']
 };
-const TOOL_VI = { xem_pnl: 'xem P&L', doc_skill: 'đọc skill', de_xuat_sua_tai_lieu_skill: 'soạn cập nhật skill', hoi_agent: 'hỏi agent khác', sua_tham_so: 'sửa tham số hợp đồng', tim_dong: 'tìm dòng', xem_dong: 'xem dòng', tong_theo: 'cộng theo nhóm', xem_kiem_tra: 'xem máy kiểm', xem_raw: 'xem raw', dem_gia_tri: 'đếm giá trị raw', xem_dong_raw: 'xem dòng raw', xem_mau: 'xem file mẫu', chay_thu: 'chạy thử kế hoạch' };
+const TOOL_VI = { mo_bang_ke_excel: 'mở file Excel bảng kê', doc_tep: 'đọc file', tinh_tren_tep: 'tính trên file', so_sanh_tep: 'so hai file', sua_file_excel: 'sửa file Excel', tao_file_excel: 'tạo file Excel', ghi_nho: 'đề xuất ghi nhớ',  xem_pnl: 'xem P&L', doc_skill: 'đọc skill', de_xuat_sua_tai_lieu_skill: 'soạn cập nhật skill', hoi_agent: 'hỏi agent khác', sua_tham_so: 'sửa tham số hợp đồng', tim_dong: 'tìm dòng', xem_dong: 'xem dòng', tong_theo: 'cộng theo nhóm', xem_kiem_tra: 'xem máy kiểm', xem_raw: 'xem raw', dem_gia_tri: 'đếm giá trị raw', xem_dong_raw: 'xem dòng raw', xem_mau: 'xem file mẫu', chay_thu: 'chạy thử kế hoạch' };
 const fmtInline = (t) => esc(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<span class="mono">$1</span>');
 /* Markdown gọn cho câu trả lời agent: bảng | a | b |, tiêu đề #, gạch đầu dòng, đậm, mã */
 const fmtMd = (t) => { const L = String(t == null ? '' : t).split('\n'); const out = []; let i = 0;
@@ -4155,6 +4155,7 @@ const chatBtn = () => S.draft['chat-open'] ? '' : '<button class="btn ai sp" dat
 function stChatContext(c) {
   const s = stOf(c.id); const X = stState(s); const L = [];
   L.push('Khách: ' + (s.customerName || '') + ' (mã ' + (s.code || '') + '), hợp đồng ' + (s.contractNo || '') + '. Kỳ ' + dshow(s.from) + '–' + dshow(s.to) + '. Trạng thái: ' + stName(s) + '. Bản ' + (s.version || 1) + '.');
+  L.push(s.manualFile && s.manualFile.assetId ? 'Kế toán ĐÃ tải lên bản Excel đã sửa: ' + s.manualFile.name + ' (' + pname(s.manualFile.by) + ', ' + tshow(s.manualFile.at) + ', khác bản hệ thống ' + mfCount(s.manualFile) + ' ô). Bản này là file sẽ gửi khách. Muốn đọc, kiểm, so với bản hệ thống: gọi mo_bang_ke_excel rồi doc_tep / tinh_tren_tep / so_sanh_tep. Số liệu của các công cụ xem dòng khác là bản hệ thống (trước khi kế toán sửa).' : 'Chưa có bản Excel kế toán tải lên; file gửi khách là bản hệ thống (mo_bang_ke_excel để mở).');
   if (X.empty) L.push('Bảng kê chưa có dòng (chưa tải raw hoặc chưa dựng xong).' + (s.buildError ? ' Lần dựng trước lỗi: ' + s.buildError.msg : ''));
   else {
     L.push('Tổng (đ, gồm VAT): ' + JSON.stringify(X.T));
@@ -4205,6 +4206,13 @@ function ctChatTools(c, acts2) {
 }
 function stChatTools(c) {
   const s = stOf(c.id); const X = stState(s); const out = [];
+  /* đọc file Excel của bảng kê (bản kế toán đã tải lên, bản hệ thống máy dựng) để doc_tep / tinh_tren_tep / so_sanh_tep dùng như file đính kèm; không cần quyền gì thêm */
+  out.push({ name: 'mo_bang_ke_excel', description: 'Mở file Excel của chính bảng kê này để đọc, tính, so: "Bản kế toán đã sửa" (file kế toán tải lên ở mục Tải lên bảng kê đã sửa, nếu có) và "Bản hệ thống" (file máy dựng từ dữ liệu, chưa sửa). Gọi khi người dùng nhắc tới file / bảng kê mới tải lên, bản đã sửa, hoặc muốn kiểm file. Sau đó dùng doc_tep, tinh_tren_tep, so_sanh_tep với tep = tên file trả về. Bạn luôn đọc được các file này, KHÔNG BAO GIỜ nói cần cấp quyền.',
+    inputSchema: { type: 'object', properties: { ban_he_thong: { type: 'boolean', description: 'mở cả bản hệ thống để so (mặc định có)' } } },
+    execute: async (x) => { const s2 = stOf(c.id); const mf = s2.manualFile; const got = []; const add = (name, ab) => { const wb = window.XLSX.read(ab, { type: 'array' }); const it = { name, file: new Blob([ab], { type: XLSX_MIME }), sheets: wbSheets(wb) }; S.attCur = S.attCur || []; const i = S.attCur.findIndex((y) => y.name === name); if (i >= 0) S.attCur.splice(i, 1, it); else S.attCur.push(it); got.push({ ten: name, sheets: it.sheets.filter((y) => !y.hidden).map((y) => y.name + ' (' + y.aoa.filter((r) => r.some((v) => String(v).trim())).length + ' dòng)') }); };
+      if (mf && mf.assetId) { try { const r = await fetch('/_blob/' + mf.assetId); if (!r.ok) throw new Error('HTTP ' + r.status); add('Bản kế toán đã sửa (' + mf.name + ')', await r.arrayBuffer()); } catch (e) { got.push({ ten: 'Bản kế toán đã sửa', loi: 'Không mở được file: ' + (e.message || e) }); } }
+      if (x.ban_he_thong !== false || !mf) { try { const f = await buildFile(Object.assign({}, s2, { manualFile: null }), { system: true }); add('Bản hệ thống', await f.blob.arrayBuffer()); } catch (e) { got.push({ ten: 'Bản hệ thống', loi: String(e.message || e) }); } }
+      return { files: got, coBanKeToan: !!(mf && mf.assetId), banKeToan: mf ? { ten: mf.name, nguoiTai: pname(mf.by), luc: tshow(mf.at), khacBanHeThong: mfCount(mf), oKhacDau: mfDiff(mf).slice(0, 40).map((d) => d.sheet + '!' + d.cell + ': ' + d.a + ' → ' + d.b) } : null, ghiChu: mf ? '' : 'Bảng kê này chưa có bản kế toán tải lên; chỉ có bản hệ thống.' }; } });
   if (!X.empty) {
     const Ln = X.L; const F = C.FI, H = C.HI; const I = (id) => (id[0] === 'f' ? F : H);
     const rowsOf = (k) => { const f = Ln.flights.map((r, i) => ['f' + i, r]); const h = Ln.hotels.map((r, i) => ['h' + i, r]); return k === 'f' ? f : k === 'h' ? h : f.concat(h); };
@@ -4643,7 +4651,7 @@ async function dmSend(a, text) {
   finally { if (S.run.dm && S.run.dm.id === run) { S.run.dm = null; S.busy.dm = 0; S.chatPending = ''; render(); } }
   chatPersist(key, { kind: 'dm', target: a.id }); chatTitle(key, agWf(a));
 }
-const DM_TOOL_VI = { de_xuat_quy_tac: 'soạn đề xuất quy tắc', nut_thao_tac: 'đưa nút thao tác', viec_cua_toi: 'xem việc của bạn', tim: 'tìm', xem_bang_ke: 'xem bảng kê', xem_hop_dong: 'xem hợp đồng', xem_skill: 'đọc skill', de_xuat_duyet: 'soạn quyết định', de_xuat_sua_skill: 'soạn bản nháp skill', hoi_agent: 'hỏi agent khác', nho_agent: 'nhờ agent khác' };
+const DM_TOOL_VI = { mo_bang_ke_excel: 'mở file Excel bảng kê', doc_tep: 'đọc file', tinh_tren_tep: 'tính trên file', so_sanh_tep: 'so hai file', sua_file_excel: 'sửa file Excel', tao_file_excel: 'tạo file Excel', ghi_nho: 'đề xuất ghi nhớ',  de_xuat_quy_tac: 'soạn đề xuất quy tắc', nut_thao_tac: 'đưa nút thao tác', viec_cua_toi: 'xem việc của bạn', tim: 'tìm', xem_bang_ke: 'xem bảng kê', xem_hop_dong: 'xem hợp đồng', xem_skill: 'đọc skill', de_xuat_duyet: 'soạn quyết định', de_xuat_sua_skill: 'soạn bản nháp skill', hoi_agent: 'hỏi agent khác', nho_agent: 'nhờ agent khác' };
 function actCard(a, mi, ai2, x) {
   const done = x.done ? '<span class="small muted">' + esc(x.done) + '</span>' : '';
   if (x.t === 'st' || x.t === 'ct') { const isA = x.act === 'duyet'; return '<div class="card flat" style="padding:10px 12px;gap:6px;border:1px solid ' + (isA ? 'var(--color-action-positive-primary)' : 'var(--color-action-warning-primary)') + '"><span class="small"><b>' + (isA ? 'Đề xuất duyệt' : 'Đề xuất trả về') + '</b> · ' + (x.t === 'st' ? 'bảng kê ' : 'hợp đồng ') + esc(x.label) + ' · vai ' + esc(RNAME[x.r] || x.r) + '</span><span class="small muted">' + esc(x.note) + '</span>' + (x.done ? done : '<div class="row" style="gap:8px"><button class="btn sm ' + (isA ? 'pri' : 'dan') + '" data-a="dm-act" data-id="' + a.id + '" data-m="' + mi + '" data-i="' + ai2 + '">' + (x.t === 'ct' && isA ? 'Mở hợp đồng để duyệt' : isA ? 'Xác nhận duyệt' : 'Xác nhận trả về') + '</button><a class="btn sm ghost" href="#' + (x.t === 'st' ? 'st-' : 'ct-') + esc(x.id) + '">Xem trước</a><button class="btn sm ghost" data-a="dm-skip" data-id="' + a.id + '" data-m="' + mi + '" data-i="' + ai2 + '">Bỏ qua</button></div>') + '</div>'; }
