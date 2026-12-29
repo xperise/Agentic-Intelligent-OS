@@ -3292,15 +3292,16 @@ function normSkill(k) { const more = Object.values(k.vmore || {}).filter((x) => 
 /* tài liệu kèm của skill lớn (bộ mẫu bảng kê nhiều khách) vượt giới hạn một bản ghi: nội dung từng tài liệu > 800 ký tự lưu riêng ở collection skillrefs (khoá theo nội dung), skill chỉ giữ chỉ mục {path, ext}; đọc lại bằng refsOf */
 const skHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length.toString(36); };
 const skStub = (sid, r) => (r && typeof r.content === 'string' && r.content.length > 800) ? Object.assign({}, r, { content: '', ext: sid + '~' + skHash(r.content), len: r.content.length }) : r;
-const skBig = (doc) => JSON.stringify(Object.assign({}, doc, { versions: (doc.versions || []).map((v) => Object.assign({}, v, v.refs ? { refs: v.refs.map((r) => skStub('x', r)) } : {}, v.refsPatch ? { refsPatch: v.refsPatch.map((r) => skStub('x', r)) } : {})) })).length > 240000;
+/* bản gọn để lưu: tài liệu dài tách riêng (chỉ mục), phiên bản cũ nhất bỏ nội dung (giữ số, ghi chú, ngày) tới khi vừa giới hạn; đề xuất đã xử lý chỉ giữ 10 cái gần nhất */
+const skTrim = (doc, stub) => { let out = Object.assign({}, doc, { versions: (doc.versions || []).map((v) => Object.assign({}, v, v.refs ? { refs: v.refs.map(stub) } : {}, v.refsPatch ? { refsPatch: v.refsPatch.map(stub) } : {})) });
+  if (Array.isArray(out.proposals) && out.proposals.length > 10) out.proposals = out.proposals.filter((q) => q.status === 'pending').concat(out.proposals.filter((q) => q.status !== 'pending').slice(-10));
+  const vs = out.versions.slice(); for (let i = 0; i < vs.length && JSON.stringify(Object.assign({}, out, { versions: vs })).length > 240000; i++) { const v = vs[i]; if (v.v === out.current || v.trimmed) continue; vs[i] = { v: v.v, note: v.note, at: v.at, by: v.by, trimmed: true, instructions: '', refsDropped: true }; }
+  return Object.assign(out, { versions: vs }); };
+const skBig = (doc) => JSON.stringify(skTrim(doc, (r) => skStub('x', r))).length > 240000;
 async function skOffload(sid, data) {
   const puts = {}; const stub = (r) => { const o = skStub(sid, r); if (o !== r) puts[o.ext] = { skill: sid, path: r.path, content: r.content, at: nowISO() }; return o; };
-  const versions = data.versions.map((v) => Object.assign({}, v, v.refs ? { refs: v.refs.map(stub) } : {}, v.refsPatch ? { refsPatch: v.refsPatch.map(stub) } : {}));
-  if (!Object.keys(puts).length) return data;
+  const out = skTrim(data, stub);
   for (const [k, d] of Object.entries(puts)) { if (!(S.skrefs[k] && S.skrefs[k].content === d.content)) { await ref('skillrefs/' + k).set(d); S.skrefs[k] = d; } }
-  /* còn quá lớn: bỏ nội dung của các phiên bản cũ nhất (giữ số phiên bản, ghi chú, ngày) */
-  let out = Object.assign({}, data, { versions });
-  for (let i = 0; i < out.versions.length && JSON.stringify(out).length > 240000; i++) { const v = out.versions[i]; if (v.v === out.current) continue; out.versions[i] = { v: v.v, note: v.note, at: v.at, by: v.by, trimmed: true, instructions: '', refsDropped: true }; }
   return out;
 }
 const refsFill = (r) => (r && r.ext && !r.content && S.skrefs[r.ext]) ? Object.assign({}, r, { content: S.skrefs[r.ext].content }) : r;
@@ -3834,7 +3835,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-07';
+const PACK_VERSION = '2027-03-08';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
@@ -4229,7 +4230,7 @@ async function chatLoad(key) {
   o.loading = false; schedule(); return o;
 }
 async function chatSend(text) {
-  text = String(text || '').trim(); if (!text || S.busy.chat) return;
+  text = String(text || '').trim(); if (S.busy.chat) return; if (!text && (S.att.chat || []).length) text = 'Đọc và phân tích tệp đính kèm, nêu điểm chính và điểm cần kiểm.'; if (!text) return;
   const c = chatCtx(); if (!c) return;
   if (!sample) return toast('Trang này chưa được phép gọi Claude. Mở trang trên claude.ai và cho phép khi được hỏi.');
   S.draft['chat-open'] = 1;
@@ -4479,7 +4480,7 @@ A['att-rm'] = (d) => { (S.att[d.p] || []).splice(+d.i, 1); render(); };
 async function attRead(f) {
   const n = f.name; if (/^image\//.test(f.type)) return { name: n, img: f };
   try {
-    if (/\.(xlsx|xls)$/i.test(n) && window.XLSX) { const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' }); return { name: n, text: wb.SheetNames.slice(0, 6).map((sn) => '## ' + sn + '\n' + window.XLSX.utils.sheet_to_csv(wb.Sheets[sn]).split('\n').slice(0, 300).join('\n')).join('\n\n').slice(0, 30000) }; }
+    if (/\.(xlsx|xls)$/i.test(n) && window.XLSX) { const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' }); const vis = wb.SheetNames.filter((sn) => !((((wb.Workbook || {}).Sheets || []).find((x) => x.name === sn) || {}).Hidden)); const per = Math.max(4000, Math.floor(28000 / Math.max(1, Math.min(vis.length, 8)))); return { name: n, text: vis.slice(0, 8).map((sn) => { const rows = window.XLSX.utils.sheet_to_csv(wb.Sheets[sn], { blankrows: false }).split('\n').filter((r) => r.replace(/,/g, '').trim()); let t = ''; let k = 0; for (; k < rows.length && t.length + rows[k].length < per; k++) t += rows[k] + '\n'; return '## Sheet ' + sn + ' (' + rows.length + ' dòng có dữ liệu' + (k < rows.length ? ', hiện ' + k + ' dòng đầu' : '') + ')\n' + t; }).join('\n') + (vis.length > 8 ? '\n(còn ' + (vis.length - 8) + ' sheet không hiện)' : '') }; }
     if (/\.pdf$/i.test(n) && window.pdfjsLib) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let t = ''; for (let i = 1; i <= Math.min(doc.numPages, 30); i++) { const pg = await doc.getPage(i); const tc = await pg.getTextContent(); t += '\n[Trang ' + i + '] ' + tc.items.map((x) => x.str).join(' '); } return { name: n, text: t.slice(0, 30000) }; }
     return { name: n, text: (await f.text()).slice(0, 30000) };
   } catch (e) { return { name: n, text: '(không đọc được tệp: ' + e.message + ')' }; }
@@ -4491,7 +4492,7 @@ document.addEventListener('dragover', (e) => { const t = e.target; if (t && ATT_
 document.addEventListener('drop', async (e) => { const t = e.target; const pre = t && ATT_BOX[t.id]; if (!pre) return; const fs = [...((e.dataTransfer || {}).files || [])]; if (!fs.length) return; e.preventDefault(); S.draft[t.id] = t.value; const L = S.att[pre] = S.att[pre] || []; for (const f of fs.slice(0, 6)) L.push(await attRead(f)); render(); });
 document.addEventListener('change', async (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.att) return; const pre = t.dataset.att; const L = S.att[pre] = S.att[pre] || []; for (const f of [...(t.files || [])].slice(0, 6)) L.push(await attRead(f)); t.value = ''; render(); });
 /* lấy tệp đính kèm cho một lượt gửi: chữ ghép vào câu hỏi, ảnh đi kèm lượt gọi */
-function attTake(pre) { const L = S.att[pre] || []; S.att[pre] = []; return { names: L.map((x) => x.name), text: L.filter((x) => x.text).map((x) => '\n\n--- Tệp đính kèm: ' + x.name + ' ---\n' + x.text).join(''), images: L.filter((x) => x.img).map((x) => x.img) }; }
+function attTake(pre) { const L = S.att[pre] || []; S.att[pre] = []; const T = L.filter((x) => x.text); const I = L.filter((x) => x.img); return { names: L.map((x) => x.name), text: (L.length ? '\n\n[Người dùng đính kèm ' + L.length + ' tệp: ' + L.map((x) => x.name).join(', ') + '. Nội dung tệp đã được trang đọc sẵn và nằm ngay dưới (Excel: từng sheet dạng CSV; PDF: chữ theo trang)' + (I.length ? '; ảnh gửi kèm lượt này' : '') + '. Hãy đọc và phân tích trực tiếp, không nói là không thấy tệp; tệp dài thì nói rõ phần nào bị cắt.]' : '') + T.map((x) => '\n\n--- Tệp đính kèm: ' + x.name + ' ---\n' + x.text).join(''), images: I.map((x) => x.img) }; }
 const dmKey = (a) => 'dm-' + S.me.id + '-' + a.id;
 const dmSys = (a, sk) => sk.text + 'Bạn là ' + a.name + (a.title ? ' (' + a.title + ')' : '') + ', trợ lý riêng của ' + ((S.me && S.me.name) || 'người dùng') + ' trên nền tảng Hợp đồng & Bảng kê của ' + ((S.org && S.org.short) || 'công ty') + '. Hôm nay ' + dshow(isoDay(today())) + '.\n'
   + (a.persona ? 'Persona của bạn:\n' + a.persona + '\n' : '')
@@ -4501,7 +4502,7 @@ const dmSys = (a, sk) => sk.text + 'Bạn là ' + a.name + (a.title ? ' (' + a.t
   + 'Agent khác trong công ty: ' + (S.agents.filter((g) => g.status === 'active' && g.id !== a.id).map((g) => agHandle(g) + ' (phụ trách ' + pname(g.owner) + ', ' + (agentUses(g.id).join(', ') || 'chưa gắn') + ')').join('; ') || 'không có') + '\n';
 const DM_SUG = ['Hôm nay tôi có việc gì?', 'Bảng kê nào đang chờ tôi duyệt? Xem giúp và soạn sẵn quyết định', 'Thêm vào skill của bạn quy tắc: …', 'Hỏi cao-agent vì sao bảng kê gần nhất bị trả về'];
 async function dmSend(a, text) {
-  text = String(text || '').trim(); if (!text || S.busy.dm) return;
+  text = String(text || '').trim(); if (S.busy.dm) return; if (!text && (S.att.dm || []).length) text = 'Đọc và phân tích tệp đính kèm, nêu điểm chính và điểm cần kiểm.'; if (!text) return;
   if (!sample) return toast('Trang này chưa được phép gọi Claude. Mở trang trên claude.ai và cho phép khi được hỏi.');
   const key = dmKey(a); const st = await chatLoad(key);
   const att = attTake('dm'); st.msgs.push(Object.assign({ r: 'u', t: text.slice(0, 4000), at: nowISO(), uid: S.me.id }, att.names.length ? { files: att.names, ctx: att.text.slice(0, 30000) } : {}));
