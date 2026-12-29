@@ -517,21 +517,23 @@
       const maps = blocks.map((b) => { const cols = colsOf(b); const L = Object.keys(cols); const k0 = b.source === 'both' ? 'hotel' : b.source;
         const byCol = (n) => L.find((x) => srcCol(cols[x], k0).includes(n) || (b.source === 'both' && srcCol(cols[x], 'flight').includes(n)));
         const am = AMT_COLS.map(byCol).find(Boolean) || null; const tot = AMT_COLS.slice(0, 2).map(byCol).find(Boolean); const fee = tot ? null : byCol('Tổng phí dịch vụ') || null;
-        return { src: b.source, am, fee, no: byCol('Số hóa đơn') || null, who: byCol('Họ và tên Khách') || null, ids: L.filter((x) => srcCol(cols[x], k0).concat(b.source === 'both' ? srcCol(cols[x], 'flight') : []).some((y) => ID_COLS.test(y))),
+        return { src: b.source, am, fee, spec: cols, no: byCol('Số hóa đơn') || null, who: byCol('Họ và tên Khách') || null, ids: L.filter((x) => srcCol(cols[x], k0).concat(b.source === 'both' ? srcCol(cols[x], 'flight') : []).some((y) => ID_COLS.test(y))),
           /* mẫu gộp vé và khách sạn một khối (NAB): cột chữ cố định theo dịch vụ cho biết loại dòng */
           kd: b.source === 'both' ? L.filter((x) => { const q = (cols[x] || {}).byKind; return q && (q.hotel || {}).value && (q.flight || {}).value; }).map((x) => ({ L: x, h: head(cols[x].byKind.hotel.value), f: head(cols[x].byKind.flight.value) }))[0] || null : null }; });
       out.push({ name: sn, ws, R, hr, start, maps, cell, val, head, label, rows: [], kinds: {}, noVal: 0 });
     });
     return out;
   };
-  const scanSheet = (S0, ref, codes) => {
+  const scanSheet = (XLSX, S0, ref, codes) => {
     /* ref: cùng sheet ở bản hệ thống, để lấy tiêu đề cột gốc khi kế toán chèn / xoá cột */
     const dec = (L) => { let n = 0; for (const ch of L) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
     const at = (L) => { if (!L) return -1; const c = dec(L); if (!ref || ref.hr < 0 || S0.hr < 0) return c; const h = ref.head(ref.val(ref.hr, c)); if (!h || S0.head(S0.val(S0.hr, c)) === h) return c; let best = -1; for (let i = S0.R.s.c; i <= S0.R.e.c; i++) if (S0.head(S0.val(S0.hr, i)) === h && (best < 0 || Math.abs(i - c) < Math.abs(best - c))) best = i; return best < 0 ? c : best; };
-    const M = S0.maps.map((m) => ({ src: m.src, am: at(m.am), fee: at(m.fee), no: at(m.no), who: at(m.who), ids: m.ids.map(at), kd: m.kd ? Object.assign({}, m.kd, { c: at(m.kd.L) }) : null }));
+    const M = S0.maps.map((m) => ({ src: m.src, am: at(m.am), fee: at(m.fee), no: at(m.no), who: at(m.who), ids: m.ids.map(at), cols: Object.keys(m.spec).map((x) => ({ c: at(x), s: m.spec[x] })), kd: m.kd ? Object.assign({}, m.kd, { c: at(m.kd.L) }) : null }));
     let exC = -1; if (S0.hr >= 0) for (let c = S0.R.s.c; c <= S0.R.e.c && exC < 0; c++) if (/^(thanh tien |tong )?chua (co |gom )?vat$/.test(S0.head(S0.val(S0.hr, c)))) exC = c;
     /* mẫu để cột tiền là công thức (Bản Việt): nhận theo tiêu đề "Thành tiền" */
     M.forEach((m) => { if (m.am < 0 && S0.hr >= 0) for (let c = S0.R.s.c; c <= S0.R.e.c; c++) if (S0.head(S0.val(S0.hr, c)) === 'thanh tien') { m.am = c; m.byHead = 1; break; } });
+    /* giá trị từng cột của dòng theo tên cột raw (chỉ cột lấy thẳng một cột raw), để biết kế toán sửa ô nào */
+    const fieldsAt = (r, m, k) => { const o = {}; m.cols.forEach(({ c, s }) => { let q = s; if (q && q.byKind) q = q.byKind[k]; if (!q || q.join || q.formula || c < 0) return; let f = q.column; if (f && typeof f === 'object' && !Array.isArray(f)) f = f[k]; if (typeof f !== 'string' || f in o) return; const x = S0.cell(r, c); if (x && x.f && x.v == null) return; let v = x && x.t !== 'z' && x.v != null ? x.v : ''; if (q.type === 'date' && typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); if (d) v = String(d.d).padStart(2, '0') + '/' + String(d.m).padStart(2, '0') + '/' + d.y; } if (v instanceof Date) v = C.dstr(v); if (typeof v === 'string') { v = S0.label(v); const mp = q.map && Object.keys(q.map).find((y) => q.map[y] === v); if (mp) v = mp; } o[f] = v; }); return o; };
     let cur = M[0]; const single = new Set(M.map((m) => m.src)).size === 1 && M[0].src !== 'both'; const K = { flight: { sum: 0, n: 0, ex: 0 }, hotel: { sum: 0, n: 0, ex: 0 } }; let exOk = exC >= 0 && !M.some((m) => m.fee >= 0); let sec = 0; let gr = null;
     const amtAt = (r, c) => { if (c < 0) return null; const x = S0.cell(r, c); if (!x) return null; if (x.f && (x.t === 'z' || x.v == null)) return NaN; return x.t === 'z' || x.v == null || !/\d/.test(String(x.v)) ? null : C.num(x.v); };
     for (let r = S0.hr >= 0 ? S0.hr + 1 : S0.start - 1; r <= S0.R.e.r; r++) {
@@ -545,31 +547,71 @@
       /* dòng chữ ký, ghi chú cuối sheet: không có tiền và không có số thứ tự hay ngày */
       if (a == null && m.ids.filter((c) => S0.label(S0.val(r, c))).length < 2) continue;
       const v = (a || 0) + (f || 0); K[k].sum += v; K[k].n++; sec += v; if (exOk) { const e = amtAt(r, exC); if (e != null && isNaN(e)) exOk = false; else K[k].ex += e || 0; }
-      const no = m.no >= 0 ? S0.label(S0.val(r, m.no)) : ''; S0.rows.push({ k, no, amt: a || 0, who: m.who >= 0 ? S0.label(S0.val(r, m.who)) : '' });
+      const no = m.no >= 0 ? S0.label(S0.val(r, m.no)) : ''; S0.rows.push({ k, v, o: fieldsAt(r, m, k), no, amt: a || 0, who: m.who >= 0 ? S0.label(S0.val(r, m.who)) : '' });
     }
     S0.am = M.some((m) => m.am >= 0); S0.kinds = K; S0.exOk = exOk; S0.hasNo = M.some((m) => m.no >= 0); S0.grand = gr; return S0;
   };
   C.bookTotals = (XLSX, wbK, wbS, tp, T, opt) => {
     const o = opt || {}; const A = C.readBook(XLSX, wbS, tp), B = C.readBook(XLSX, wbK, tp); if (!A.length) return { err: 'Mẫu này không có sheet vé / khách sạn đọc được' };
-    A.forEach((x) => { if (!x.missing) scanSheet(x, null, o.codes); }); B.forEach((x, i) => { if (!x.missing) scanSheet(x, A[i].missing ? null : A[i], o.codes); });
+    A.forEach((x) => { if (!x.missing) scanSheet(XLSX, x, null, o.codes); }); B.forEach((x, i) => { if (!x.missing) scanSheet(XLSX, x, A[i].missing ? null : A[i], o.codes); });
     const warns = []; const res = {}; const rows = []; let ex = 0, exOk = true, rowsOk = true;
     for (const k of ['flight', 'hotel']) {
       const cand = A.map((x, i) => i).filter((i) => !A[i].missing && A[i].maps.some((m) => m.src === k || m.src === 'both')); const mapped = cand.filter((i) => A[i].maps.some((m) => m.am)); const has = mapped.length ? mapped : cand.filter((i) => A[i].am && (B[i].missing || B[i].am)); const sys = (T && T[k]) || 0; const sA = (i) => A[i].kinds[k].sum;
       if (!has.length && sys && A.some((x) => !x.missing && x.maps.some((m) => m.src === k || m.src === 'both'))) return { err: 'Không nhận được cột thành tiền của ' + (k === 'flight' ? 'vé máy bay' : 'khách sạn') + ' trong mẫu' };
       if (!has.length) { /* mẫu của khách không có sheet dịch vụ này: giữ số hệ thống */ res[k] = sys; res[k + 'N'] = (T && T[k + 'N']) || 0; if (sys) exOk = false; continue; }
       const all = has.reduce((a, i) => a + sA(i), 0); const one = has.find((i) => Math.abs(sA(i) - sys) < 1);
-      let use, base = 0; /* bản hệ thống có cột tiền là công thức chưa tính: lấy thẳng số trên file kế toán */ if (has.some((i) => A[i].noVal)) use = has; else if (one != null) use = [one]; else if (Math.abs(all - sys) < 1) use = has; else { use = [has.slice().sort((a, b) => sA(b) - sA(a))[0]]; base = sys - sA(use[0]); }
+      const parts = o.parts || {}; let use; /* bản hệ thống có cột tiền là công thức chưa tính: lấy thẳng số trên file kế toán */ if (has.some((i) => A[i].noVal)) use = has; else if (one != null) use = [one]; else if (Math.abs(all - sys) < 1) use = has; else use = [has.slice().sort((a, b) => sA(b) - sA(a))[0]]; /* file hệ thống không đủ tổng: vẫn lấy đúng số trên file kế toán, không cộng bù */
       const bad = use.find((i) => B[i].missing); if (bad != null) return { err: 'File tải lên không có sheet "' + A[bad].name + '"' };
       const nv = use.find((i) => B[i].noVal); if (nv != null) return { err: 'Sheet "' + B[nv].name + '" có ' + B[nv].noVal + ' ô tiền là công thức chưa có kết quả: mở file bằng Excel, lưu lại rồi tải lên' };
       if (use.reduce((a, i) => a + A[i].kinds[k].n, 0) && !use.reduce((a, i) => a + B[i].kinds[k].n, 0) && sys) { const other = use.some((i) => B[i].rows.length); if (!other) return { err: 'Không đọc được dòng nào ở sheet "' + B[use[0]].name + '"' }; }
-      res[k] = Math.round(use.reduce((a, i) => a + B[i].kinds[k].sum, 0) + base); res[k + 'N'] = use.reduce((a, i) => a + B[i].kinds[k].n, 0);
-      use.forEach((i) => { ex += B[i].kinds[k].ex; if (!B[i].exOk || base) exOk = false; if (!B[i].hasNo) rowsOk = false; rows.push(...B[i].rows.filter((r) => r.k === k));
+      res[k] = Math.round(use.reduce((a, i) => a + B[i].kinds[k].sum, 0)); parts[k] = { a: use.some((i) => A[i].noVal) ? null : use.flatMap((i) => A[i].rows.filter((x) => x.k === k)), b: use.flatMap((i) => B[i].rows.filter((x) => x.k === k)) }; res[k + 'N'] = use.reduce((a, i) => a + B[i].kinds[k].n, 0);
+      use.forEach((i) => { ex += B[i].kinds[k].ex; if (!B[i].exOk) exOk = false; if (!B[i].hasNo) rowsOk = false; rows.push(...B[i].rows.filter((r) => r.k === k));
         const g = B[i].grand; if (g && !warns.some((w) => w.sheet === B[i].name) && Math.abs(g.v - g.all) >= 1 && Math.abs(g.v - g.sec) >= 1) warns.push({ sheet: B[i].name, why: 'Sheet "' + B[i].name + '": dòng Tổng ghi ' + Math.round(g.v).toLocaleString('vi-VN') + ' đ, cộng các dòng ra ' + Math.round(g.all).toLocaleString('vi-VN') + ' đ (công thức tổng có thể chưa phủ hết dòng thêm)' }); });
       /* sheet tách (theo pháp nhân, theo nhóm): cộng lại phải bằng sheet tổng */
       const rest = has.filter((i) => !use.includes(i)); if (one != null && !A[one].noVal && rest.length && Math.abs(rest.reduce((a, i) => a + sA(i), 0) - sys) < 1) { const sp = Math.round(rest.reduce((a, i) => a + (B[i].missing ? 0 : B[i].kinds[k].sum), 0)); if (Math.abs(sp - res[k]) >= 1) warns.push({ why: (k === 'flight' ? 'Vé máy bay' : 'Khách sạn') + ': sheet "' + B[one].name + '" ra ' + res[k].toLocaleString('vi-VN') + ' đ, các sheet ' + rest.map((i) => '"' + A[i].name.trim() + '"').join(', ') + ' cộng lại ra ' + sp.toLocaleString('vi-VN') + ' đ, lệch ' + (sp - res[k]).toLocaleString('vi-VN') + ' đ' }); }
     }
     const total = res.flight + res.hotel; ex = Math.round(ex); const okEx = exOk && total > 0 && ex <= total + 1 && ex >= total / 1.12; const sp = C.split(total, o.vat || 8);
     return { flight: res.flight, hotel: res.hotel, total, flightN: res.flightN, hotelN: res.hotelN, ex: okEx ? ex : sp.ex, vat: total - (okEx ? ex : sp.ex), warns: warns.map((w) => w.why), rows: rowsOk ? rows.map((r) => [r.k === 'flight' ? 'f' : 'h', r.no, r.amt, r.who]) : null };
+  };
+  /* so từng dòng: file hệ thống (a) với file kế toán (b), quy về dòng gốc của bảng kê (L.fullF / fullH) để P&L, phí, chiết khấu, chi tiết tính theo file kế toán.
+     Trả { set: {id: {t, f}}, add: [{k, t, f, x}], del: {id: 's' dòng file hệ thống cũng không có | 'k' kế toán bỏ} }. Số tiền t là Tổng thành tiền mới của dòng (tuyệt đối). */
+  const CODE_F = ['Số vé', 'Mã giao dịch (Chiều đi)', 'Mã giao dịch'];
+  const pairUp = (X, Y, keys) => { const m = new Map(); const used = new Set(); keys.forEach((kf) => { const q = {}; Y.forEach((y, j) => { if (used.has(j)) return; const s = kf(y); if (s) (q[s] = q[s] || []).push(j); }); X.forEach((x, i) => { if (m.has(i)) return; const s = kf(x); if (s && q[s] && q[s].length) { const j = q[s].shift(); used.add(j); m.set(i, j); } }); }); return { m, used }; };
+  C.bookOps = (parts, L) => {
+    const set = {}, add = [], del = {}; const str = (v) => norm(String(v == null ? '' : v)); const TT = 'Tổng thành tiền';
+    [['flight', 'f', 'fullF', 'flights', 'exF', C.FI], ['hotel', 'h', 'fullH', 'hotels', 'exH', C.HI]].forEach(([kind, pre, fk, ak, xk, I]) => {
+      const P = parts[kind]; if (!P) return; const ex = L.ex || {}; const src = P.a && P.a.length ? P.a : P.b; const has = (f) => src.some((r) => f in r.o); const cf = CODE_F.filter(has); const cx = ['Họ và tên Khách', 'Ngày giao dịch', 'Ngày checkin/Ngày đi', 'Ngày checkout/Ngày về', 'Ghi chú', 'Số hóa đơn', 'Trip ID', 'Tên dịch vụ (Hành trình)', 'Tên khách sạn'].filter(has); const amf = AMT_COLS.find(has);
+      const R = (L[fk] || []).map((o, i) => { const t = C.num(L[ak][i][I[TT]]); return { i, o, t, amt: amf && o[amf] != null && o[amf] !== '' ? C.num(o[amf]) : t }; }).filter((x) => !ex[pre + x.i]);
+      const code = (r) => { const c = cf.map((f) => str(r.o[f])); return c.some(Boolean) ? c.join('|') : ''; }; const pnr = (r) => str(r.o['Mã giao dịch (Chiều đi)'] || r.o['Mã giao dịch'] || ''); const who = (r) => str(r.o['Họ và tên Khách']); const am = (r) => Math.round(r.amt);
+      const K = [(r) => code(r) + '|' + am(r) + '|' + cx.map((f) => str(r.o[f])).join('|'), (r) => code(r) && code(r) + '|' + who(r) + '|' + am(r) + '|' + str(r.o['Ghi chú']), (r) => code(r) && code(r) + '|' + who(r) + '|' + am(r), (r) => code(r) && who(r) && code(r) + '|' + who(r) + '|' + str(r.o['Ghi chú']), (r) => code(r) && who(r) && code(r) + '|' + who(r), (r) => code(r) && code(r) + '|' + am(r), (r) => who(r) && am(r) && who(r) + '|' + am(r) + '|' + str(r.o['Ngày giao dịch'])]; const Kc = K.concat([(r) => code(r)]);
+      const own = {}; const nC = {}; /* dòng của file (a) → các dòng gốc */
+      const put = (ids, b, d) => { const x = R[ids[0]]; const f = {}; if (d) Object.keys(b.o).forEach((c) => { if (!(c in d.o) || AMT_COLS.includes(c) || c === TT || c === 'STT') return; const p = d.o[c], q = b.o[c]; if (String(p) !== String(q) && !(p !== '' && q !== '' && !isNaN(p) && !isNaN(q) && Math.abs(p - q) < 0.005)) f[c] = q; }); const t = d ? x.t + (b.v - d.v) : b.v - ids.slice(1).reduce((s, j) => s + R[j].t, 0); if (Math.abs(t - x.t) >= 0.5 || Object.keys(f).length) set[pre + x.i] = { t: Math.round(t * 100) / 100, f }; };
+      let leftL, leftB;
+      if (P.a) {
+        const q = pairUp(P.a, R, Kc); q.m.forEach((j, i) => { own[i] = [j]; }); leftL = R.map((x, j) => j).filter((j) => !q.used.has(j));
+        /* mẫu gộp nhiều dòng gốc thành một dòng: gắn vào dòng cùng mã khi cộng đủ tiền */
+        const g = {}; leftL.forEach((j) => { const c = pnr(R[j]); (g[c] = g[c] || []).push(j); }); Object.keys(g).forEach((c) => { const s = g[c].reduce((a, j) => a + R[j].amt, 0); const i = P.a.findIndex((r, n) => own[n] && c && pnr(r) === c && (Math.abs(s) < 1 || Math.abs(r.amt - R[own[n][0]].amt - s) < 1)); if (i >= 0) { own[i] = own[i].concat(g[c]); leftL = leftL.filter((j) => !g[c].includes(j)); } else if (Math.abs(s) < 1) { nC[c] = 1; leftL = leftL.filter((j) => !g[c].includes(j)); } });
+        const z = pairUp(P.b, P.a, Kc); const kept = new Set(); leftB = []; P.b.forEach((b, i) => { const j = z.m.get(i); if (j == null || !own[j]) { leftB.push(b); return; } kept.add(j); put(own[j], b, P.a[j]); });
+        Object.keys(own).forEach((j) => { if (!kept.has(+j)) own[j].forEach((x) => { del[pre + R[x].i] = 'k'; }); });
+      } else { leftL = R.map((x, j) => j); leftB = P.b.slice(); }
+      /* dòng gốc không có trên file hệ thống nhưng kế toán đã tự thêm vào file */
+      const L2 = leftL.map((j) => R[j]); const y = pairUp(leftB, L2, Kc); leftB.forEach((b, i) => { const j = y.m.get(i); if (j != null) { put([leftL[j]], b, null); return; }
+        const X = (L[xk] || []).map((o, n) => ({ o, n, amt: C.num(o[amf] != null ? o[amf] : o[TT]) })); const e = code(b) ? X.find((x) => code(x) === code(b) && who(x) === who(b)) : null; const f = {}; Object.keys(b.o).forEach((c) => { if (c !== 'STT' && !AMT_COLS.includes(c) && b.o[c] !== '') f[c] = b.o[c]; }); add.push({ k: pre, t: b.v, f, x: e ? e.n : null }); });
+      leftL.forEach((j, n) => { if (!y.used.has(n)) del[pre + R[j].i] = P.a ? 's' : 'k'; });
+    });
+    return { set, add, del };
+  };
+  /* áp thay đổi của kế toán lên dòng gốc: tiền dịch vụ, chưa VAT, VAT, sau chiết khấu đi theo tổng mới */
+  C.applyOps = (L, ops, vat) => {
+    const c1 = (a) => (a || []).map((x) => (Array.isArray(x) ? x.slice() : Object.assign({}, x))); const L2 = Object.assign({}, L, { flights: c1(L.flights), hotels: c1(L.hotels), fullF: c1(L.fullF), fullH: c1(L.fullH), mfAdd: {}, mfSet: ops.set || {} }); const TT = 'Tổng thành tiền';
+    const upd = (o, arr, I, t, f, t0) => { const n = (x) => (o[x] == null || o[x] === '' ? null : C.num(o[x])); const w = (x, v) => { o[x] = v; if (I[x] != null) arr[I[x]] = v; }; const d = t - t0; const fee0 = n('Tổng phí dịch vụ') || 0; const fee1 = 'Tổng phí dịch vụ' in f ? C.num(f['Tổng phí dịch vụ']) : fee0;
+      Object.keys(f).forEach((x) => w(x, f[x])); const db = d - (fee1 - fee0);
+      if (db) { const z0 = n('Thành tiền (đã VAT)') != null ? n('Thành tiền (đã VAT)') : n('Thành tiền'); const x0 = n('Thành tiền chưa VAT'); ['Thành tiền', 'Thành tiền (đã VAT)'].forEach((x) => { if (n(x) != null) w(x, n(x) + db); }); if (z0 != null && !('Thành tiền chưa VAT' in f)) { const z1 = z0 + db; const x1 = Math.round(z1 / (x0 && z0 ? z0 / x0 : 1 + vat / 100)); w('Thành tiền chưa VAT', x1); if (!('VAT' in f)) w('VAT', z1 - x1); } }
+      if (fee1 !== fee0 && !('Phí dịch vụ chưa VAT' in f)) { const e = Math.round(fee1 / (1 + vat / 100)); w('Phí dịch vụ chưa VAT', e); w('VAT phí dịch vụ', fee1 - e); }
+      if (d) { ['Tổng sau chiết khấu', 'Tổng thành tiền bảng kê'].forEach((x) => { if (n(x) != null) w(x, n(x) + d); }); o[TT] = (n(TT) != null ? n(TT) : t0) + d; } arr[I[TT]] = t; };
+    Object.keys(ops.set || {}).forEach((id) => { const f = id[0] === 'f'; const i = +id.slice(1); const o = (f ? L2.fullF : L2.fullH)[i], a = (f ? L2.flights : L2.hotels)[i]; if (!o || !a) return; const I = f ? C.FI : C.HI; upd(o, a, I, ops.set[id].t, ops.set[id].f || {}, C.num(a[I[TT]])); });
+    (ops.add || []).forEach((x) => { const f = x.k === 'f'; const I = f ? C.FI : C.HI; const cols = f ? C.FLIGHT_COLS : C.HOTEL_COLS; const xr = x.x != null ? ((f ? L.exF : L.exH) || [])[x.x] : null; const o = xr ? Object.assign({}, xr) : { 'Thành tiền': 0, 'Tổng thành tiền': 0, 'Tổng phí dịch vụ': 0 }; if (!f && !xr) o['Thành tiền (đã VAT)'] = 0; delete o.__lyDo; if (!xr && x.f['Nội địa/Quốc tế'] == null) o['Nội địa/Quốc tế'] = 'Nội địa'; const a = cols.map((c) => (o[c] == null ? '' : o[c])); upd(o, a, I, x.t, x.f || {}, C.num(o[TT])); (f ? L2.fullF : L2.fullH).push(o); (f ? L2.flights : L2.hotels).push(a); L2.mfAdd[x.k + ((f ? L2.flights : L2.hotels).length - 1)] = 1; });
+    return L2;
   };
   if (typeof module !== 'undefined') module.exports = C; else root.Core = C;
 })(typeof self !== 'undefined' ? self : this);
