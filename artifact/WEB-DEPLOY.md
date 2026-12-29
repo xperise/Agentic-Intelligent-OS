@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-29 — **Số tiền ở các ô chỉ số không còn bị cắt khi mở khung chat**: `index.html` `.kpi{min-width:0}`, `.kpi b` cỡ chữ co theo màn hình (17–26px), số dài (≥ 11 ký tự) dùng `.long` (15–22px), xuống dòng khi vẫn thiếu chỗ.
 - 2026-12-29 — **Sửa ô chat bị ép nhỏ khi đính kèm ảnh / tệp**: dòng tên tệp đính kèm (`attBar`) thành dòng riêng phía trên (`flex-basis:100%; order:-1`), `.chatfoot` cho xuống dòng (`flex-wrap:wrap`); ô gõ chữ giữ đủ rộng.
 - 2026-12-29 — **Chat gửi được file không cần gõ chữ; sửa hẳn "Skill quá lớn"** (bộ skill 2027-03-08): `chatSend` / `dmSend` cho gửi khi chỉ có tệp đính kèm (câu mặc định "Đọc và phân tích tệp đính kèm…"); `attTake` thêm dòng dặn agent tệp đã đọc sẵn ngay trong tin nhắn; `attRead` Excel đọc tới 8 sheet đang hiện, bỏ dòng trống, chia đều khoảng 28.000 ký tự, ghi rõ phần bị cắt. `skTrim` dùng chung cho `skBig` (kiểm trước) và `skOffload` (lưu): tách tài liệu dài, lược phiên bản cũ nhất, giữ 10 đề xuất đã xử lý; thử skill 12 phiên bản + 12 đề xuất 488 KB → 237 KB, lưu được.
 - 2026-12-28 — **Tổng quan CEO: bấm Doanh thu / Lãi / Biên dẫn tới P&L chi tiết; dòng khách chung phòng không còn "chưa có giá vốn"** (bộ skill 2027-03-07): `ceo-pl` mở chi tiết nghiệp vụ và cuộn tới `#pl-st-<id>`; `plFromSt.costOf`: dòng khách sạn không có tiền và không có giá vốn (khách thứ hai trong phòng) tính giá vốn 0. NAB T12: 15 dòng như vậy, trước bị đếm "chưa có giá vốn".
