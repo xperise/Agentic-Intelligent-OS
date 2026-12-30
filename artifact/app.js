@@ -162,6 +162,7 @@ const pnum = (ct) => { const p = {}; const P = (ct && ct.params) || {}; ctList(c
 const linesKey = (sid) => sid;
 
 async function start() {
+  window.hdbkBoot = 1; // index.html dựa vào cờ này để báo khi app.js không chạy được
   render();
   try { [db, user, sample, assets, downloads] = await Promise.all(['db', 'user', 'sample', 'assets', 'downloads'].map((n) => window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : null)); } catch (e) { /* trang vẫn chạy ở chế độ chỉ xem */ }
   if (user) { try { S.me = await user.me(); S.realOwner = !!(await user.isOwner()); S.owner = S.realOwner; } catch (e) { S.me = null; } }
@@ -1332,7 +1333,7 @@ const mfInfo = (s) => { const mf = s && s.manualFile; const m2 = mf && mf.assetI
 const mfTotals = (s) => { const m = mfInfo(s); return m && !m.err && m.total != null ? { flight: m.flight, hotel: m.hotel, total: m.total, flightN: m.flightN, hotelN: m.hotelN, ex: m.ex, vat: m.vat } : null; };
 const mfRowsOf = (s) => { const m = mfInfo(s); if (!m || m.err || !m.rows) return null; try { return typeof m.rows === 'string' ? JSON.parse(m.rows) : m.rows; } catch (e) { return null; } };
 /* file tải lên có phải của khách này không: MST ở phần đầu các sheet không trùng MST nào trên bản hệ thống dựng thì là file của khách khác */
-const headMst = (buf) => { const out = new Set(); const wb = XLSX.read(buf, { type: 'array', sheetRows: 14 }); wb.SheetNames.forEach((n) => { const ws = wb.Sheets[n]; Object.keys(ws).forEach((k) => { if (k[0] === '!' || +k.replace(/\D/g, '') > 13) return; const row = +k.replace(/\D/g, ''); const lab = Object.keys(ws).some((j) => j[0] !== '!' && +j.replace(/\D/g, '') === row && /mã số thuế|tax code|mst/i.test(String((ws[j] || {}).v || ''))); if (lab) (String(ws[k].v == null ? '' : ws[k].v).match(/(?<!\d)\d{10}(?!\d)/g) || []).forEach((m) => out.add(m)); }); }); out.delete('0317855759'); return out; };
+const headMst = (buf) => { const out = new Set(); const wb = XLSX.read(buf, { type: 'array', sheetRows: 14 }); wb.SheetNames.forEach((n) => { const ws = wb.Sheets[n]; Object.keys(ws).forEach((k) => { if (k[0] === '!' || +k.replace(/\D/g, '') > 13) return; const row = +k.replace(/\D/g, ''); const lab = Object.keys(ws).some((j) => j[0] !== '!' && +j.replace(/\D/g, '') === row && /mã số thuế|tax code|mst/i.test(String((ws[j] || {}).v || ''))); if (lab) (String(ws[k].v == null ? '' : ws[k].v).match(/\d+/g) || []).filter((m) => m.length === 10).forEach((m) => out.add(m)); }); }); out.delete('0317855759'); return out; };
 function mfForeign(s, buf) {
   try { const own = String((((ctOf(s.contract) || {}).params || {}).mst || {}).v || '').replace(/\D/g, '').slice(0, 10); const a = headMst(buf); if (!own || !a.size || a.has(own)) return null;
     const m = [...a][0]; const c = S.cts.find((x) => String(((x.params || {}).mst || {}).v || '').replace(/\D/g, '').slice(0, 10) === m); return { mst: m, name: c ? ctName(c) : '', own }; } catch (e) { return null; }

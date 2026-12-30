@@ -244,6 +244,18 @@ tr.click:focus-visible{outline:2px solid var(--color-action-theme-primary);outli
 </div>
 <nav id="mbar" aria-label="Điều hướng nhanh"></nav><button type="button" id="mshade" data-a="mnav" data-v="0" aria-label="Đóng menu"></button>
 <div id="layer"></div>
+<script>
+/* app.js không chạy được (trình duyệt quá cũ, tải thiếu file): báo rõ thay vì đứng mãi ở "Đang tải dữ liệu…" */
+(function () {
+  var first = '';
+  window.addEventListener('error', function (e) { if (!first) { var t = e.target; first = t && t.src ? 'không tải được ' + t.src.split('/').pop() : (e.message || 'lỗi') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''); } }, true);
+  window.addEventListener('load', function () { setTimeout(function () {
+    if (window.hdbkBoot) return; var v = document.getElementById('view'); if (!v) return;
+    v.innerHTML = '<div class="alert err"><b>Trang chưa chạy được trên trình duyệt này.</b><br>Tải lại trang. Nếu vẫn vậy, cập nhật iOS / trình duyệt lên bản mới rồi thử lại, và chụp màn hình này gửi quản trị.<br><small></small></div>';
+    v.querySelector('small').textContent = 'Lỗi: ' + (first || 'không rõ') + ' · ' + navigator.userAgent;
+  }, 1500); });
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="core.js"></script>
