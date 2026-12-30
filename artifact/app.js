@@ -59,6 +59,7 @@ const CT_TONE = { new: '', extracting: 'ai', draft: '', submitted: 'info', retur
 
 /* ================= tiện ích giao diện ================= */
 const IC = {
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   pin: '<path d="M12 17v4"/><path d="M8 3h8l-1 6 3 4H6l3-4z"/>',
   clip: '<path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5"/>',
@@ -87,6 +88,8 @@ const IC = {
 const ic = (n, cls) => '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>';
 
 const toast = (m) => { const l = $('#layer'); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; l.appendChild(t); setTimeout(() => t.remove(), 3600); };
+/* màn hẹp (điện thoại): cùng ngưỡng với mobile.css */
+const isMob = () => !!(window.matchMedia && window.matchMedia('(max-width:760px)').matches);
 const modal = (html, onAct) => {
   const l = $('#layer'); const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>';
@@ -94,8 +97,8 @@ const modal = (html, onAct) => {
   const close = () => { m.remove(); document.removeEventListener('keydown', key); };
   const key = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', key);
-  m.addEventListener('click', (e) => { if (e.target === m) return close(); const b = e.target.closest('[data-m]'); if (!b) return; if (b.dataset.m === 'close') return close(); onAct && onAct(b.dataset.m, m, close); });
-  const f = m.querySelector('input,textarea,select,button'); f && f.focus();
+  m.addEventListener('click', (e) => { if (e.target === m) return close(); const b = e.target.closest('[data-m]'); if (!b) return; if (b.dataset.m === 'close') return close(); onAct && onAct(b.dataset.m, m, close, b); });
+  const f = m.querySelector(isMob() ? 'button' : 'input,textarea,select,button'); f && f.focus({ preventScroll: true }); // điện thoại: không tự bật bàn phím
   return close;
 };
 const ask = (title, label, opt) => new Promise((res) => {
@@ -227,7 +230,7 @@ let rq = 0;
 function schedule() { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; render(); }); }
 /* đổi tab trong cùng một bảng kê / workflow / hợp đồng / agent: giữ chỗ đang xem; sang trang khác mới cuộn lên đầu */
 let lastPage = (location.hash || '#home').slice(1).split('-').slice(0, 2).join('-');
-window.addEventListener('hashchange', () => { const pg = (location.hash || '#home').slice(1).split('-').slice(0, 2).join('-'); const same = pg === lastPage && /^(st|wf|ct|agent|skill|setup|mlx)-/.test(pg); lastPage = pg; const y = window.scrollY; render(); if (same) window.scrollTo(0, y); else window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { mnav(0); const pg = (location.hash || '#home').slice(1).split('-').slice(0, 2).join('-'); const same = pg === lastPage && /^(st|wf|ct|agent|skill|setup|mlx)-/.test(pg); lastPage = pg; const y = window.scrollY; render(); if (same) window.scrollTo(0, y); else window.scrollTo(0, 0); });
 const route = () => (location.hash || '#home').slice(1).split('-');
 
 function render() {
@@ -323,8 +326,8 @@ function pvOpen() {
     + '<span class="eyebrow pvsec" style="padding:10px 8px 4px">Người cụ thể</span>'
     + (ppl.map((o) => item('data-k="user" data-v="' + esc(o.uid) + '" data-e="' + esc(o.email) + '"', avatar(o.uid, 'sm') + ' ' + esc(o.name), o.roles.join('; '), S.asUid === o.uid, o.name + ' ' + o.email + ' ' + o.roles.join(' '))).join('') || '<span class="small muted" style="padding:4px 8px">Chưa có thành viên nào khác trong workflow.</span>')
     + '</div><div class="row"><button class="btn" data-m="close">Đóng</button></div>',
-  (a, m, close) => { if (a !== 'pick') return; const b = m.querySelector('[data-m=pick]:focus') || document.activeElement; const k = b && b.dataset.k; if (!k) return; close(); pvSet(k, b.dataset.v, b.dataset.e); });
-  setTimeout(() => { const q = $('#pv-q'); if (!q) return; q.focus(); q.oninput = () => { const v = C.norm(q.value || ''); document.querySelectorAll('#pv-list .pvopt').forEach((x) => { x.hidden = !!v && !x.dataset.s.includes(v); }); document.querySelectorAll('#pv-list .pvsec').forEach((x) => { x.hidden = !!v; }); }; }, 0);
+  (a, m, close, b) => { if (a !== 'pick') return; const k = b && b.dataset.k; if (!k) return; close(); pvSet(k, b.dataset.v, b.dataset.e); });
+  setTimeout(() => { const q = $('#pv-q'); if (!q) return; if (!isMob()) q.focus(); q.oninput = () => { const v = C.norm(q.value || ''); document.querySelectorAll('#pv-list .pvopt').forEach((x) => { x.hidden = !!v && !x.dataset.s.includes(v); }); document.querySelectorAll('#pv-list .pvsec').forEach((x) => { x.hidden = !!v; }); }; }, 0);
 };
 function pvSet(k, v, e) {
   if (k === 'user') { S.asUid = v; S.asEmail = e || ''; visApply(); const r = myRoles(); S.acting = r.find((x) => x !== 'admin') || r[0] || null; }
@@ -343,7 +346,7 @@ function renderSide() {
   const nTask = tasks().length;
   const opts = roles.map((r) => '<option value="' + r + '"' + (S.acting === r ? ' selected' : '') + '>' + esc(RNAME[r]) + '</option>').join('');
   const anyAdmin = pvCan(); const o = S.org || {};
-  const mini = !!S.sideMin; const app = $('#app'); if (app) app.classList.toggle('mini', mini);
+  const mini = !!S.sideMin && !isMob(); const app = $('#app'); if (app) app.classList.toggle('mini', mini);
   const tg = '<button type="button" class="sidetg" data-a="side-tg" aria-expanded="' + (!mini) + '" aria-controls="side" title="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '" aria-label="' + (mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>' + (mini ? '<path d="m13 10 2 2-2 2"/>' : '<path d="m16 10-2 2 2 2"/>') + '</svg></button>';
   $('#side').innerHTML = '<div class="logo"><img src="img/xperise-logo.png" alt="xperise" style="height:28px;width:auto;display:block">' + tg + '</div>'
     + '<nav class="navl" aria-label="Điều hướng chính">' + snav().map(([h, i, l]) => '<a class="nav' + (cur === h ? ' on' : '') + '" href="' + h + '"' + (mini ? ' title="' + esc(l) + '" aria-label="' + esc(l) + '"' : '') + '>' + ic(i) + '<span style="flex:1">' + l + '</span>' + (h === '#chat' && (nTask + unreadN()) ? '<span class="n">' + (nTask + unreadN()) + '</span>' : '') + '</a>').join('') + '</nav>'
@@ -351,7 +354,14 @@ function renderSide() {
     + (anyAdmin ? pvSwitch() : mlxCs() ? '' : roles.length ? '<label class="rolesw">Đang làm với vai trò<select id="actsel" aria-label="Vai trò đang làm">' + opts + '</select>' + (S.pv ? '<span>Đang xem y như người giữ vai trò ' + esc(RNAME[S.acting] || '') + ' thấy; thao tác vẫn ghi đúng tên bạn.</span><button type="button" class="lnk small" data-a="pv-exit" style="align-self:flex-start">Về giao diện Người thiết lập</button>' : anyAdmin ? '<span>Chọn vai trò khác để xem và làm y như người giữ vai trò đó.</span>' : '') + '</label>' : '')
     + (S.me ? '<div class="who">' + avatar(S.me.id) + '<span><b>' + esc(S.me.name || 'Bạn') + '</b><small>' + (S.asUid ? 'đang xem như ' + esc(pname(S.asUid)) : S.pv ? esc(RNAME[S.acting] || '') + ' · đang đóng vai' : anyAdmin ? 'Quản trị tổ chức' : mlxCs() ? 'CS' : esc(roles.map((r) => RNAME[r]).join(', '))) + '</small></span></div>' : '<div class="who muted">Chưa đăng nhập</div>')
     + '</div>';
+  /* điện thoại: thanh dưới đáy gồm 4 mục chính, còn lại (vai trò, tài khoản, mục khác) trong Menu */
+  const mb = $('#mbar'); if (mb) { const four = ['#home', '#chat', '#workflows', '#dataroom'].map((h) => snav().find((x) => x[0] === h)).filter(Boolean); const n = nTask + unreadN(); const inMenu = !four.some((x) => x[0] === cur);
+    mb.innerHTML = four.map(([h, i, l]) => '<a href="' + h + '" class="' + (cur === h ? 'on' : '') + '"' + (cur === h ? ' aria-current="page"' : '') + '>' + ic(i) + '<span>' + l + '</span>' + (h === '#chat' && n ? '<span class="n">' + n + '</span>' : '') + '</a>').join('') + '<button type="button" data-a="mnav" data-v="1" class="' + (inMenu ? 'on' : '') + '" aria-controls="side" aria-expanded="' + document.body.classList.contains('mnav') + '">' + ic('menu') + '<span>Menu</span></button>'; }
 }
+const mnav = (on) => { document.body.classList.toggle('mnav', !!on); const b = $('#mbar button'); if (b) b.setAttribute('aria-expanded', String(!!on)); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') mnav(0); });
+/* chạm một mục trong menu thì đóng menu, kể cả khi đang ở đúng trang đó */
+document.addEventListener('click', (e) => { if (document.body.classList.contains('mnav') && e.target.closest('#side a, #side [data-a]')) mnav(0); });
 
 /* ================= việc của tôi ================= */
 function tasks() {
@@ -601,8 +611,8 @@ function vWf(id, tab) {
         + '<div class="row" style="gap:8px"><a class="btn pri" href="#st-' + s.id + '">' + cta + '</a>' + (s.status === 'sent' || s.status === 'disputed' ? '<a class="btn" href="#st-' + s.id + '-gui">Gửi khách & phản hồi</a>' : '') + '</div></aside>';
     }
     body = '<div class="row" style="align-items:flex-end"><div class="col" style="gap:2px"><h2 style="margin:0">Bảng kê theo khách</h2><span class="small muted">' + (isCeoView(wf) ? 'Chỉ các bảng kê đã tới bước CEO: đang chờ duyệt, đã duyệt hoặc đã trả về.' : 'Mỗi bảng kê của mỗi khách là một dòng: đang chạy tới đâu, ai đang giữ, đã gửi chưa, khách phản hồi gì.') + '</span></div>' + (acts(wf, 'ketoan') && wf.status === 'active' ? '<a class="btn pri sp" href="#stnew-' + id + '">' + ic('plus', 's') + 'Tạo bảng kê</a>' : '') + '</div>'
-      + '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">' + kp.map(([k, l, n, sub]) => '<button type="button" class="kpi' + (f === k ? ' on' : '') + '" data-a="bk-f" data-v="' + k + '" aria-pressed="' + (f === k) + '"><span class="small muted">' + l + '</span><b>' + n + '</b><span class="small muted">' + sub + '</span></button>').join('') + '</div>'
-      + '<section class="card" aria-label="Bộ lọc" style="gap:12px;padding:14px 16px"><div style="display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:12px;align-items:end"><label class="f">Tìm khách hoặc số hợp đồng<input type="search" id="bk-q" data-lq="bk" placeholder="VCB, 216.2.0.2026…" value="' + esc(D['bk-q'] || '') + '"></label>'
+      + '<div class="mhide" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">' + kp.map(([k, l, n, sub]) => '<button type="button" class="kpi' + (f === k ? ' on' : '') + '" data-a="bk-f" data-v="' + k + '" aria-pressed="' + (f === k) + '"><span class="small muted">' + l + '</span><b>' + n + '</b><span class="small muted">' + sub + '</span></button>').join('') + '</div>'
+      + '<section class="card" aria-label="Bộ lọc" style="gap:12px;padding:14px 16px"><div class="mfil" style="display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:12px;align-items:end"><label class="f">Tìm khách hoặc số hợp đồng<input type="search" id="bk-q" data-lq="bk" placeholder="VCB, 216.2.0.2026…" value="' + esc(D['bk-q'] || '') + '"></label>'
       + '<label class="f">Kỳ<select data-dk="bk-ky"><option value="all">Mọi kỳ</option>' + kys.map((k) => '<option' + (ky === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>'
       + '<label class="f">Đang ở<select data-dk="bk-who"><option value="all">Mọi nơi</option>' + whs.map((k) => '<option value="' + k + '"' + (wh === k ? ' selected' : '') + '>' + esc(atName(k)) + '</option>').join('') + '</select></label></div>'
       + '<div class="row" style="gap:8px;flex-wrap:wrap"><span class="small muted">Trạng thái</span><div class="pill-btns">' + chips.map(([k, l]) => '<button data-a="bk-f" data-v="' + k + '" class="' + (f === k ? 'on' : '') + '" aria-pressed="' + (f === k) + '">' + l + ' <span style="opacity:.7">' + base.filter((s) => k === 'all' || g(s) === k).length + '</span></button>').join('') + '</div>'
@@ -1931,7 +1941,7 @@ function stSend(s, X) {
     + ((s.sents || []).length ? '<details><summary class="small" style="cursor:pointer">' + s.sents.length + ' lần gửi trước</summary><ul class="small muted" style="margin:4px 0 0;padding-left:18px">' + s.sents.map((x) => '<li>' + tshow(x.at) + ' · ' + esc(pname(x.by)) + ' · tới ' + esc(x.to || 'không ghi email') + (x.cc ? ' · CC ' + esc(x.cc) : '') + '</li>').join('') + '</ul></details>' : '')
     + (canResend(s, wf) ? '<div class="row"><button class="btn' + (rs ? '' : ' pri') + '" data-a="st-resend" data-id="' + id + '">' + (rs ? 'Đóng, không gửi lại' : ic('mail', 's') + 'Đổi email khách và gửi lại') + '</button><span class="small muted" style="flex:1">Dùng khi gửi nhầm email hoặc mới gửi thử. Vẫn file đã duyệt, không cần duyệt lại; hạn phản hồi tính lại từ lần gửi mới.</span></div>' : '');
   else if (s.status === 'zero') status = '<div class="alert ok small">' + ic('check', 's') + ' Kỳ này 0 đ, Kế toán đã xác nhận: không gửi khách.</div>';
-  else if (!ready) status = '<div class="alert warn small">' + ic('info', 's') + ' Chưa gửi được: bảng kê ' + esc(ST_NAME[s.status] || s.status || '') + '. Gửi khách mở khi đã duyệt đủ chuỗi. Bây giờ có thể xem trước email và chuẩn bị người nhận.</div>';
+  else if (!ready) status = '<div class="alert warn small">' + ic('info', 's') + ' Chưa gửi được, bảng kê đang ở: ' + esc(stName(s)) + '. Gửi khách mở khi đã duyệt đủ chuỗi. Bây giờ có thể xem trước email và chuẩn bị người nhận.</div>';
   else if (!kt) status = '<div class="alert small">' + ic('info', 's') + ' Bảng kê đã duyệt xong, chờ Kế toán gửi khách.</div>';
   else status = '';
   const opt = (k, title, sub, rec) => '<button class="card flat" data-a="sm-mode" data-id="' + id + '" data-v="' + k + '" aria-pressed="' + (mode === k) + '" style="text-align:left;gap:4px;cursor:pointer;' + (mode === k ? 'border:2px solid var(--color-action-accent-primary);background:var(--color-surface-primary,#fff)' : 'border:1px solid var(--color-border-secondary)') + '"><span class="row" style="gap:8px"><span style="width:16px;height:16px;border-radius:50%;flex:none;border:2px solid ' + (mode === k ? 'var(--color-action-accent-primary)' : 'var(--color-border-secondary)') + ';box-shadow:inset 0 0 0 3px #fff;background:' + (mode === k ? 'var(--color-action-accent-primary)' : 'transparent') + '"></span><b>' + title + '</b>' + (rec ? tag('Khuyên dùng', 'ok') : '') + '</span><span class="small muted">' + sub + '</span></button>';
@@ -2025,6 +2035,11 @@ function vLog() { return '<div><span class="crumb">Nhật ký</span><h1>Nhật k
 /* ================= sau khi vẽ ================= */
 let searchT = 0;
 function afterRender() {
+  /* danh sách bấm được: gắn nhãn cột vào ô để điện thoại hiện thành thẻ (mobile.css); bảng nhiều cột thì giữ dạng vuốt ngang */
+  document.querySelectorAll('#view .tw>table').forEach((t) => { if (!t.tHead || !t.querySelector(':scope>tbody>tr.click')) return; const H = [...t.tHead.rows[0].cells].map((c) => c.textContent.trim()); if (H.length > 9) return; t.classList.add('mc'); [...t.tBodies].forEach((b) => [...b.rows].forEach((r) => [...r.cells].forEach((c, i) => { if (i && H[i] && c.colSpan === 1) c.dataset.l = H[i]; if (i && /^[—–-]?$/.test(c.textContent.trim()) && !c.querySelector('button,a,input,select')) c.classList.add('mno'); }))); });
+  /* xem trước email: thư rộng 640px, thu vừa bề ngang điện thoại */
+  if (isMob()) document.querySelectorAll('#view iframe[srcdoc]').forEach((f) => { const fit = () => { try { const w = f.clientWidth; if (w && w < 640 && f.contentDocument.body) f.contentDocument.body.style.zoom = w / 640; } catch (e) { /* bỏ qua */ } }; f.addEventListener('load', fit); fit(); });
+  if (isMob()) document.querySelectorAll('.tabs a.on,.wiz a.cur,.chain .st.cur,.m-subtabActive').forEach((x) => { const p = x.closest('.tabs,ol,.chain,.m-subnav'); if (p && p.scrollWidth > p.clientWidth) p.scrollLeft += x.getBoundingClientRect().left - p.getBoundingClientRect().left - 24; });
   const cb = $('#chat-body'); if (cb) cb.scrollTop = cb.scrollHeight;
   document.body.classList.toggle('chatroute', route()[0] === 'chat');
   ['dm-body', 'th-body'].forEach((bid) => { const el = $('#' + bid); if (!el) return; S.cbPos = S.cbPos || {}; const k = bid + location.hash, n = el.children.length + ':' + (el.lastElementChild ? el.lastElementChild.textContent.length : 0); const p = S.cbPos[k]; if (!p || p.n !== n || p.atEnd) { el.scrollTop = el.scrollHeight; } else el.scrollTop = p.y; S.cbPos[k] = { n, y: el.scrollTop, atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 8 }; el.onscroll = () => { S.cbPos[k] = { n, y: el.scrollTop, atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 8 }; }; });
@@ -2065,6 +2080,7 @@ document.addEventListener('click', (e) => {
 /* ================= thao tác ================= */
 const pushHist = (arr, act, note) => (arr || []).concat([{ at: nowISO(), uid: S.me && S.me.id, role: S.acting, act, note: note || '' }]);
 const A = {};
+A.mnav = (d) => mnav(d.v === '1');
 A['pv-exit'] = () => pvSet('me');
 A['pv-open'] = () => pvOpen();
 A['acc'] = async (d) => {
@@ -4200,7 +4216,7 @@ function vDataroom() {
   const stsAll = S.sts.filter((s) => s.status !== 'superseded' && stShown(s) && (f === 'all' || s.wf === f));
   const nPar = S.cts.reduce((a, c) => a + Object.keys(c.params || {}).length, 0);
   const notAct = inWf.filter((c) => c.status !== 'active' && S.sts.some((s) => s.contract === c.id));
-  const nav = '<nav class="card" aria-label="Thư mục Dataroom" style="padding:12px;gap:4px;position:sticky;top:16px"><span class="eyebrow" style="padding:4px 8px">Dataroom</span>'
+  const nav = '<nav class="card drnav" aria-label="Thư mục Dataroom" style="padding:12px;gap:4px;position:sticky;top:16px"><span class="eyebrow" style="padding:4px 8px">Dataroom</span>'
     + [['hd', 'folder', 'Hợp đồng', ctGroup(S.cts).length], ['bk', 'file', 'Bảng kê', S.sts.filter((s) => s.status !== 'superseded' && stShown(s)).length]].map(([k, i, l, n]) => '<button type="button" class="czrow' + (fd === k ? ' on' : '') + '" data-a="dr-fd" data-v="' + k + '" aria-pressed="' + (fd === k) + '">' + ic(i, 's') + '<span style="flex:1;text-align:left">' + l + '</span><span class="small muted">' + n + '</span></button>').join('')
     + '<div class="sep" style="margin:8px 0"></div><span class="eyebrow" style="padding:4px 8px">Dữ liệu có cấu trúc</span><button type="button" class="czrow" data-a="dr-fd" data-v="hd">' + ic('layers', 's') + '<span style="flex:1;text-align:left">Bản ghi tham số</span><span class="small muted">' + nPar + '</span></button>'
     + '<span class="small muted" style="padding:8px">Tài liệu và bản ghi thuộc công ty. Quyền xem theo vai trò; mọi lượt duyệt, sửa đều ghi lịch sử.</span></nav>';
@@ -5274,7 +5290,7 @@ function ensureWfGroups() {
   }
 }
 function vThreads(id, sub) {
-  const D = S.draft; const list = thMine(); const dms = dmAgents();
+  const D = S.draft; const list = thMine(); const dms = dmAgents(); const mlist = !id; // #chat: điện thoại hiện danh sách, máy tính hiện Bảng việc
   if (!id) id = 'viec';
   const isDm = id === 'dm'; const t = id && id !== 'moi' && id !== 'viec' && id !== 'c' && id !== 'tr' && !isDm ? thOf(id) : null; const curAg = isDm ? (dms.find((x) => x.id === sub) || dms[0]) : null;
   const unread = (g) => g.owner === S.me.id ? (g.inbox || []).filter((q) => q.status === 'open').length : 0;
@@ -5308,7 +5324,7 @@ function vThreads(id, sub) {
   if (t && t.wfAuto && wfOf(t.wfAuto)) main = introCard(wfOf(t.wfAuto), false) + main;
   /* khung chat: ô nhắn luôn ở đáy màn hình, chỉ phần tin nhắn cuộn */
   const conv = isDm || id === 'c' || id === 'tr' || !!t;
-  return '<div class="chatgrid">' + left + '<div class="col' + (conv ? ' chatmain' : '') + '" style="gap:12px;min-width:0">' + main + '</div></div>';
+  return '<div class="chatgrid' + (mlist ? ' mlist' : '') + '">' + left + '<div class="col' + (conv ? ' chatmain' : '') + '" style="gap:12px;min-width:0"><a class="mback" href="#chat">‹ Tất cả trò chuyện</a>' + main + '</div></div>';
 }
 A['th-new'] = () => { location.hash = '#chat-moi'; };
 A['thn-p'] = (d, el) => { const s2 = new Set(S.draft['thn-p'] || []); if (el.checked) s2.add(d.v); else s2.delete(d.v); S.draft['thn-p'] = [...s2]; };
@@ -5888,7 +5904,7 @@ function vMyWork() {
   return '<div class="col" style="gap:16px">'
     + '<section class="card" style="gap:10px;border-color:var(--color-action-theme-primary)"><div class="row"><span class="eyebrow">Cần bạn xử lý · ' + esc(RNAME[r] || '') + '</span><span class="sp small muted">' + T.length + ' việc</span></div>'
     + (Q.length >= 2 ? '<div class="alert ok row" style="gap:8px"><span style="flex:1"><b>' + Q.length + ' bảng kê agent kết luận Đạt</b> đang chờ bạn. Duyệt nhanh: bạn xem danh sách và bỏ tick trước khi duyệt.</span><button class="btn pri sm" data-a="w-quick">Duyệt nhanh ' + Q.length + ' bảng kê</button></div>' : '')
-    + (T.length ? '<div class="col" style="gap:8px">' + T.map(workCard).join('') + '</div>' : '<div class="empty">' + ic('check') + 'Không có việc nào chờ vai trò ' + esc(RNAME[r] || '') + '. Đổi vai ở góc trái nếu bạn giữ nhiều vai trò.</div>') + '</section>'
+    + (T.length ? '<div class="col" style="gap:8px">' + T.map(workCard).join('') + '</div>' : '<div class="empty">' + ic('check') + 'Không có việc nào chờ vai trò ' + esc(RNAME[r] || '') + '. Đổi vai ở thanh bên (điện thoại: nút Menu) nếu bạn giữ nhiều vai trò.</div>') + '</section>'
     + boardCard()
     + '<div class="g75" style="align-items:start"><section class="card" style="gap:4px"><div class="row"><span class="eyebrow">Thông báo</span><span class="sp small muted">Chỉ để biết; việc cần làm nằm ở trên</span></div>' + (groups.length ? groups.map(gline).join('') : '<span class="small muted">Chưa có thông báo.</span>') + '</section>'
     + '<aside class="col" style="gap:12px"><section class="card" style="gap:8px"><b>Gửi email cho tôi khi</b>' + [['cho_duyet', 'Có bảng kê chờ tôi duyệt'], ['tra_ve', 'Hồ sơ của tôi bị trả về'], ['qua_han', 'Việc sắp quá hạn']].map(([k, l]) => '<label class="chk small"><input type="checkbox" data-a="pref-email" data-v="' + k + '"' + (pr[k] !== false ? ' checked' : '') + '> ' + l + '</label>').join('') + '<span class="small muted">Trong Trò chuyện luôn có thông báo. Email gửi từ bản web.</span></section>'
@@ -5906,8 +5922,8 @@ A['w-ok'] = async (d) => {
 A['w-ret'] = async (d) => {
   const s = stOf(d.id); const QUICK = ['Sai số tiền', 'Thiếu hoá đơn', 'Vượt định mức chưa có duyệt', 'Sai kỳ'];
   modal('<h2>Trả bảng kê ' + esc(stLabel(s)) + ' về Kế toán</h2><div class="row" style="gap:6px;flex-wrap:wrap">' + QUICK.map((q) => '<button type="button" class="sugg" data-m="q" data-v="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div><label class="f">Lý do (bắt buộc)<textarea id="ret-t"></textarea></label><div class="row"><button class="btn" data-m="close">Huỷ</button><button class="btn dan sp" data-m="ok">Trả về</button></div>',
-  async (a, m, close) => {
-    if (a === 'q') { const ta = m.querySelector('#ret-t'); const b = m.querySelector('[data-m=q][data-v]:focus') || document.activeElement; ta.value = (ta.value ? ta.value + '; ' : '') + (b && b.dataset.v || ''); return; }
+  async (a, m, close, b) => {
+    if (a === 'q') { const ta = m.querySelector('#ret-t');  ta.value = (ta.value ? ta.value + '; ' : '') + (b && b.dataset.v || ''); return; }
     if (a !== 'ok') return; const n = m.querySelector('#ret-t').value.trim(); if (!n) return toast('Cần ghi lý do');
     const res = await returnSt(d.id, d.r, { note: n }); if (!res.ok) return toast(res.why); close(); toast('Đã trả về Kế toán');
     const rv = (s.reviews || {})[d.r]; if (rvFresh(s, d.r) && rv && verdictOf(rv) === 'dat') offerSkillNote(wfOf(s.wf), d.r, s, n);

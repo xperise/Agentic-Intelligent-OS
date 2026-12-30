@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hợp đồng &amp; Bảng kê · POC</title>
 <meta name="claude:search" content="Ứng dụng chạy thử quy trình Hợp đồng và Bảng kê cho khách doanh nghiệp: thiết lập workflow, gán vai trò người và agent, tải hợp đồng để AI trích tham số, tải file raw để dựng bảng kê, rà soát, duyệt nhiều cấp và xuất file gửi khách. Giao diện quản trị nền xám, thẻ trắng, màu teal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -233,6 +233,7 @@ tr.click:focus-visible{outline:2px solid var(--color-action-theme-primary);outli
 .mention .mi:hover,.mention .mi.on{background:var(--color-surface-hover)}
 .at{color:var(--color-action-theme-primary-active);font-weight:600}
 </style>
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -241,6 +242,7 @@ tr.click:focus-visible{outline:2px solid var(--color-action-theme-primary);outli
   </aside>
   <div><div id="top"></div><main><div class="wrap" id="view"><p class="sub">Đang tải dữ liệu…</p></div></main></div>
 </div>
+<nav id="mbar" aria-label="Điều hướng nhanh"></nav><button type="button" id="mshade" data-a="mnav" data-v="0" aria-label="Đóng menu"></button>
 <div id="layer"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
