@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-30 — **Trang đứng ở "Đang tải dữ liệu…" khi máy chủ ngoài bị treo**: `xlsx.full.min.js`, `jszip.min.js` đưa về `artifact/vendor/` (không gọi cdnjs nữa), font Google tải sau không chặn trang; quá 15 giây chưa khởi động thì trang ghi rõ đang chờ tệp nào. Không thêm thẻ script từ máy chủ ngoài vào `index.html`.
 - 2026-12-30 — **iPhone iOS < 16.4 đứng ở "Đang tải dữ liệu…"**: regex lookbehind trong `headMst` làm cả `app.js` không chạy. Đã viết lại; `scripts/build.mjs` chặn lookbehind; trang báo lỗi rõ khi `app.js` không khởi động.
 - 2026-12-30 — **Giao diện điện thoại** (`mobile.css`, chỉ ≤760px): thanh điều hướng dưới đáy và menu trượt; danh sách bấm được thành thẻ (`table.mc`, nhãn cột gắn ở `afterRender`), bảng nhiều cột vuốt ngang; hộp thoại trượt từ dưới; trò chuyện tách danh sách và cuộc chat. Sửa lỗi iPhone không chọn được "Xem như" và lý do trả về nhanh (Safari không focus nút khi chạm).
 - 2026-12-30 — **Gửi lại bảng kê cho khách**: bảng kê "Đã gửi, chờ khách" có nút "Đổi email khách và gửi lại" (gửi tự động hoặc tự gửi). Giữ file và biểu phí đã duyệt, không duyệt lại; lần gửi cũ lưu ở `sents`, hạn phản hồi tính lại, email mới lưu vào hợp đồng.

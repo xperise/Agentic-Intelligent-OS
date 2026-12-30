@@ -17,7 +17,7 @@ cpSync('static', 'dist', { recursive: true });
 
 writeFileSync('dist/config.js', 'window.HDBK_CONFIG=' + JSON.stringify({ supabaseUrl: url, supabaseAnonKey: anon }) + ';\n');
 
-const marker = '<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/';
+const marker = '<script src="vendor/xlsx.full.min.js">';
 let html = readFileSync('dist/index.html', 'utf8');
 const inject = '<script src="/config.js"></script>\n<script src="/vendor/supabase.js"></script>\n<script src="/claude-shim.js"></script>\n';
 if (html.includes(marker)) html = html.replace(marker, inject + marker);

@@ -6,7 +6,8 @@
 <title>Hợp đồng &amp; Bảng kê · POC</title>
 <meta name="claude:search" content="Ứng dụng chạy thử quy trình Hợp đồng và Bảng kê cho khách doanh nghiệp: thiết lập workflow, gán vai trò người và agent, tải hợp đồng để AI trích tham số, tải file raw để dựng bảng kê, rà soát, duyệt nhiều cấp và xuất file gửi khách. Giao diện quản trị nền xám, thẻ trắng, màu teal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
+<!-- font tải sau, không chặn trang: mạng treo ở máy chủ font thì trang vẫn chạy bằng font của máy -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Merriweather:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="ds.css">
 <link rel="stylesheet" href="mlx.css">
 <style>
@@ -245,18 +246,26 @@ tr.click:focus-visible{outline:2px solid var(--color-action-theme-primary);outli
 <nav id="mbar" aria-label="Điều hướng nhanh"></nav><button type="button" id="mshade" data-a="mnav" data-v="0" aria-label="Đóng menu"></button>
 <div id="layer"></div>
 <script>
-/* app.js không chạy được (trình duyệt quá cũ, tải thiếu file): báo rõ thay vì đứng mãi ở "Đang tải dữ liệu…" */
+/* Trang không khởi động được (tệp tải treo, trình duyệt lỗi): báo rõ đang kẹt ở đâu thay vì đứng mãi ở "Đang tải dữ liệu…".
+   Tính theo thời gian, không chờ sự kiện load: tệp bị treo thì load không bao giờ tới. */
 (function () {
-  var first = '';
-  window.addEventListener('error', function (e) { if (!first) { var t = e.target; first = t && t.src ? 'không tải được ' + t.src.split('/').pop() : (e.message || 'lỗi') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''); } }, true);
-  window.addEventListener('load', function () { setTimeout(function () {
-    if (window.hdbkBoot) return; var v = document.getElementById('view'); if (!v) return;
-    v.innerHTML = '<div class="alert err"><b>Trang chưa chạy được trên trình duyệt này.</b><br>Tải lại trang. Nếu vẫn vậy, cập nhật iOS / trình duyệt lên bản mới rồi thử lại, và chụp màn hình này gửi quản trị.<br><small></small></div>';
-    v.querySelector('small').textContent = 'Lỗi: ' + (first || 'không rõ') + ' · ' + navigator.userAgent;
-  }, 1500); });
+  var first = '', done = [], T0 = Date.now();
+  var name = function (u) { return String(u).split('?')[0].split('/').pop(); };
+  window.addEventListener('error', function (e) { if (first) return; var t = e.target; if (t && t.tagName) { if (t.tagName === 'SCRIPT') first = 'không tải được ' + name(t.src); } else first = (e.message || 'lỗi') + (e.filename ? ' (' + name(e.filename) + ':' + e.lineno + ')' : ''); }, true);
+  window.addEventListener('unhandledrejection', function (e) { if (!first) first = String((e.reason && (e.reason.message || e.reason)) || 'lỗi'); });
+  document.addEventListener('load', function (e) { if (e.target && e.target.tagName === 'SCRIPT') done.push(e.target); }, true);
+  var iv = setInterval(function () {
+    if (document.getElementById('hdbk-login')) { T0 = Date.now(); return; } // đang ở màn đăng nhập
+    var v = document.getElementById('view'); if (!v || Date.now() - T0 < (first && !window.hdbkBoot ? 3000 : 15000)) return;
+    if (v.textContent.trim() !== 'Đang tải dữ liệu…') { if (window.hdbkBoot) clearInterval(iv); return; }
+    var wait = [].filter.call(document.scripts, function (s) { return s.src && done.indexOf(s) < 0; }).map(function (s) { return name(s.src); });
+    v.innerHTML = '<div class="alert warn"><b>Trang chưa tải xong.</b><br>Mạng có thể đang chậm hoặc chặn một tệp. Tải lại trang, hoặc đổi giữa Wi-Fi và 4G. Nếu vẫn vậy, chụp màn hình này gửi quản trị.<br><small></small><br><button type="button" class="btn sm" style="margin-top:8px" onclick="location.reload()">Tải lại trang</button></div>';
+    v.querySelector('small').textContent = (first ? 'Lỗi: ' + first : wait.length ? 'Đang chờ tệp: ' + wait.join(', ') : 'Đang chờ đăng nhập hoặc dữ liệu') + ' · ' + navigator.userAgent;
+    clearInterval(iv);
+  }, 1000);
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="core.js"></script>
 <script src="tmpl.js"></script>
