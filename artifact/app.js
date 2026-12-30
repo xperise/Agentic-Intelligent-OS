@@ -677,6 +677,60 @@ const pLabel = (ct, id) => id === '__prc' ? 'Phí dịch vụ & chiết khấu' 
 const pflag = (f) => !f ? '<span class="muted">—</span>' : '<span style="font-weight:600;color:' + (f.level === 'block' ? 'var(--color-content-negative)' : f.level === 'warn' ? 'var(--color-action-warning-primary-active)' : 'var(--color-text-subtle);font-weight:400') + '">' + (f.level === 'block' ? 'Cần quyết định' : f.level === 'warn' ? 'Lưu ý' : 'Khớp') + '</span>' + (f.note ? '<div class="small muted">' + esc(f.note) + '</div>' : '');
 const pdecCell = (cid, pid, d, x, f) => d ? '<span class="col" style="gap:2px;align-items:flex-start">' + tag(d.v === 'ok' ? 'Đã duyệt' : d.v === 'edit' ? 'Đã sửa · có lý do' : 'Trả về ' + (RNAME[ctPrep(wfOf((ctOf(cid) || {}).wf))] || 'Kế toán'), d.v === 'ok' ? 'ok' : d.v === 'edit' ? 'info' : 'warn') + (d.note ? '<span class="small muted">' + esc(d.note) + '</span>' : '') + '<button class="btn ghost sm" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="">Đổi</button></span>'
   : (x.v || f ? '<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="ok">Duyệt</button><button class="btn sm ghost" data-a="pdec" data-id="' + cid + '" data-p="' + pid + '" data-v="ret">Trả về</button></span>' : '');
+/* tiến độ tải lên, mở, lưu, đọc hợp đồng: hiện ngay đầu trang, mọi trạng thái */
+function ctBusyCard(ct) {
+  const b = S.busy['ex' + ct.id]; if (!b && ct.status !== 'extracting') return '';
+  if (!b) return '<div class="alert warn small" role="status"><b>Hợp đồng đang ở trạng thái “agent đang đọc”, nhưng không phải trên trang này.</b> Có thể người khác đang mở, hoặc trang đọc đã bị đóng giữa chừng. Chờ vài phút mà chưa có kết quả thì bấm “Cho agent đọc lại”.</div>';
+  const m = /(\d+)(?:–(\d+))?\s*\/\s*(\d+)/.exec(b); const pc = m ? Math.max(4, Math.round(((+m[1] - 1) / +m[3]) * 100)) : 0; const rd = /^Agent/.test(b);
+  return '<section class="card" role="status" aria-live="polite" style="border-color:var(--color-action-accent-primary)"><div class="row"><b>' + ic('spark', 's') + ' ' + esc(b) + '</b>' + (m ? '<span class="sp small muted">' + pc + '%</span>' : '') + '</div>' + (m ? '<div class="meter" style="width:100%"><i style="width:' + pc + '%;background:var(--color-action-accent-primary)"></i></div>' : '')
+    + '<span class="small muted">' + (rd ? 'Tham số hiện dần ở bảng bên dưới. ' : ct.status === 'new' ? 'Mở và lưu tệp xong, agent tự đọc hợp đồng. ' : '') + 'Đừng đóng hay tải lại trang này cho tới khi xong.</span></section>';
+}
+/* tệp gốc chưa vào kho: người khác, máy khác và agent của người duyệt không mở được. Báo ở mọi trạng thái, kèm chỗ lưu lại; tham số và trạng thái giữ nguyên */
+function ctKeepCard(ct, wf) {
+  if (S.busy['ex' + ct.id] || ct.noContract) return ''; const F = ctFiles(ct).filter((f) => !f.assetId); if (!F.length) return '';
+  const can = acts(wf, ctPrep(wf)) || acts(wf, 'admin');
+  return '<div class="alert warn small row"><span><b>Bản gốc chưa lưu được vào kho:</b> ' + esc(F.map((f) => f.name).join(', ')) + (F[0].err ? ' (' + esc(F[0].err) + ')' : '') + '. Người khác không mở được tệp này. Lưu lại không đổi tham số và trạng thái hợp đồng.</span>' + (can ? '<label class="btn sm sp" for="ctkeep">Chọn lại tệp để lưu</label><input type="file" id="ctkeep" accept="application/pdf" multiple hidden data-ctkeep="' + ct.id + '">' : '') + '</div>';
+}
+const upErr = (e, size) => { const mb = size ? ' ' + (size / 1048576).toFixed(1).replace('.', ',') + ' MB' : ''; return (e && e.code === 'quota_exceeded') || /too large|maximum allowed|quota/i.test(String((e && e.message) || '')) ? 'tệp' + mb + ' vượt giới hạn của kho, hãy nén PDF rồi chọn lại' : 'lỗi kho: ' + String((e && e.message) || (e && e.code) || 'mất kết nối').slice(0, 120); };
+/* kho nhận tối đa 50 MB mỗi tệp. Bản scan lớn hơn: dựng lại PDF từ ảnh trang (rộng 1650 px, đủ đọc và in), ghi rõ là bản nén */
+const PDF_MAX = 50 * 1048576;
+async function shrinkPdf(buf, onPage) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+  const enc = new TextEncoder(); const parts = []; let pos = 0; const off = []; const put = (s) => { const b = typeof s === 'string' ? enc.encode(s) : s; parts.push(b); pos += b.length; }; const obj = (n, f) => { off[n] = pos; put(n + ' 0 obj\n'); f(); put('\nendobj\n'); };
+  const N = doc.numPages; put('%PDF-1.4\n'); obj(1, () => put('<</Type/Catalog/Pages 2 0 R>>')); obj(2, () => put('<</Type/Pages/Count ' + N + '/Kids[' + Array.from({ length: N }, (_, i) => (3 + i * 3) + ' 0 R').join(' ') + ']>>'));
+  for (let n = 1; n <= N; n++) { if (onPage) onPage(n, N); const page = await doc.getPage(n); const v0 = page.getViewport({ scale: 1 }); const vp = page.getViewport({ scale: 1650 / v0.width }); const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    const jpg = new Uint8Array(await (await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.78))).arrayBuffer()); const W = v0.width.toFixed(2), H = v0.height.toFixed(2); const k = 3 + (n - 1) * 3; const cs = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /I Do Q';
+    obj(k, () => put('<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + W + ' ' + H + ']/Resources<</XObject<</I ' + (k + 2) + ' 0 R>>>>/Contents ' + (k + 1) + ' 0 R>>')); obj(k + 1, () => put('<</Length ' + cs.length + '>>stream\n' + cs + '\nendstream'));
+    obj(k + 2, () => { put('<</Type/XObject/Subtype/Image/Width ' + c.width + '/Height ' + c.height + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + jpg.length + '>>stream\n'); put(jpg); put('\nendstream'); }); c.width = c.height = 0; }
+  const x0 = pos; const cnt = 3 + N * 3; put('xref\n0 ' + cnt + '\n0000000000 65535 f \n' + off.slice(1).map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size ' + cnt + '/Root 1 0 R>>\nstartxref\n' + x0 + '\n%%EOF');
+  return await new Blob(parts).arrayBuffer();
+}
+/* lưu tệp vào kho, thử tối đa 3 lần; tệp quá lớn thì nén một lần rồi lưu bản nén */
+async function putPdf(x0, onPage) {
+  if (!assets) return { assetId: null, err: 'kho tệp chưa sẵn sàng' };
+  const small = async () => { try { return await shrinkPdf(x0.buf, onPage); } catch (e) { return null; } };
+  if (x0.buf.byteLength <= PDF_MAX) { const u = await putPdf1(x0); if (u.assetId || !/vượt giới hạn/.test(u.err)) return u; }
+  const b = await small(); if (!b || b.byteLength >= x0.buf.byteLength) return { assetId: null, err: upErr({ code: 'quota_exceeded' }, x0.buf.byteLength) };
+  const u = await putPdf1({ buf: b }); return u.assetId ? { assetId: u.assetId, lite: Math.round(x0.buf.byteLength / 1048576) } : u;
+}
+async function putPdf1(x) {
+  let err = '';
+  for (let i = 0; i < 3; i++) { try { const a = await assets.upload(new Blob([x.buf], { type: 'application/pdf' })); return { assetId: a.id }; } catch (e) { err = upErr(e, x.buf.byteLength); if (/vượt giới hạn/.test(err)) break; if (i < 2) await new Promise((r) => setTimeout(r, 1500 * (i + 1))); } }
+  return { assetId: null, err };
+}
+async function onKeepPdf(id, list) {
+  const ct = ctOf(id); const add = [...(list || [])].filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)); if (!ct || !add.length || S.busy['ex' + id]) return;
+  const files = ctFiles(ct).map((f) => Object.assign({}, f)); const miss = files.filter((f) => !f.assetId); const left = add.slice(); const done = []; const bad = [];
+  const pick = (f) => { let i = left.findIndex((x) => x.name === f.name); if (i < 0 && miss.length === 1 && left.length === 1) i = 0; return i < 0 ? null : left.splice(i, 1)[0]; };
+  const zip = (n, N) => { S.busy['ex' + id] = 'Tệp quá lớn, đang nén · trang ' + n + ' / ' + N; schedule(); }; S.busy['ex' + id] = 'Đang lưu tệp vào kho…'; render();
+  try {
+    for (const f of miss) { const x = pick(f); if (!x) { bad.push(f.name + ': chưa chọn đúng tệp'); continue; }
+      const buf = await x.arrayBuffer(); if (window.pdfjsLib && f.pages) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise; if (doc.numPages !== f.pages) { bad.push(x.name + ' có ' + doc.numPages + ' trang, bản agent đã đọc có ' + f.pages + ' trang: không phải cùng tệp'); continue; } }
+      const u = await putPdf({ buf }, zip); if (u.assetId) { f.assetId = u.assetId; delete f.err; if (u.lite) f.lite = u.lite; done.push(x.name); } else { f.err = u.err; bad.push(x.name + ': ' + u.err); } }
+    await save('contracts/' + id, Object.assign({ files, assetId: files[0].assetId || null }, done.length ? { history: pushHist(ct.history, 'lưu lại bản gốc vào kho', done.join(', ')) } : {}), true);
+    toast(done.length && !bad.length ? 'Đã lưu bản gốc vào kho' : 'Chưa lưu được: ' + bad.join('; '));
+  } catch (e) { toast('Không lưu được: ' + e.message); } finally { S.busy['ex' + id] = 0; render(); }
+}
 function vContract(id) {
   const ct = ctOf(id); if (!ct) return '<div class="alert warn">Không tìm thấy hợp đồng.</div>';
   const wf = wfOf(ct.wf) || {};
@@ -692,7 +746,8 @@ function vContract(id) {
   const ad = acts(wf, 'admin') && !!ct.fileName && ct.status !== 'new' && !kt && !hod; const ed = kt || hod || ad;
   const chain = '<div class="chain">' + [[ctPrepCode(wf) + ' ' + (RNAME[ctPrep(wf)] || 'Kế toán') + ' kiểm tham số', ['draft', 'returned', 'new', 'extracting'], ctPrep(wf)], [ctCode(wf) + ' ' + RNAME[CR] + ' duyệt', ['submitted'], CR], ['2 Đặt cấu hình hệ thống', ['approved'], 'admin'], ['Đang hiệu lực', ['active'], '']].map(([t, ss, r], i, arr) => { const cur = ss.includes(ct.status); const idx = arr.findIndex((a) => a[1].includes(ct.status)); return '<div class="st ' + (cur ? 'cur' : i < idx ? 'done' : '') + '"><b>' + t + '</b><span class="small muted">' + (r ? esc(holders(wf, r)) : '') + '</span></div>'; }).join('') + '</div>';
   let left = '', right = '', dung = '', prc = '', hist = '';
-  if (!ct.fileName || ct.status === 'new') {
+  if ((!ct.fileName || ct.status === 'new') && S.busy['ex' + id]) left = relBox(ct, wf, kt);
+  else if (!ct.fileName || ct.status === 'new') {
     left = '<section class="card"><h2>Tải hợp đồng đã ký</h2><label class="drop" for="ctfile">' + ic('file') + '<div><b>Chọn hợp đồng và phụ lục</b> (PDF, chọn nhiều tệp cùng lúc)</div><div class="small muted">Tệp đầu là hợp đồng gốc, các tệp sau là phụ lục theo thứ tự. Agent đọc hết, phụ lục sửa đổi thì lấy theo phụ lục. Kết quả chỉ là bản nháp.</div></label><input type="file" id="ctfile" accept="application/pdf" multiple hidden data-ctfile="' + id + '"></section>' + relBox(ct, wf, kt);
   } else {
     const FL = ((ct.review || {}).flags || []).reduce((a, f) => { a[f.id] = f; return a; }, {}); const PD = ct.pdec || {}; const showAg = hod || Object.keys(FL).length;
@@ -716,7 +771,7 @@ function vContract(id) {
       + (ed ? '<div class="row"><span class="small muted">' + (['cf-code', 'cf-split', 'cf-fby', 'cf-hby'].some((k) => S.draft[k] != null) ? 'Có thay đổi chưa lưu.' : 'Áp dụng cho các lần dựng bảng kê sau.') + '</span><button class="btn pri sp" data-a="ct-cfgsave" data-id="' + id + '">Lưu cách dựng</button></div>' : '') + '</section>';
     prc = pricingPanel(ct, wf, ed || acts(wf, 'admin') || acts(wf, ctPrep(wf)));
     const CF = ctFiles(ct);
-    const fileList = '<div class="list">' + CF.map((f, k) => '<div class="row small" style="gap:8px"><b style="min-width:84px">' + fileLabel(k) + '</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span class="muted">' + (f.pages ? f.pages + ' tr' : '') + '</span>' + (f.assetId ? '<a class="btn ghost sm" href="/_blob/' + esc(f.assetId) + '" target="_blank" rel="noopener">Mở</a>' : '') + (kt && k > 0 ? '<button class="btn ghost sm" data-a="ct-rmfile" data-id="' + id + '" data-k="' + k + '" title="Bỏ tệp này">Bỏ</button>' : '') + '</div>').join('') + '</div>'
+    const fileList = '<div class="list">' + CF.map((f, k) => '<div class="row small" style="gap:8px"><b style="min-width:84px">' + fileLabel(k) + '</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span class="muted">' + (f.pages ? f.pages + ' tr' : '') + (f.lite ? ' · bản nén (gốc ' + f.lite + ' MB)' : '') + '</span>' + (f.assetId ? '<a class="btn ghost sm" href="/_blob/' + esc(f.assetId) + '" target="_blank" rel="noopener">Mở</a>' : '') + (kt && k > 0 ? '<button class="btn ghost sm" data-a="ct-rmfile" data-id="' + id + '" data-k="' + k + '" title="Bỏ tệp này">Bỏ</button>' : '') + '</div>').join('') + '</div>'
       + (kt ? '<label class="btn sm" for="ctadd">' + ic('plus', 's') + 'Thêm phụ lục</label><input type="file" id="ctadd" accept="application/pdf" multiple hidden data-ctadd="' + id + '"><span class="small muted">Thêm hoặc bỏ tệp xong thì cho agent đọc lại.</span>' : '');
     if (pdf) right = '<section class="card"><div class="row"><h2>Bản gốc</h2><span class="sp small muted">' + CF.length + ' tệp · ' + pdf.pages.length + ' trang</span></div>' + fileList + (S.draft['pg-' + id] && pdf.pages[S.draft['pg-' + id] - 1] ? '<div class="row small"><span class="muted">' + esc(pageRef(pdf, S.draft['pg-' + id])) + '</span><button class="btn ghost sm sp" data-a="pg" data-id="' + id + '" data-p="0">Đóng trang, mở rộng bảng</button></div><div class="preview"><img alt="Trang ' + S.draft['pg-' + id] + '" src="' + pdf.pages[S.draft['pg-' + id] - 1].thumbFull + '"></div>' : '')
       + (pdf.files || [{ name: ct.fileName, from: 1, to: pdf.pages.length }]).map((f, k) => ((pdf.files || []).length > 1 ? '<span class="eyebrow">' + fileLabel(k) + '</span>' : '') + '<div class="pages">' + pdf.pages.slice(f.from - 1, f.to).map((p) => '<img alt="' + esc(pageRef(pdf, p.n)) + '" src="' + p.thumb + '" class="' + (S.draft['pg-' + id] === p.n ? 'on' : '') + '" data-a="pg" data-id="' + id + '" data-p="' + p.n + '">').join('') + '</div>').join('') + '</section>';
@@ -737,7 +792,7 @@ function vContract(id) {
   if (adm || (ct.status === 'approved' && !acts(wf, 'admin'))) actions = '';
   if (ad) actions = '<section class="card"><div class="row"><h2>Quản trị sửa tham số</h2></div><p class="small muted">Sửa trực tiếp giá trị trong bảng tham số và phần cách dựng bảng kê, ghi lý do rồi lưu. Hợp đồng giữ nguyên trạng thái' + (ct.status === 'active' ? ' (đang hiệu lực): thay đổi áp dụng cho các lần dựng bảng kê sau, bảng kê đã dựng không tự đổi' : '') + '. Lịch sử ghi rõ trường nào đổi từ gì sang gì.</p><label class="f">Lý do sửa<input type="text" id="ad-why" value="' + esc(dv('ad-why', '')) + '" placeholder="Ví dụ: phụ lục 2 đổi phí dịch vụ"></label><div class="row"><button class="btn pri sp" data-a="ct-adsave" data-id="' + id + '">Lưu thay đổi tham số</button></div></section>' + actions;
   if (ct.fileName && ['approved', 'active'].includes(ct.status)) actions += sysPanel(ct, wf, acts(wf, 'admin')) + (ct.status === 'approved' ? activatePanel(ct, wf, adm) : '');
-  return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + (ctCanDel(ct, wf) ? '<button class="btn sm dan" data-a="ct-del" data-id="' + ct.id + '">Xoá hợp đồng</button>' : '') + '</div></div>' + chain + gateBannerCt(ct) + ctNext(ct, wf)
+  return '<div><span class="crumb"><a href="#wf-' + ct.wf + '-hopdong">' + esc(wf.name || 'Workflow') + ' › Hợp đồng</a></span><div class="row"><h1>' + esc(ctName(ct)) + '</h1>' + tag(ctStName(ct) || ct.status, CT_TONE[ct.status]) + chatBtn() + (ctCanDel(ct, wf) ? '<button class="btn sm dan" data-a="ct-del" data-id="' + ct.id + '">Xoá hợp đồng</button>' : '') + '</div></div>' + chain + ctBusyCard(ct) + ctKeepCard(ct, wf) + gateBannerCt(ct) + ctNext(ct, wf)
     + (ct.fileName && ['approved', 'active'].includes(ct.status) && (!prcOf(ct) || PRC_FEES.some(([fk]) => fk !== 'xe' && !(prcOf(ct).fees || {})[fk])) ? '<div class="alert warn small row"><span>' + (prcOf(ct) ? 'Phí dịch vụ của khách còn mục chưa cấu hình.' : 'Khách chưa có cấu hình phí dịch vụ và chiết khấu.') + ' Agent đọc lại hợp đồng để điền; bảng kê gửi sau khi lưu tính theo cấu hình này.</span><button class="btn sm sp" data-a="prc-go" data-id="' + ct.id + '">Tới phần phí & chiết khấu</button></div>' : '')
     + rpCard('ct', ct) + rxBanner('ct', ct)
     + (ct.returnNote && ct.status === 'returned' && !(ct.gate && ct.gate.v === 'ret') ? retBanner(Object.assign({}, (ct.history || []).filter((h) => /trả về/.test(h.act || '')).slice(-1)[0] || {}, { role: ctRole(wf) }), ct.returnNote, wf) + (acts(wf, ctPrep(wf)) ? '<div class="alert small"><div class="col" style="gap:6px;flex:1"><span><b>Sửa ở đâu:</b> bảng <b>Tham số hợp đồng</b> (dòng lý do trả về nhắc tới được tô vàng) và thẻ <b>Phí dịch vụ &amp; chiết khấu</b> ở tab Tham số &amp; phí; sửa xong bấm <b>Nộp cho ' + esc(RNAME[ctRole(wf)] || 'người duyệt') + '</b> cuối trang.</span><div class="row" style="gap:6px"><button class="btn sm pri" data-a="ct-goto" data-id="' + id + '" data-v="ctp-' + id + '">Đến bảng tham số để sửa</button><button class="btn sm" data-a="ct-goto" data-id="' + id + '" data-v="prc-' + id + '">Đến phí dịch vụ &amp; chiết khấu</button></div></div></div>' : '') : '')
@@ -1191,6 +1246,8 @@ function vStNew(wid) {
   const f = S.draft['sn-from'] || iso(1), t = S.draft['sn-to'] || iso(last);
   const tm = ((ct || {}).cfg || {}).utsTerms;
   const quick = [['Cả tháng', iso(1), iso(last)], ['Đợt 1 (1–15)', iso(1), iso(15)], ['Đợt 2 (16–' + last + ')', iso(16), iso(last)]];
+  /* Prime chốt kỳ ngày 30 tháng trước đến 29 tháng này (mẫu T11, T12/2026) */
+  if (ct && /\bprime\b/.test(ctKey(ct))) { const p0 = new Date(y, mo - 1, 0); const pf = new Date(p0.getFullYear(), p0.getMonth(), Math.min(30, p0.getDate())); quick.unshift(['Kỳ Prime (30–29)', pf.getFullYear() + '-' + String(pf.getMonth() + 1).padStart(2, '0') + '-' + String(pf.getDate()).padStart(2, '0'), iso(Math.min(29, last))]); }
   const cyc = (c) => c === 'D30' ? 'cả kỳ' : c === 'D151' ? 'đợt 1' : c === 'D152' ? 'đợt 2' : c || '';
   return '<div><span class="crumb"><a href="#wf-' + wid + '-bangke">' + esc(wf.name) + ' › Bảng kê</a></span><h1>Tạo bảng kê theo kỳ</h1><p class="sub">Chọn khách và kỳ (từ ngày – đến ngày). Dữ liệu vé máy bay và khách sạn lấy từ file bảng kê raw của Beautiful (hệ thống tự lấy, hoặc tải tay ở bước sau). Hoá đơn MISA (nếu khách cần) vẫn tải tay.</p></div>'
     + '<section class="card" style="max-width:760px;gap:12px"><div class="col sn-wrap" style="gap:6px;position:relative"><b class="small">Khách (hợp đồng đang hiệu lực)</b><input type="hidden" id="sn-ct" value="' + esc(ctid) + '">'
@@ -1928,7 +1985,8 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.dk) { S.draft[t.dataset.dk] = t.value; render(); return; }
   if (t.dataset.ctrel) { const ct = ctOf(t.dataset.ctrel); if (ct) save('contracts/' + ct.id, { [t.dataset.k]: t.value || null }, true); return; }
-  if (t.dataset.ctfile) onPdf(t.dataset.ctfile, t.files, false);
+  if (t.dataset.ctfile) { const cid = t.dataset.ctfile; const first = (ctOf(cid) || {}).status === 'new'; onPdf(cid, t.files, false).then((ok) => { if (ok && first) return A.extract({ id: cid }); }); }
+  if (t.dataset.ctkeep) onKeepPdf(t.dataset.ctkeep, t.files);
   if (t.dataset.ctbulk) onBulkPdf(t.dataset.ctbulk, t.files);
   if (t.dataset.ctadd) onPdf(t.dataset.ctadd, t.files, true);
   if (t.dataset.raw) onRaw(t.dataset.raw, t.files);
@@ -2284,11 +2342,14 @@ async function onPdf(id, list, append) {
     let bufs = add; let meta = [];
     if (append) { if (!S.pdfBufs[id]) await loadCtBufs(id); bufs = (S.pdfBufs[id] || []).concat(add); meta = ctFiles(ct).slice(0, (S.pdfBufs[id] || []).length); }
     await renderPdfs(id, bufs);
-    for (const x of add) { let assetId = null; if (assets) { try { const a = await assets.upload(new Blob([x.buf], { type: 'application/pdf' })); assetId = a.id; } catch (e) { toast('Không lưu được ' + x.name + ' vào kho, vẫn đọc được trong phiên này'); } } meta.push({ name: x.name, assetId, pages: 0 }); }
+    for (const x of add) { S.busy['ex' + id] = 'Đang lưu ' + x.name + ' vào kho…'; render(); const u = await putPdf(x, (n, N) => { S.busy['ex' + id] = 'Tệp quá lớn, đang nén để lưu · trang ' + n + ' / ' + N; schedule(); }); if (!u.assetId) toast('Không lưu được ' + x.name + ' vào kho (' + u.err + '), vẫn đọc được trong phiên này'); meta.push(Object.assign({ name: x.name, assetId: u.assetId, pages: 0 }, u.err ? { err: u.err } : {}, u.lite ? { lite: u.lite } : {})); }
     S.pdf[id].files.forEach((f, i) => { if (meta[i]) meta[i].pages = f.to - f.from + 1; });
     const names = meta.map((f) => f.name).join(' + ');
     await save('contracts/' + id, { files: meta, fileName: meta[0].name, assetId: meta[0].assetId, pages: S.pdf[id].pages.length, status: ct.status === 'new' || !ct.status ? 'draft' : ct.status, history: pushHist(ct.history, append ? 'thêm phụ lục' : 'tải hợp đồng', add.map((x) => x.name).join(', ')) }, true);
     logEv(ct.wf, append ? 'thêm phụ lục hợp đồng' : 'tải hợp đồng', names, id);
+    /* chờ bản vừa lưu về tới trang, để lượt đọc ngay sau không ghi đè lịch sử bằng bản cũ */
+    for (let i = 0; i < 25 && (ctOf(id) || {}).fileName !== meta[0].name; i++) await new Promise((r) => setTimeout(r, 200));
+    return true;
   } catch (e) { toast('Không đọc được PDF: ' + e.message); } finally { S.busy['ex' + id] = 0; render(); }
 }
 async function loadCtBufs(id) {
@@ -2301,7 +2362,7 @@ async function renderPdfs(id, bufs) {
   for (let k = 0; k < bufs.length; k++) {
     const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(bufs[k].buf.slice(0)) }).promise; const from = pages.length + 1;
     for (let n = 1; n <= doc.numPages; n++) {
-      S.busy['ex' + id] = 'Đang dựng ' + fileLabel(k).toLowerCase() + ' · trang ' + n + '/' + doc.numPages + '…'; schedule();
+      S.busy['ex' + id] = 'Đang dựng ' + fileLabel(k).toLowerCase() + ' · trang ' + n + ' / ' + doc.numPages + '…'; schedule();
       const page = await doc.getPage(n); const v0 = page.getViewport({ scale: 1 });
       const mk = async (w, q) => { const vp = page.getViewport({ scale: w / v0.width }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return { url: c.toDataURL('image/jpeg', q), blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', q)) }; };
       const big = await mk(1100, 0.72); const small = await mk(120, 0.6);
@@ -4011,7 +4072,7 @@ function vAgents() {
       + '<div class="row small muted"><span>Người đồng ý ' + (tot ? Math.round((st.agree || 0) / tot * 100) + '%' : '—') + '</span><span class="sp">' + agentRuns(a.id) + ' lượt rà</span></div><div class="row" style="margin-top:auto">' + (a.status !== 'archived' && S.wfs.some((w) => isAdmin(w)) ? '<button class="btn" data-a="ag-roles" data-id="' + esc(a.id) + '">Gắn vai trò</button>' : '') + '<a class="btn pri" style="flex:1" href="#agent-' + esc(a.id) + '">Cấu hình</a></div></div>'; }).join('') + '</div>' : (all.length ? '<div class="empty">Không có agent khớp.</div>' : ''));
 }
 /* bộ skill đối soát & bảng kê (tệp skills-pack.json đi kèm trang): nhập theo mã cố định, nhập lại thì thêm phiên bản mới nếu nội dung đổi */
-const PACK_VERSION = '2027-03-15';
+const PACK_VERSION = '2027-03-16';
 A['sk-import'] = async (d) => {
   if (!canAsset(null)) return toast('Chỉ người thiết lập nhập được bộ skill');
   if (!S.skLoaded) return toast('Đang tải danh sách skill, thử lại sau giây lát');
