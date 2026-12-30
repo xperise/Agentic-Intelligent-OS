@@ -405,7 +405,7 @@ function vHome() {
   const tabs = [['all', 'Tất cả'], ['duyet', 'Chờ duyệt'], ['tra', 'Bị trả về'], ['khac', 'Việc khác']];
   const list = T.filter((t) => f === 'all' || kind(t) === f);
   const icon = (t) => /hợp đồng|tham số|cấu hình/i.test(t.t) ? 'HĐ' : /bảng kê/i.test(t.t) ? 'BK' : /vai trò/i.test(t.t) ? 'VT' : 'WF';
-  const live = S.sts.filter((s) => s.status !== 'superseded');
+  const live = S.sts.filter((s) => s.status !== 'superseded' && stShown(s));
   return '<div class="col" style="gap:4px"><span class="crumb">Tổng quan · ' + esc((S.me && S.me.name) || '') + ', ' + esc(RNAME[r] || '') + '</span><h1>Chào ' + esc((S.me && S.me.name) || 'bạn') + ', có ' + T.length + ' việc chờ bạn</h1></div>'
     + '<div class="g4">' + [['Hợp đồng đang hiệu lực', S.cts.filter((c) => c.status === 'active').length, 'trên ' + S.cts.length + ' hợp đồng'], ['Bảng kê đang chạy', live.filter((s) => ['draft', 'returned', 'review', 'submitted', 'cao_ok', 'hod_ok', 'approved'].includes(s.status)).length, 'soạn, sửa, duyệt'], ['Đã gửi, chờ khách', live.filter((s) => s.status === 'sent' || s.status === 'disputed').length, 'gồm khách báo lệch'], ['Lượt gọi AI', S.wfs.reduce((a, w) => a + ((w.usage && w.usage.calls) || 0), 0), 'mọi workflow']].map(([l, n, sub]) => '<div class="kpi"><span>' + l + '</span><b>' + n + '</b><span>' + sub + '</span></div>').join('') + '</div>'
     + '<div class="g75"><section class="card" style="gap:10px"><span class="eyebrow">Việc của tôi</span><div class="row" style="gap:12px"><span style="flex:1">' + (T.length ? 'Bạn có <b>' + T.length + ' việc</b> chờ vai trò ' + esc(RNAME[r] || '') + (T.filter((t) => t.tone === 'err').length ? ', trong đó ' + T.filter((t) => t.tone === 'err').length + ' bị trả về' : '') + '.' : 'Không có việc nào chờ vai trò ' + esc(RNAME[r] || '') + '.') + '</span><a class="btn pri" href="#chat-viec">Mở Việc của tôi</a></div><span class="small muted">Việc chờ chỉ ở một nơi: Trò chuyện › Việc của tôi. Tổng quan chỉ đếm.</span></section>'
@@ -497,7 +497,7 @@ function setupCheck(wf) {
 /* ================= danh sách workflow ================= */
 function vWorkflows() {
   return '<div class="row" style="align-items:flex-end"><div class="col" style="gap:6px"><h1>Workflows</h1><p class="sub">' + (S.owner ? 'Mọi workflow của công ty' : 'Workflow bạn thiết lập hoặc giữ vai trò') + ': đang chạy, đang thiết lập, tạm dừng. Bấm một workflow để vào xem, thao tác và kiểm tra.</p></div><a class="btn pri sp" href="#new">' + ic('plus', 's') + 'Tạo workflow mới</a></div>'
-    + (S.wfs.length ? S.wfs.map((w) => { const sts = S.sts.filter((s) => s.wf === w.id && s.status !== 'superseded'); const ppl = [w.createdBy].concat(ROLES.flatMap((r) => (((w.roles || {})[r.id] || {}).people || []).map((p) => p.uid))).filter((v, i, a) => v && a.indexOf(v) === i);
+    + (S.wfs.length ? S.wfs.map((w) => { const sts = S.sts.filter((s) => s.wf === w.id && s.status !== 'superseded' && stShown(s)); const ppl = [w.createdBy].concat(ROLES.flatMap((r) => (((w.roles || {})[r.id] || {}).people || []).map((p) => p.uid))).filter((v, i, a) => v && a.indexOf(v) === i);
       return '<article class="card big" style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) auto;gap:20px;align-items:center;' + (w.status === 'active' ? 'border:2px solid var(--color-border-primary,var(--color-action-theme-primary))' : '') + '"><div class="col" style="gap:4px"><div class="row" style="gap:8px"><span style="font-size:17px;line-height:24px;font-weight:700">' + esc(w.name) + '</span>' + tag(w.status === 'active' ? 'Đang chạy' : w.status === 'paused' ? 'Tạm dừng' : 'Đang thiết lập', w.status === 'active' ? 'ok' : w.status === 'paused' ? '' : 'warn') + '</div><span class="small muted">Từ mẫu xperise · ' + (w.status === 'draft' ? 'dừng ở bước ' + (w.step || 1) + '/6' : 'kích hoạt ' + dshow(w.activatedAt)) + '</span><div class="row" style="gap:4px;margin-top:4px">' + ppl.slice(0, 6).map((u) => avatar(u, 'sm')).join('') + '<span class="small muted">' + ppl.length + ' người</span></div></div>'
         + '<div class="g4" style="gap:8px">' + [['Hợp đồng', S.cts.filter((c) => c.wf === w.id).length], ['Bảng kê đang chạy', sts.filter((s) => ['draft', 'returned', 'review', 'submitted', 'cao_ok', 'hod_ok', 'approved'].includes(s.status)).length], ['Đã gửi khách', sts.filter((s) => ['sent', 'confirmed', 'silent', 'disputed'].includes(s.status)).length], ['Lượt gọi AI', ((w.usage || {}).calls || 0)]].map(([l, n]) => '<span class="col" style="gap:0;padding:8px 10px;border-radius:10px;background:var(--color-surface-secondary)"><b style="font-size:18px;line-height:24px">' + n + '</b><span class="small muted">' + l + '</span></span>').join('') + '</div>'
         + (w.status === 'draft' ? '<div class="row" style="gap:6px;flex-wrap:nowrap">' + (isAdmin(w) ? '<button class="btn ghost sm dan" data-a="wf-del" data-id="' + w.id + '">Xoá</button>' : '') + '<a class="btn" href="#setup-' + w.id + '-' + (w.step || 1) + '">Tiếp tục thiết lập</a></div>' : '<a class="btn pri" href="#wf-' + w.id + '-tongquan">Mở workflow</a>') + '</article>'; }).join('')
@@ -518,7 +518,7 @@ function stWarns(s) {
 function wfAlerts(wf) {
   const out = [];
   S.cts.filter((c) => c.wf === wf.id && c.status === 'submitted' && c.review).forEach((c) => out.push({ t: 'Hợp đồng ' + ctName(c) + ': ' + String(c.review.text || '').slice(0, 90), d: (c.review.agent || 'agent') + ' · chờ ' + (RNAME[ctRole(wf)] || ''), href: '#ct-' + c.id, sev: 'medium' }));
-  S.sts.filter((s) => s.wf === wf.id && s.status !== 'superseded').forEach((s) => stWarns(s).forEach((w) => out.push(w)));
+  S.sts.filter((s) => s.wf === wf.id && s.status !== 'superseded' && stShown(s)).forEach((s) => stWarns(s).forEach((w) => out.push(w)));
   const rank = { high: 0, medium: 1 }; return out.sort((a, b) => (rank[a.sev] ?? 2) - (rank[b.sev] ?? 2));
 }
 const WTABS = [['tongquan', 'Tổng quan'], ['bangke', 'Bảng kê theo khách'], ['hopdong', 'Hợp đồng'], ['hopviec', 'Hộp việc'], ['nguoi', 'Người & agent'], ['caidat', 'Cài đặt']];
@@ -533,7 +533,7 @@ function wfHead(wf, tab) {
 function vWf(id, tab) {
   const wf = wfOf(id); if (!wf) return '<div class="alert warn">Không tìm thấy workflow.</div>';
   if (wf.status === 'draft') return '<div class="alert warn">Workflow chưa kích hoạt. <a href="#setup-' + wf.id + '-' + (wf.step || 1) + '">Tiếp tục thiết lập</a></div>';
-  const cts = S.cts.filter((c) => c.wf === id), sts = S.sts.filter((s) => s.wf === id && s.status !== 'superseded');
+  const cts = S.cts.filter((c) => c.wf === id), sts = S.sts.filter((s) => s.wf === id && s.status !== 'superseded' && stShown(s));
   let body = '';
   if (tab === 'tongquan') {
     const wc = 'var(--color-action-warning-primary-active)';
@@ -599,7 +599,7 @@ function vWf(id, tab) {
         + (stWarns(s).length ? '<div class="list">' + stWarns(s).slice(0, 4).map((w) => '<div class="small"><b>' + esc(w.t.replace(stLabel(s) + ': ', '')) + '</b><div class="muted">' + esc(w.d) + '</div></div>').join('') + '</div>' : '')
         + '<div class="row" style="gap:8px"><a class="btn pri" href="#st-' + s.id + '">' + cta + '</a>' + (s.status === 'sent' || s.status === 'disputed' ? '<a class="btn" href="#st-' + s.id + '-gui">Gửi khách & phản hồi</a>' : '') + '</div></aside>';
     }
-    body = '<div class="row" style="align-items:flex-end"><div class="col" style="gap:2px"><h2 style="margin:0">Bảng kê theo khách</h2><span class="small muted">Mỗi bảng kê của mỗi khách là một dòng: đang chạy tới đâu, ai đang giữ, đã gửi chưa, khách phản hồi gì.</span></div>' + (acts(wf, 'ketoan') && wf.status === 'active' ? '<a class="btn pri sp" href="#stnew-' + id + '">' + ic('plus', 's') + 'Tạo bảng kê</a>' : '') + '</div>'
+    body = '<div class="row" style="align-items:flex-end"><div class="col" style="gap:2px"><h2 style="margin:0">Bảng kê theo khách</h2><span class="small muted">' + (isCeoView(wf) ? 'Chỉ các bảng kê đã tới bước CEO: đang chờ duyệt, đã duyệt hoặc đã trả về.' : 'Mỗi bảng kê của mỗi khách là một dòng: đang chạy tới đâu, ai đang giữ, đã gửi chưa, khách phản hồi gì.') + '</span></div>' + (acts(wf, 'ketoan') && wf.status === 'active' ? '<a class="btn pri sp" href="#stnew-' + id + '">' + ic('plus', 's') + 'Tạo bảng kê</a>' : '') + '</div>'
       + '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">' + kp.map(([k, l, n, sub]) => '<button type="button" class="kpi' + (f === k ? ' on' : '') + '" data-a="bk-f" data-v="' + k + '" aria-pressed="' + (f === k) + '"><span class="small muted">' + l + '</span><b>' + n + '</b><span class="small muted">' + sub + '</span></button>').join('') + '</div>'
       + '<section class="card" aria-label="Bộ lọc" style="gap:12px;padding:14px 16px"><div style="display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:12px;align-items:end"><label class="f">Tìm khách hoặc số hợp đồng<input type="search" id="bk-q" data-lq="bk" placeholder="VCB, 216.2.0.2026…" value="' + esc(D['bk-q'] || '') + '"></label>'
       + '<label class="f">Kỳ<select data-dk="bk-ky"><option value="all">Mọi kỳ</option>' + kys.map((k) => '<option' + (ky === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></label>'
@@ -608,7 +608,7 @@ function vWf(id, tab) {
       + '<label class="chk sp" style="margin:0"><input type="checkbox" data-a="bk-warn"' + (wo ? ' checked' : '') + '><span>Chỉ bảng kê có cảnh báo</span></label>' + (filt ? '<button class="btn ghost sm" data-a="bk-clr">Xoá lọc</button>' : '') + '</div></section>'
       + '<div style="display:grid;grid-template-columns:' + (selOk ? 'minmax(0,1fr) 360px' : 'minmax(0,1fr)') + ';gap:16px;align-items:start"><section class="card" style="padding:0;gap:0;overflow:hidden">'
       + (list.length ? '<div class="tw" style="border:0;border-radius:0"><table><thead><tr><th>Khách · hợp đồng</th><th>Kỳ</th><th class="n">Dòng</th><th class="n">Tổng tiền (đ)</th><th title="Người nộp bảng kê (Kế toán); chưa nộp thì người tạo">PIC</th><th>Trạng thái</th><th>Đang ở</th><th class="n">Cảnh báo</th></tr></thead><tbody>' + list.map(row).join('') + '</tbody></table></div>'
-        : (sts.length ? '<div class="small muted" style="padding:32px;text-align:center">Không có bảng kê nào khớp bộ lọc' + (ky === 'all' ? '' : ' trong kỳ ' + ky) + '.' + allKy + (filt ? ' <button class="btn ghost sm" data-a="bk-clr">Xoá lọc</button>' : '') + '</div>' : '<div class="empty" style="margin:16px">Chưa có bảng kê. ' + (acts(wf, 'ketoan') ? '<a class="btn pri" href="#stnew-' + id + '">Tạo bảng kê</a>' : 'Kế toán tạo bảng kê khi đến kỳ.') + '</div>'))
+        : (sts.length ? '<div class="small muted" style="padding:32px;text-align:center">Không có bảng kê nào khớp bộ lọc' + (ky === 'all' ? '' : ' trong kỳ ' + ky) + '.' + allKy + (filt ? ' <button class="btn ghost sm" data-a="bk-clr">Xoá lọc</button>' : '') + '</div>' : '<div class="empty" style="margin:16px">' + (isCeoView(wf) ? 'Chưa có bảng kê nào tới bước CEO.' : 'Chưa có bảng kê. ') + (isCeoView(wf) ? '' : acts(wf, 'ketoan') ? '<a class="btn pri" href="#stnew-' + id + '">Tạo bảng kê</a>' : 'Kế toán tạo bảng kê khi đến kỳ.') + '</div>'))
       + '<div class="small muted" style="padding:10px 16px;border-top:1px solid var(--color-border-tertiary)">Hiện ' + list.length + ' / ' + sts.length + ' bảng kê' + (ky === 'all' ? '' : ' (kỳ ' + ky + ')') + '.' + (list.length ? allKy : '') + ' Bấm một dòng để mở bảng kê; bản đã thay bằng bản điều chỉnh không hiện ở đây.</div></section>' + panel + '</div>';
   } else if (tab === 'hopdong') {
     /* tìm hợp đồng theo từ khoá: tên khách (đã làm sạch và tên gốc), số HĐ, MST, tên công ty trong raw, tệp, trạng thái; không dấu, không phân biệt hoa thường */
@@ -1550,6 +1550,9 @@ function vStatement(id, tab) {
   return head + (ceoV ? ceoCard(s, X) : kpis) + gateBanner(s) + stActions(s, X, needCeo) + tabs + body;
 }
 /* ================= góc nhìn CEO ================= */
+/* CEO chỉ thấy bảng kê đã tới bước CEO: đang chờ CEO, hoặc CEO (hay agent của CEO) đã duyệt, trả về. Chỉ lọc danh sách, không phải phân quyền */
+const reachedCeo = (s) => (REVIEWING.includes(s.status) && atRole(s) === 'ceo') || !!(s.reviews || {}).ceo || (s.approvals || []).some((x) => x.role === 'ceo');
+const stShown = (s) => !isCeoView(wfOf(s.wf)) || reachedCeo(s);
 const isCeoView = (wf) => S.acting === 'ceo' || (!!wf && acts(wf, 'ceo') && !acts(wf, 'ketoan') && !acts(wf, 'cao') && !realAdmin(wf));
 function ceoCard(s, X) {
   const key = 'st-' + s.id; S.pl = S.pl || {}; const P = S.pl[key] || {}; const T = X.T || {};
@@ -4188,11 +4191,11 @@ function vDataroom() {
   const inWf = f === 'all' ? ctGroup(S.cts) : S.cts.filter((c) => c.wf === f);
   const grp = (c) => c.status === 'active' ? 'act' : ['submitted', 'approved'].includes(c.status) ? 'wait' : 'draft';
   const list = inWf.filter((c) => (st === 'all' || grp(c) === st) && (!q || C.norm([ctName(c), (c.params && c.params.mst && c.params.mst.v) || '', (c.params && c.params.so && c.params.so.v) || '', c.fileName || ''].join(' ')).includes(q)));
-  const stsAll = S.sts.filter((s) => s.status !== 'superseded' && (f === 'all' || s.wf === f));
+  const stsAll = S.sts.filter((s) => s.status !== 'superseded' && stShown(s) && (f === 'all' || s.wf === f));
   const nPar = S.cts.reduce((a, c) => a + Object.keys(c.params || {}).length, 0);
   const notAct = inWf.filter((c) => c.status !== 'active' && S.sts.some((s) => s.contract === c.id));
   const nav = '<nav class="card" aria-label="Thư mục Dataroom" style="padding:12px;gap:4px;position:sticky;top:16px"><span class="eyebrow" style="padding:4px 8px">Dataroom</span>'
-    + [['hd', 'folder', 'Hợp đồng', ctGroup(S.cts).length], ['bk', 'file', 'Bảng kê', S.sts.filter((s) => s.status !== 'superseded').length]].map(([k, i, l, n]) => '<button type="button" class="czrow' + (fd === k ? ' on' : '') + '" data-a="dr-fd" data-v="' + k + '" aria-pressed="' + (fd === k) + '">' + ic(i, 's') + '<span style="flex:1;text-align:left">' + l + '</span><span class="small muted">' + n + '</span></button>').join('')
+    + [['hd', 'folder', 'Hợp đồng', ctGroup(S.cts).length], ['bk', 'file', 'Bảng kê', S.sts.filter((s) => s.status !== 'superseded' && stShown(s)).length]].map(([k, i, l, n]) => '<button type="button" class="czrow' + (fd === k ? ' on' : '') + '" data-a="dr-fd" data-v="' + k + '" aria-pressed="' + (fd === k) + '">' + ic(i, 's') + '<span style="flex:1;text-align:left">' + l + '</span><span class="small muted">' + n + '</span></button>').join('')
     + '<div class="sep" style="margin:8px 0"></div><span class="eyebrow" style="padding:4px 8px">Dữ liệu có cấu trúc</span><button type="button" class="czrow" data-a="dr-fd" data-v="hd">' + ic('layers', 's') + '<span style="flex:1;text-align:left">Bản ghi tham số</span><span class="small muted">' + nPar + '</span></button>'
     + '<span class="small muted" style="padding:8px">Tài liệu và bản ghi thuộc công ty. Quyền xem theo vai trò; mọi lượt duyệt, sửa đều ghi lịch sử.</span></nav>';
   const wfSel = '<select id="dr-wf" style="width:auto;min-width:200px" aria-label="Lọc theo workflow"><option value="all">Mọi workflow</option>' + S.wfs.map((w) => '<option value="' + w.id + '"' + (f === w.id ? ' selected' : '') + '>' + esc(w.name) + '</option>').join('') + '</select>';
@@ -4213,7 +4216,7 @@ function vDataroom() {
       panel = '<aside class="card" aria-label="Bản ghi có cấu trúc" style="position:sticky;top:16px;gap:12px"><div class="row" style="align-items:flex-start"><span class="col" style="gap:2px;flex:1"><span class="eyebrow">Bản ghi có cấu trúc</span><b style="font-size:16px;line-height:24px">' + esc(ctName(c)) + '</b></span><button class="btn ghost sm" data-a="dr-sel" data-v="" aria-label="Đóng">×</button></div>'
         + '<div class="list">' + (keys.length ? keys.map(([k, l]) => '<div class="row small" style="justify-content:space-between;gap:12px;padding:6px 0"><span class="muted">' + l + '</span><b style="text-align:right">' + esc(P[k].v) + '</b></div>').join('') : '<span class="small muted">Chưa có tham số. Agent trích sau khi tải tệp.</span>') + '</div>'
         + '<span class="small muted">' + Object.keys(P).length + ' tham số · phiên bản ' + Math.max(1, ver) + (rel ? ' · ' + esc(rel) : '') + '</span>'
-        + '<div class="col" style="gap:4px"><span class="eyebrow">Tệp</span>' + (c.fileName ? '<span class="small">' + esc(c.fileName) + (c.pages ? ' · ' + c.pages + ' trang' : '') + (c.assetId ? ' · <a href="/_blob/' + esc(c.assetId) + '" target="_blank" rel="noopener">Mở PDF</a>' : '') + '</span>' : '<span class="small muted">Chưa có tệp</span>') + S.sts.filter((s) => s.contract === c.id && s.status !== 'superseded').slice(0, 4).map((s) => '<a class="small" href="#st-' + s.id + '">Bảng kê ' + esc(periodName(s)) + ' · ' + esc(stName(s)) + '</a>').join('') + '</div>'
+        + '<div class="col" style="gap:4px"><span class="eyebrow">Tệp</span>' + (c.fileName ? '<span class="small">' + esc(c.fileName) + (c.pages ? ' · ' + c.pages + ' trang' : '') + (c.assetId ? ' · <a href="/_blob/' + esc(c.assetId) + '" target="_blank" rel="noopener">Mở PDF</a>' : '') + '</span>' : '<span class="small muted">Chưa có tệp</span>') + S.sts.filter((s) => s.contract === c.id && s.status !== 'superseded' && stShown(s)).slice(0, 4).map((s) => '<a class="small" href="#st-' + s.id + '">Bảng kê ' + esc(periodName(s)) + ' · ' + esc(stName(s)) + '</a>').join('') + '</div>'
         + contactsBox(c, canContacts(wfOf(c.wf)), true)
         + '<div class="row"><a class="btn pri" href="#ct-' + c.id + '">' + cta + '</a></div></aside>';
     }
@@ -5787,7 +5790,7 @@ const stHasNote = (s) => Object.entries(s.reviews || {}).some(([r, rv]) => rvFre
 const stWaitsMe = (s) => { const wf = wfOf(s.wf); if (!wf) return false; const r = S.acting; if (REVIEWING.includes(s.status)) return atRole(s) === r && canAct(wf, r); if (r === 'ketoan' && canAct(wf, 'ketoan')) return ['draft', 'returned', 'approved', 'disputed'].includes(s.status); return false; };
 function vStList() {
   const D = S.draft; const tab = D['bl-t'] || 'cho'; const q = C.norm(D['bl-q'] || ''); const fN = D['bl-n']; const fO = D['bl-o'];
-  const all = S.sts.filter((s) => s.status !== 'superseded' && wfOf(s.wf));
+  const all = S.sts.filter((s) => s.status !== 'superseded' && wfOf(s.wf) && stShown(s));
   const T = { cho: all.filter(stWaitsMe), duyet: all.filter((s) => REVIEWING.includes(s.status)), gui: all.filter((s) => ['sent', 'disputed', 'confirmed', 'silent'].includes(s.status)), tat: all };
   let list = T[tab] || all;
   if (q) list = list.filter((s) => C.norm(stLabel(s) + ' ' + (s.customerName || '') + ' ' + periodName(s) + ' ' + ((wfOf(s.wf) || {}).name || '')).includes(q));

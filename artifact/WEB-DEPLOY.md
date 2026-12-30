@@ -38,6 +38,7 @@ Artifact "Hợp đồng & Bảng kê · POC" đang chạy song song ở 2 nơi:
 
 ## Nhật ký thay đổi
 
+- 2026-12-30 — **CEO chỉ thấy bảng kê đã tới bước CEO**: danh sách bảng kê, tổng quan workflow, Dataroom của vai CEO chỉ gồm bảng kê đang chờ CEO hoặc CEO đã duyệt, trả về (kể cả sau đó về lại Kế toán). Chỉ lọc hiển thị, không đổi phân quyền.
 - 2026-12-30 — **Danh sách bảng kê mở kỳ gần nhất**: bộ lọc Kỳ mặc định là kỳ mới nhất (xếp theo năm, tháng), các ô đếm theo kỳ đang chọn, có nút "Xem mọi kỳ". Sửa cột Trạng thái bị trống ở bảng kê đang chờ duyệt.
 - 2026-12-30 — **Khung bảng kê 0 đ một nút**: mỗi nhóm máy kiểm một dòng ngắn, bấm "Đã kiểm, xác nhận 0 đ" là ghi nhận đã xem mọi nhóm và kết thúc; chi tiết và sửa Excel nằm trong mục thu gọn.
 - 2026-12-30 — **Thu hồi bảng kê, bảng kê 0 đ**: Kế toán hoặc người thiết lập bấm "Thu hồi về Kế toán" khi bảng kê đang chờ duyệt hoặc đã duyệt mà chưa gửi khách (bắt ghi lý do, báo cho cấp đang duyệt, nộp lại thì duyệt từ đầu). Bảng kê tổng 0 đ (cả vé và khách sạn) thì Kế toán xem cảnh báo rồi "Xác nhận 0 đ, kết thúc": trạng thái `zero`, không qua CAO, CEO, không gửi khách, không cần agent rà; mở lại được.
