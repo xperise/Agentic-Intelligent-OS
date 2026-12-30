@@ -386,7 +386,15 @@ const NOTE_TAIL = new RegExp('\\s*(?:[—–:,]|\\s-\\s)\\s*(?:[^\\s—–;:,]+\
 const SEMI_TAIL = /\s*;[\s\S]*$/;
 const cleanName = (v) => String(v == null ? '' : v).replace(/\s*[(（][^()（）]*?(bên\s|bên$|gọi là|gọi tắt|sau đây|viết tắt|party|hereinafter|referred|dịch vụ|hợp đồng)[^()（）]*[)）]/gi, '').replace(SEMI_TAIL, '').replace(NOTE_TAIL, '').replace(/[\s,;:–-]+$/, '').replace(/\s{2,}/g, ' ').trim();
 const ctName = (c) => cleanName((c.params && c.params.ten && c.params.ten.v) || c.custName || c.fileName || 'hợp đồng mới') || 'hợp đồng mới';
-const stLabel = (s) => (s.code || s.customerName || 'Khách') + ' ' + periodName(s) + (s.version > 1 ? ' (bản ' + s.version + ')' : '');
+/* tên khách trên tiêu đề, tên file: thường là mã lọc raw (SCG, TPBANK…). Mã dùng chung cho nhiều pháp nhân (Long Sơn, SCGJWD lọc raw theo SCG) hoặc mã quá chung ("B", "NAM") thì lấy tên công ty rút gọn, để không nhầm khách */
+const shortCo = (v) => cleanName(String(v || '').normalize('NFC')).replace(/^\s*(công ty|cty)\s*/iu, '').replace(/^(trách nhiệm hữu hạn|cổ phần|tnhh|cp)\s*/iu, '').replace(/^(một thành viên|mtv)\s*/iu, '').trim();
+function stCode(s) {
+  const code = String(s.code || '').trim(); const nm = shortCo(s.customerName); if (!code || !nm) return code || nm || ''; const cn = C.norm(code), nn = C.norm(nm);
+  if (nn === cn || nn.split(/\s+/)[0] === cn) return code;
+  const shared = (S.cts || []).some((c) => c.id !== s.contract && C.norm((c.cfg || {}).code || '') === cn && C.norm(shortCo(ctName(c))) !== nn);
+  return shared || cn.length < 3 || ['nam', 'viet', 'viet nam', 'group'].includes(cn) ? nm : code;
+}
+const stLabel = (s) => (stCode(s) || 'Khách') + ' ' + periodName(s) + (s.version > 1 ? ' (bản ' + s.version + ')' : '');
 const periodName = (s) => { const d = fromIso(s.from); if (!d) return ''; return 'T' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() + (s.dot ? ' Đợt ' + s.dot : ''); };
 
 function vHome() {
@@ -1308,6 +1316,20 @@ function applyEdits(L, s) {
 const mfInfo = (s) => { const mf = s && s.manualFile; const m2 = mf && mf.assetId ? (S.mfSum || {})[mf.assetId] : null; return mf && mf.assetId ? (mf.sum && mf.sum.v >= 2 ? mf.sum : m2 || mf.sum || null) : null; };
 const mfTotals = (s) => { const m = mfInfo(s); return m && !m.err && m.total != null ? { flight: m.flight, hotel: m.hotel, total: m.total, flightN: m.flightN, hotelN: m.hotelN, ex: m.ex, vat: m.vat } : null; };
 const mfRowsOf = (s) => { const m = mfInfo(s); if (!m || m.err || !m.rows) return null; try { return typeof m.rows === 'string' ? JSON.parse(m.rows) : m.rows; } catch (e) { return null; } };
+/* file tải lên có phải của khách này không: MST ở phần đầu các sheet không trùng MST nào trên bản hệ thống dựng thì là file của khách khác */
+const headMst = (buf) => { const out = new Set(); const wb = XLSX.read(buf, { type: 'array', sheetRows: 14 }); wb.SheetNames.forEach((n) => { const ws = wb.Sheets[n]; Object.keys(ws).forEach((k) => { if (k[0] === '!' || +k.replace(/\D/g, '') > 13) return; const row = +k.replace(/\D/g, ''); const lab = Object.keys(ws).some((j) => j[0] !== '!' && +j.replace(/\D/g, '') === row && /mã số thuế|tax code|mst/i.test(String((ws[j] || {}).v || ''))); if (lab) (String(ws[k].v == null ? '' : ws[k].v).match(/(?<!\d)\d{10}(?!\d)/g) || []).forEach((m) => out.add(m)); }); }); out.delete('0317855759'); return out; };
+function mfForeign(s, buf) {
+  try { const own = String((((ctOf(s.contract) || {}).params || {}).mst || {}).v || '').replace(/\D/g, '').slice(0, 10); const a = headMst(buf); if (!own || !a.size || a.has(own)) return null;
+    const m = [...a][0]; const c = S.cts.find((x) => String(((x.params || {}).mst || {}).v || '').replace(/\D/g, '').slice(0, 10) === m); return { mst: m, name: c ? ctName(c) : '', own }; } catch (e) { return null; }
+}
+/* bản tải lên trước khi có kiểm này: đọc file một lần khi mở, khi duyệt và khi gửi */
+async function fgLoad(s) {
+  const mf = s && s.manualFile; if (!mf || !mf.assetId || mf.fgOk) return null; S.mfFg = S.mfFg || {}; const k = s.id + ':' + mf.assetId; if (k in S.mfFg) return S.mfFg[k];
+  const r = await fetch('/_blob/' + mf.assetId); if (!r.ok) return null; const f = mfForeign(s, await r.arrayBuffer()); S.mfFg[k] = f; if (f) render(); return f;
+}
+const stForeign = (s) => { const mf = s && s.manualFile; return mf && mf.assetId && !mf.fgOk ? (S.mfFg || {})[s.id + ':' + mf.assetId] || null : null; };
+const fgBlock = async (s) => { let f = null; try { f = await fgLoad(s); } catch (e) { f = null; } return f ? foreignTxt(s, f) + '. Trả về Kế toán để bỏ hoặc tải lại đúng file' : ''; };
+const foreignTxt = (s, f) => 'File Excel "' + ((s.manualFile || {}).name || '') + '" là của ' + (f.name || 'khách khác') + ' (MST ' + f.mst + '), không phải của ' + (s.customerName || 'khách này') + ' (MST ' + f.own + ')';
 function mfSum(s, bufKt, bufSys) {
   try { const s0 = Object.assign({}, s, { manualFile: null }); const X = stState(s0); if (X.empty) return null; const codes = {}; (X.L.fullF || []).forEach((o) => ['Số vé', 'Mã giao dịch (Chiều đi)', 'Mã giao dịch (Chiều về)'].forEach((k) => { if (o && o[k]) codes[String(o[k]).trim().toUpperCase()] = 'flight'; })); (X.L.fullH || []).forEach((o) => { if (o && o['Mã giao dịch']) codes[String(o['Mã giao dịch']).trim().toUpperCase()] = 'hotel'; });
     const tpS = (s.plan || {}).template || {}; const tpF = freshTmpl(tpS); const tp = tpF ? Object.assign({}, tpS, tpF) : tpS; const rd = (b) => XLSX.read(b, { type: 'array', sheetStubs: true });
@@ -1490,7 +1512,9 @@ function vStatement(id, tab) {
     const agl = !ag && r && agentOf(wf, r) && !splitFor(wf, r, s) ? agentOf(wf, r).name : '';
     return '<div class="st ' + ((['confirmed', 'silent'].includes(s.status) || i < ci || ci < 0 && s.status === 'superseded') ? 'done' : i === ci ? 'cur' : '') + '" title="' + esc(t + (subF ? '\n' + subF : '') + (agl ? '\n+ ' + agl : '')) + '"><b>' + esc(t) + '</b><span class="small muted">' + esc(subS || ' ') + '</span>' + (agl ? '<span class="small" style="color:var(--color-action-accent-primary)">+ ' + esc(agl) + '</span>' : '') + '</div>'; }).join('') + '</div>';
   const kt = acts(wf, 'ketoan') && ['draft', 'returned'].includes(s.status);
+  if (s.manualFile && ['draft', 'returned', 'review', 'approved'].includes(s.status)) setTimeout(() => fgLoad(s).catch(() => {}), 0);
   const head = '<div><span class="crumb"><a href="#wf-' + s.wf + '-bangke">' + esc(wf.name || '') + ' › Bảng kê theo khách</a></span><div class="row"><h1>Bảng kê ' + esc(stLabel(s)) + '</h1>' + tag(stName(s), stTone(s)) + chatBtn() + (canDelSt(wf) ? '<button class="btn sm dan" data-a="st-del" data-id="' + s.id + '">Xoá bảng kê</button>' : '') + '</div><p class="sub">' + esc(s.customerName || '') + ' · từ ' + dshow(s.from) + ' đến ' + dshow(s.to) + ' · HĐ ' + esc(s.contractNo || '') + '</p></div>' + chain
+    + (stForeign(s) ? '<div class="alert err"><b>Nhầm file của khách khác.</b> ' + esc(foreignTxt(s, stForeign(s))) + '. Chưa nộp, duyệt hay gửi được: trả về Kế toán để bỏ file này hoặc tải lại đúng file.</div>' : '')
     + rpCard('st', s) + rxBanner('st', s)
     + (s.status === 'returned' && s.returnNote && !Object.values(s.gate || {}).some((g) => g.v === 'ret' && g.to === 'ketoan' && String(g.at) >= String(((s.approvals || []).filter((a) => /trả về/.test(a.act || '') && a.uid && !a.viaAgent).slice(-1)[0] || {}).at || '')) ? retBanner((s.approvals || []).filter((a) => /trả về/.test(a.act || '')).slice(-1)[0], s.returnNote, wf) : '')
     + (s.status === 'disputed' && s.response ? '<div class="alert warn"><b>Khách báo lệch:</b> ' + esc(s.response.note || '') + '</div>' : '');
@@ -3259,7 +3283,7 @@ A.dec = async (d) => {
 };
 A['dec-undo'] = async (d) => { const s = stOf(d.id); const reviews = JSON.parse(JSON.stringify(s.reviews || {})); const f = ((reviews[d.r] || {}).findings || [])[+d.i]; if (!f) return; delete f.decision; await save('statements/' + d.id, { reviews }, true); };
 A['dec-keep-all'] = async (d) => { const s = stOf(d.id); const reviews = JSON.parse(JSON.stringify(s.reviews || {})); const fs = ((reviews.ketoan || {}).findings || []).filter((f) => !f.decision); if (!fs.length || !s.manualFile) return; fs.forEach((f) => { f.decision = { v: 'keep', note: '', by: S.me.id, at: nowISO() }; }); await save('statements/' + d.id, { reviews }, true); logEv(s.wf, 'giữ bản Excel đã tải lên', fs.length + ' điểm agent nêu: ' + fs.map((f) => f.title).join('; '), d.id); };
-A['st-submit'] = async (d) => { const s = stOf(d.id); let RX = d.RX || null; if (s.status === 'returned' && !RX) { RX = await retSubmitExplain('st', s); if (!RX) return; const gr = Object.keys(s.gate || {}).find((r) => (s.gate[r] || {}).v === 'ret'); if (RX.mode === 'wrong' && gr) return A['st-keep']({ id: d.id, r: gr, RX }); } const X = stState(s); const ch = chainOf(wfOf(s.wf), Object.assign({}, s, { totals: X.T, openErr: X.openErr })); const first = ch[0]; await save('statements/' + d.id, Object.assign({ status: first ? 'review' : 'approved', at: first ? first.role : null, totals: X.T, returnNote: '', approvals: (s.approvals || []).concat([Object.assign({ role: 'ketoan', uid: S.me.id, act: 'nộp', at: nowISO() }, RX ? { note: 'Giải trình (' + (RX.mode === 'wrong' ? 'lý do trả về chưa đúng' : 'đã sửa') + '): ' + RX.text } : {})]) }, RX ? { retExplain: RX.rec } : {}, RX && RX.rp ? { ruleProp: RX.rp } : {}), true); if (RX && RX.rp) A['rp-draft']({ k: 'st', id: d.id, P: RX.rp }); logEv(s.wf, 'nộp bảng kê', stLabel(s) + ' · ' + vnd(X.T.total) + ' đ', d.id); toast(first ? 'Đã nộp cho ' + RNAME[first.role] : 'Đã nộp, không có bước duyệt nào'); if (first) { notify(roleUids(wfOf(s.wf), first.role), { kind: 'cho_duyet', sid: d.id, wf: s.wf, t: 'Bảng kê ' + stLabel(s) + ' vừa tới bước của bạn (' + (RNAME[first.role] || first.role) + ')' }); autoAgentApprove(d.id, first.role); } };
+A['st-submit'] = async (d) => { const s = stOf(d.id); { const fb = await fgBlock(s); if (fb) return toast(fb); } let RX = d.RX || null; if (s.status === 'returned' && !RX) { RX = await retSubmitExplain('st', s); if (!RX) return; const gr = Object.keys(s.gate || {}).find((r) => (s.gate[r] || {}).v === 'ret'); if (RX.mode === 'wrong' && gr) return A['st-keep']({ id: d.id, r: gr, RX }); } const X = stState(s); const ch = chainOf(wfOf(s.wf), Object.assign({}, s, { totals: X.T, openErr: X.openErr })); const first = ch[0]; await save('statements/' + d.id, Object.assign({ status: first ? 'review' : 'approved', at: first ? first.role : null, totals: X.T, returnNote: '', approvals: (s.approvals || []).concat([Object.assign({ role: 'ketoan', uid: S.me.id, act: 'nộp', at: nowISO() }, RX ? { note: 'Giải trình (' + (RX.mode === 'wrong' ? 'lý do trả về chưa đúng' : 'đã sửa') + '): ' + RX.text } : {})]) }, RX ? { retExplain: RX.rec } : {}, RX && RX.rp ? { ruleProp: RX.rp } : {}), true); if (RX && RX.rp) A['rp-draft']({ k: 'st', id: d.id, P: RX.rp }); logEv(s.wf, 'nộp bảng kê', stLabel(s) + ' · ' + vnd(X.T.total) + ' đ', d.id); toast(first ? 'Đã nộp cho ' + RNAME[first.role] : 'Đã nộp, không có bước duyệt nào'); if (first) { notify(roleUids(wfOf(s.wf), first.role), { kind: 'cho_duyet', sid: d.id, wf: s.wf, t: 'Bảng kê ' + stLabel(s) + ' vừa tới bước của bạn (' + (RNAME[first.role] || first.role) + ')' }); autoAgentApprove(d.id, first.role); } };
 A['st-approve'] = async (d) => {
   const s = stOf(d.id); const c = approveCheck(s, d.r, { skip: d.skip }); if (!c.ok) return toast(c.why);
   const rv = c.rv; const dis = rv && (rv.findings || []).some((f) => f.decision && f.decision.v === 'disagree');
@@ -3269,7 +3293,7 @@ A['st-approve'] = async (d) => {
   if (res.against) offerSkillNote(c.wf, d.r, s, note);
 };
 A['st-return'] = async (d) => { const s = stOf(d.id); const n = await ask('Trả bảng kê về Kế toán', 'Lý do trả về', { btn: 'Trả về' }); if (!n) return; const res = await returnSt(d.id, d.r, { note: n }); if (!res.ok) return toast(res.why); const rv = (s.reviews || {})[d.r]; if (rvFresh(s, d.r) && rv && verdictOf(rv) === 'dat') offerSkillNote(wfOf(s.wf), d.r, s, n); };
-const fileName = (s) => (s.code || 'KH') + '_' + periodName(s).replace(/[ .]/g, '_') + (s.version > 1 ? '_v' + s.version : '') + '.xlsx';
+const fileName = (s) => (stCode(s) || 'KH').replace(/[\\/:*?"<>|]+/g, ' ').trim().replace(/\s+/g, '_') + '_' + periodName(s).replace(/[ .]/g, '_') + (s.version > 1 ? '_v' + s.version : '') + '.xlsx';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 /* file bảng kê gửi khách: theo mẫu agent dựng (file mẫu của khách nếu có).
    opt.forCustomer: bản gửi khách bỏ các sheet nội bộ (template.internalSheets, mặc định "CẢNH BÁO"); bản tải về giữ đủ để kế toán kiểm. */
@@ -3375,22 +3399,24 @@ async function onManualFile(sid, f) {
   S.busy['mf' + sid] = 'Đang đọc bản Excel…'; render();
   try {
     /* tự dọn định dạng kiểm tra trên file kế toán tải lên: bỏ màu đánh dấu và cột "Kiểm tra (nội bộ)" ở các sheet bảng kê (sheet CẢNH BÁO giữ để cấp duyệt đọc ghi chú, tự bỏ khi gửi khách) */
-    let buf = await f.arrayBuffer(); let cleaned = 0; const keepS = ((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS;
+    let buf = await f.arrayBuffer(); let fgOk = ''; const fg = mfForeign(s, buf);
+    if (fg) { const why = await ask('File này là của khách khác', foreignTxt(Object.assign({}, s, { manualFile: { name: f.name } }), fg) + '. Chọn nhầm thì bấm Huỷ. Nếu vẫn đúng file, ghi lý do', { btn: 'Vẫn dùng file này' }); fgOk = String(why || '').trim(); if (!fgOk) return toast('Không nhận file: file là của ' + (fg.name || 'khách khác')); }
+    let cleaned = 0; const keepS = ((s.plan || {}).template || {}).internalSheets || INTERNAL_SHEETS;
     try { const EJ = await loadExcelJS(); const wb0 = new EJ.Workbook(); await wb0.xlsx.load(buf); cleaned = Tmpl.unmark(wb0, keepS); if (cleaned) buf = await xlsxOut(wb0); } catch (e) { cleaned = 0; }
     const a = await assets.upload(new Blob([buf], { type: XLSX_MIME }));
-    let diff = [], n = 0, sum1 = null;
+    let diff = [], n = 0, sum1 = null, cmpErr = '';
     try { const sys = await buildFile(Object.assign({}, s, { manualFile: null }), { system: true }); let sysBuf = await sys.blob.arrayBuffer(); sum1 = mfSum(s, buf, sysBuf); try { const EJ = await loadExcelJS(); const w1 = new EJ.Workbook(); await w1.xlsx.load(sysBuf); if (Tmpl.unmark(w1, keepS)) sysBuf = await xlsxOut(w1); } catch (e) { /* so như cũ */ } const A1 = XLSX.read(sysBuf, { type: 'array' }); const B1 = XLSX.read(buf, { type: 'array' });
       const val = (c) => (c == null ? '' : typeof c.v === 'number' ? String(Math.round(c.v * 100) / 100) : mfNz(c.v));
       new Set(A1.SheetNames.concat(B1.SheetNames)).forEach((sn) => { const wa = A1.Sheets[sn], wb2 = B1.Sheets[sn]; if (!wa || !wb2) { n++; if (diff.length < 200) diff.push({ sheet: sn, cell: '-', a: wa ? 'có sheet' : 'không có', b: wb2 ? 'có sheet' : 'không có' }); return; }
         const keys = new Set(Object.keys(wa).concat(Object.keys(wb2)).filter((k) => k[0] !== '!')); keys.forEach((k) => { const x = val(wa[k]), y = val(wb2[k]); if (x !== y) { n++; if (diff.length < 200) diff.push({ sheet: sn, cell: k, a: x.slice(0, 60), b: y.slice(0, 60) }); } }); });
-    } catch (e) { diff = [{ sheet: '-', cell: '-', a: 'Không so được với bản hệ thống', b: String(e.message || e).slice(0, 80) }]; }
+    } catch (e) { cmpErr = String((e && e.message) || e).slice(0, 80) || 'lỗi'; diff = [{ sheet: '-', cell: '-', a: 'Không so được với bản hệ thống', b: String(e.message || e).slice(0, 80) }]; }
     const ho = handoffOf(s); let hc = null; if (ho) { try { hc = handoffCheck(ho, XLSX.read(buf, { type: 'array' })); } catch (e) { hc = null; } }
-    const mf1 = { assetId: a.id, name: f.name, by: S.me.id, at: nowISO(), n, diff, handoff: hc, cleaned, sum: sum1 || null }; const T1 = mfTotals({ manualFile: mf1 });
+    const mf1 = { assetId: a.id, name: f.name, by: S.me.id, at: nowISO(), n, diff, handoff: hc, cleaned, sum: sum1 || null }; if (fgOk) mf1.fgOk = fgOk; const T1 = mfTotals({ manualFile: mf1 });
     const acks1 = acksAfter(s, Object.assign({}, s, { manualFile: mf1 }));
-    await save('statements/' + sid, Object.assign({ manualFile: mf1, acks: acks1, ktChangedAt: nowISO() }, { totals: T1 || stState(Object.assign({}, s, { manualFile: null })).T || s.totals || null }), true); if (cleaned) toast('Đã tự bỏ màu đánh dấu và cột "Kiểm tra (nội bộ)" trên file tải lên'); logEv(s.wf, ho ? 'tải bảng kê ' + ho.who + ' đã điền' : 'tải bảng kê Excel tự sửa', f.name + ' · khác ' + n + ' ô' + (hc ? ' · thiếu ' + hc.missing.length + ', ngoài mức giảm ' + hc.out.length : ''), sid);
+    await save('statements/' + sid, Object.assign({ manualFile: mf1, acks: acks1, ktChangedAt: nowISO() }, { totals: T1 || stState(Object.assign({}, s, { manualFile: null })).T || s.totals || null }), true); if (cleaned) toast('Đã tự bỏ màu đánh dấu và cột "Kiểm tra (nội bộ)" trên file tải lên'); logEv(s.wf, ho ? 'tải bảng kê ' + ho.who + ' đã điền' : 'tải bảng kê Excel tự sửa', f.name + (cmpErr ? ' · không so được với bản hệ thống: ' + cmpErr : ' · khác ' + n + ' ô') + (hc ? ' · thiếu ' + hc.missing.length + ', ngoài mức giảm ' + hc.out.length : ''), sid);
     { const wf2 = wfOf(s.wf); if (agentOf(wf2, 'ketoan') && !agentOffAt(wf2, 'ketoan')) setTimeout(() => { Promise.resolve(A.review({ id: sid, r: 'ketoan' })).catch(() => {}); }, 800); }
     if (hc && (hc.missing.length || hc.out.length)) toast('Đã tải; còn ' + hc.missing.length + ' dòng chưa có giá công bố, ' + hc.out.length + ' dòng mức giảm ngoài ' + ho.range + ' (xem Cần quyết định)');
-    else toast((n ? 'Đã tải; khác bản hệ thống ' + n + ' ô.' : 'Đã tải; giống bản hệ thống.') + (T1 ? ' Tổng theo bản này: ' + vnd(T1.total) + ' đ' : sum1 && sum1.err ? ' Chưa đọc được tổng: ' + sum1.err : ''));
+    else toast((cmpErr ? 'Đã tải, nhưng KHÔNG so được với bản hệ thống (' + cmpErr + '): kiểm tay trước khi nộp.' : n ? 'Đã tải; khác bản hệ thống ' + n + ' ô.' : 'Đã tải; giống bản hệ thống.') + (T1 ? ' Tổng theo bản này: ' + vnd(T1.total) + ' đ' : sum1 && sum1.err ? ' Chưa đọc được tổng: ' + sum1.err : ''));
   } catch (e) { toast('Chưa tải được: ' + ((e && e.message) || 'lỗi')); }
   finally { S.busy['mf' + sid] = 0; render(); }
 }
@@ -3446,7 +3472,7 @@ async function buildFile(s, opt) {
     return { blob: new Blob([out], { type: XLSX_MIME }), name: fileName(s) };
   }
   const o = S.org || {}; const P = (X.ct.params || {});
-  let buf = C.exportBook(XLSX, X.L, { vat: X.p.vat || 8, excluded: X.ex, seller: o, buyer: { name: (P.ten || {}).v || s.customerName, mst: (P.mst || {}).v || '', addr: (P.diachi || {}).v || '' }, from: dshow(s.from), to: dshow(s.to), code: s.code === 'VIETCOMBANK' ? 'VCB' : s.code });
+  let buf = C.exportBook(XLSX, X.L, { vat: X.p.vat || 8, excluded: X.ex, seller: o, buyer: { name: (P.ten || {}).v || s.customerName, mst: (P.mst || {}).v || '', addr: (P.diachi || {}).v || '' }, from: dshow(s.from), to: dshow(s.to), code: s.code === 'VIETCOMBANK' ? 'VCB' : stCode(s) });
   if (!(opt && opt.forCustomer)) buf = await withWarnSheet(buf, s, X);
   return { blob: new Blob([buf], { type: XLSX_MIME }), name: fileName(s) };
 }
@@ -3499,7 +3525,7 @@ A.email = (d) => {
     });
 };
 const notifyChain = (s, kind, t) => { const wf = wfOf(s.wf); notify(['ketoan'].concat(chainOf(wf, s).map((x) => x.role)).flatMap((r) => roleUids(wf, r)), { kind, sid: s.id, wf: s.wf, tab: 'gui', t }); };
-A['mark-sent'] = async (d) => { const s = stOf(d.id); const X = stState(s); const to = String(S.draft.sendto || '').trim(); { const l = mailList(to); if (l.length && l.every((e) => EMAIL_RE.test(e)) && X.ct && X.ct.id && canContacts(X.wf)) await saveMailContacts(X.ct, l, [], true); } const due = C.addWorkdays(today(), X.p.phanhoi || 10); await save('statements/' + d.id, { pricingSnap: prcOf(ctOf(s.contract)), status: 'sent', sendTo: to, sent: { at: nowISO(), by: S.me.id, to }, due: isoDay(due), approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'gửi khách', at: nowISO() }]) }, true); logEv(s.wf, 'gửi khách bảng kê', stLabel(s) + (to ? ' tới ' + to : ''), d.id); notifyChain(s, 'gui_khach', pname(S.me.id) + ' đã gửi khách bảng kê ' + stLabel(s)); };
+A['mark-sent'] = async (d) => { const s = stOf(d.id); { const fb = await fgBlock(s); if (fb) return toast(fb); } const X = stState(s); const to = String(S.draft.sendto || '').trim(); { const l = mailList(to); if (l.length && l.every((e) => EMAIL_RE.test(e)) && X.ct && X.ct.id && canContacts(X.wf)) await saveMailContacts(X.ct, l, [], true); } const due = C.addWorkdays(today(), X.p.phanhoi || 10); await save('statements/' + d.id, { pricingSnap: prcOf(ctOf(s.contract)), status: 'sent', sendTo: to, sent: { at: nowISO(), by: S.me.id, to }, due: isoDay(due), approvals: (s.approvals || []).concat([{ role: 'ketoan', uid: S.me.id, act: 'gửi khách', at: nowISO() }]) }, true); logEv(s.wf, 'gửi khách bảng kê', stLabel(s) + (to ? ' tới ' + to : ''), d.id); notifyChain(s, 'gui_khach', pname(S.me.id) + ' đã gửi khách bảng kê ' + stLabel(s)); };
 A.resp = async (d) => { const s = stOf(d.id); let note = ''; if (d.v === 'disputed') { note = await ask('Khách báo lệch', 'Nội dung khách phản hồi', { btn: 'Lưu' }); if (!note) return; } await save('statements/' + d.id, { status: d.v, response: { kind: d.v, note, by: S.me.id, at: nowISO() } }, true); logEv(s.wf, 'ghi phản hồi khách', (ST_NAME[d.v] || d.v) + (note ? ': ' + note : ''), d.id); notifyChain(s, 'khach_phan_hoi', 'Khách: ' + (ST_NAME[d.v] || d.v) + ' · ' + stLabel(s) + (note ? ': ' + note.slice(0, 120) : '')); };
 A.adjust = async (d) => {
   const s = stOf(d.id); const L = await loadLines(d.id); if (!L || L.error) return toast('Chưa tải được dòng của bản cũ');
@@ -5307,6 +5333,7 @@ A['mail-copy'] = mailCopy; A['mail-save'] = mailSave; A['sm-mode'] = (d) => { S.
 A['st-skip'] = async (d) => {
   const s = stOf(d.id); if (!s) return; const r = d.r; const items = String(d.items || '').split('|').filter(Boolean);
   if (r === 'ketoan' ? !(acts(wfOf(s.wf), 'ketoan') && ['draft', 'returned'].includes(s.status)) : !(acts(wfOf(s.wf), r) && atRole(s) === r)) return toast('Bạn không ở bước này');
+  { const fb = await fgBlock(s); if (fb) return toast(fb); }
   const reason = await ask(r === 'ketoan' ? 'Bỏ qua và nộp tiếp?' : 'Bỏ qua và duyệt tiếp?', 'Lý do bỏ qua (người kế tiếp sẽ thấy): ' + items.join(', '), { btn: r === 'ketoan' ? 'Nộp tiếp' : 'Duyệt tiếp' });
   if (!reason || !String(reason).trim()) return toast('Cần ghi lý do để bỏ qua');
   const skips = (s.skips || []).concat([{ role: r, by: S.me.id, at: nowISO(), items, reason: String(reason).trim() }]);
@@ -5404,6 +5431,7 @@ const mailVals = (s) => { const id = s.id; const X = stState(s); const cts = X.c
 A['mail-save2'] = async (d) => { const s = stOf(d.id); const v = mailVals(s); const bad = v.to.concat(v.cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', ')); if (!v.X.ct || !v.X.ct.id) return toast('Bảng kê chưa gắn hợp đồng'); await saveMailContacts(v.X.ct, v.to, v.cc); };
 A['mail-send'] = async (d) => {
   const s = stOf(d.id); if (!s || s.status !== 'approved') return toast('Chỉ gửi khi bảng kê đã duyệt đủ chuỗi');
+  { const fb = await fgBlock(s); if (fb) return toast(fb); }
   const v = mailVals(s); if (!v.to.length) return toast('Nhập email người nhận');
   const bad = v.to.concat(v.cc).filter((e) => !EMAIL_RE.test(e)); if (bad.length) return toast('Email chưa hợp lệ: ' + bad.join(', '));
   const ok = await ask('Gửi bảng kê ' + stLabel(s) + ' cho khách?', 'Tới: ' + v.to.join(', ') + (v.cc.length ? ' · CC: ' + v.cc.join(', ') : '') + '. Ghi chú nội bộ (không bắt buộc, không gửi khách)', { btn: 'Gửi email', optional: true }); if (ok == null) return;
@@ -5606,7 +5634,7 @@ function agreeCard(wfId) {
     + '</section>';
 }
 async function approveSt(sid, r, opt) {
-  opt = opt || {}; const s = stOf(sid); const c = approveCheck(s, r, opt); if (!c.ok) return c;
+  opt = opt || {}; const s = stOf(sid); const c = approveCheck(s, r, opt); if (!c.ok) return c; { const fb = await fgBlock(s); if (fb) return { why: fb }; }
   if (c.against && !String(opt.note || '').trim()) return { why: 'Agent đề nghị trả về: cần ghi lý do khi vẫn duyệt', needNote: true };
   const { wf, nx } = c; const lab = stLabel(s);
   const ap = { role: r, uid: S.me.id, act: 'duyệt', note: opt.note || '', at: nowISO() };
