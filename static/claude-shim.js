@@ -237,7 +237,12 @@
   /* ================= kho dữ liệu kiểu Firestore trên bảng docs ================= */
   const split = (path) => { const i = path.indexOf('/'); return { col: path.slice(0, i), id: path.slice(i + 1) }; };
   const docSnap = (id, data) => ({ id, exists: data != null, data: () => (data == null ? undefined : JSON.parse(JSON.stringify(data))), metadata: { fromCache: false } });
-  const mapErr = (e) => err(e && /quota|size|too large/i.test(e.message || '') ? 'quota_exceeded' : (e && e.code) || 'db_error', e && e.message);
+  /* mất kết nối (Chrome "Failed to fetch", Safari "Load failed"): báo rõ là chưa lưu, không hiện chữ kỹ thuật */
+  const isNet = (e) => /failed to fetch|load failed|networkerror|network request failed/i.test(String((e && e.message) || ''));
+  const NET_MSG = 'Mất kết nối, thao tác chưa được lưu. Kiểm tra mạng rồi tải lại trang (F5) và làm lại.';
+  // lệnh ghi đặt nguyên giá trị nên gửi lại một lần khi rớt mạng không ghi trùng
+  const wr = async (f) => { let r = await f(); if (r.error && isNet(r.error)) { await new Promise((k) => setTimeout(k, 1500)); r = await f(); } return r; };
+  const mapErr = (e) => isNet(e) ? err('network', NET_MSG) : err(e && /quota|size|too large/i.test(e.message || '') ? 'quota_exceeded' : (e && e.code) || 'db_error', e && e.message);
 
   // một kênh realtime chung, báo cho các listener theo collection
   const listeners = new Set();
@@ -279,13 +284,13 @@
     }
     async set(value) {
       await ready;
-      const { error } = await sb.from('docs').upsert({ path: this.path, collection: this.col, id: this.id, data: value || {} });
+      const { error } = await wr(() => sb.from('docs').upsert({ path: this.path, collection: this.col, id: this.id, data: value || {} }));
       if (error) throw mapErr(error);
       await pokeCol(this.col);
     }
     async update(patch) {
       await ready;
-      const { error } = await sb.rpc('doc_merge', { p_path: this.path, p_patch: patch || {} });
+      const { error } = await wr(() => sb.rpc('doc_merge', { p_path: this.path, p_patch: patch || {} }));
       if (error) throw mapErr(error);
       await pokeCol(this.col);
     }
